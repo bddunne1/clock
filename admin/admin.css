@@ -20,7 +20,7 @@ p { margin: 0 0 10px; }
 .muted { color: var(--muted); } .small { font-size: 12.5px; } .mono { font-family: var(--mono); }
 .wrap { word-break: break-all; } .nowrap { white-space: nowrap; } .strong { font-weight: 600; }
 .text-error { color: var(--red); font-weight: 600; }
-.print-only { display: none; }
+.print-only { display: none !important; }
 
 /* Top bar */
 .topbar { display: flex; align-items: center; gap: 20px; background: #16233a; color: #fff; padding: 0 20px; height: 54px; position: sticky; top: 0; z-index: 10; }
@@ -191,8 +191,8 @@ body.public { background: linear-gradient(160deg, #16233a 0%, #24406b 100%); min
   @page { size: letter portrait; margin: 12mm; }
   body, body.public { background: #fff; min-width: 0; font-size: 11px; color: #000; }
   .no-print, .topbar, .toasts, .modal-backdrop { display: none !important; }
-  .print-only { display: block; }
-  .signatures.print-only { display: flex; }
+  .print-only { display: block !important; }
+  .signatures.print-only { display: flex !important; }
   .view { padding: 0; max-width: none; }
   .card { box-shadow: none; border: none; padding: 0; }
   .table-wrap { border: none; overflow: visible; }

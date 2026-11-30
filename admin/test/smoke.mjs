@@ -105,12 +105,12 @@ async function main() {
   const today = new Date(); const from = new Date(today); from.setDate(from.getDate() - 30);
   const d = (x) => x.toLocaleDateString('sv-SE');
   await page.goto(`${ORIGIN}/admin/#/entries?from=${d(from)}&to=${d(today)}`); await settle(page);
-  await shot(page, '06-entries');
+  await shot(page, '06-entries', { fullPage: false });
   await page.locator('tr.flagged').first().locator('text=Edit').click();
   await page.fill('.modal input[name=clock_out]', await page.inputValue('.modal input[name=clock_out]').then((v) => v.replace(/T.*/, 'T17:00')));
   await page.click('.modal-actions .btn-primary');
   check((await page.textContent('.modal .alert-error')).includes('reason'), 'edit without reason is blocked');
-  await shot(page, '07-entry-edit-modal');
+  await shot(page, '07-entry-edit-modal', { fullPage: false });
   await page.fill('.modal textarea[name=reason]', 'Missed clock-out, left 5 PM per supervisor');
   await page.click('.modal-actions .btn-primary'); await settle(page);
   const patchCall = mock.S.calls.filter((c) => c.method === 'PATCH' && c.path.startsWith('/api/admin/entries/')).pop();
@@ -127,9 +127,10 @@ async function main() {
 
   // Timesheets + print
   await page.goto(`${ORIGIN}/admin/#/timesheets`); await settle(page);
+  await page.selectOption('select[name=period]', { index: 1 }); await settle(page); // last full period has data
   await page.check('text=Show punches'); await settle(page);
   await shot(page, '10-timesheets');
-  check(await page.locator('.ts-emp').count() >= 5, 'timesheet renders employee detail sections');
+  check(await page.locator('.ts-emp').count() >= 8, 'timesheet renders employee detail sections');
   await page.emulateMedia({ media: 'print' });
   await shot(page, '11-timesheets-print');
   await page.pdf({ path: join(OUT, 'timesheets-print.pdf'), format: 'Letter' });
@@ -148,6 +149,9 @@ async function main() {
   await page.click('text=+ Add admin');
   await shot(page, '16-admin-add-modal', { fullPage: false });
   await page.keyboard.press('Escape');
+
+  await page.waitForTimeout(3500);
+  check(await page.locator('#toasts .toast').count() === 0, 'toasts auto-dismiss');
 
   // 1024 wide
   await page.setViewportSize({ width: 1024, height: 768 });

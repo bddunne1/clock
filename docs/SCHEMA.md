@@ -50,7 +50,7 @@ CREATE TABLE sessions (
 CREATE TABLE audit_log (
   id INTEGER PRIMARY KEY,
   ts TEXT NOT NULL,
-  admin_id INTEGER REFERENCES admins(id),   -- NULL = system (auto clock-out, backup)
+  admin_id INTEGER REFERENCES admins(id) ON DELETE SET NULL,   -- NULL = system/CLI (auto clock-out, backup)
   action TEXT NOT NULL,               -- e.g. entry.update, employee.create, settings.update
   entity TEXT NOT NULL,
   entity_id INTEGER,

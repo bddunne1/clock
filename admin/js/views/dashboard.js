@@ -1,6 +1,6 @@
 // Dashboard: who's in now, flagged entries needing review, backup status, quick links.
 import { get, post, errorText } from '../api.js';
-import { h, table, toast, busy, badge, pageHead } from '../ui.js';
+import { h, fill, table, toast, busy, badge, pageHead } from '../ui.js';
 import { fmtTime, fmtDate, fmtDateTime, fmtDuration, fmtHours, dateStr, addDays, localDateOf } from '../time.js';
 import { editEntry, resolveEntry } from '../entry-actions.js';
 
@@ -26,7 +26,7 @@ export async function render(root) {
     ]);
     const now = Date.now();
     const skew = dash.server_time ? Math.abs(new Date(dash.server_time).getTime() - now) : 0;
-    clockWarn.replaceChildren(skew > 120000
+    fill(clockWarn, skew > 120000
       ? h('div.alert.alert-warn', `This computer's clock differs from the time clock PC by ${Math.round(skew / 60000)} minutes. Times shown here use this computer's time zone and clock.`)
       : '');
     renderIn(dash.clocked_in || []);
@@ -36,7 +36,7 @@ export async function render(root) {
   }
 
   function renderIn(list) {
-    inBox.replaceChildren(
+    fill(inBox,
       h('div.card-head', h('h2', 'Clocked in now ', badge(String(list.length), list.length ? 'green' : 'neutral')),
         h('a.small', { href: '#/employees' }, 'All employees →')),
       table([
@@ -48,7 +48,7 @@ export async function render(root) {
 
   function renderFlagged(list, count) {
     const reload = (ok) => { if (ok) load().catch(() => {}); };
-    flagBox.replaceChildren(
+    fill(flagBox,
       h('div.card-head', h('h2', 'Needs review ', badge(String(count), count ? 'orange' : 'neutral')),
         count ? h('a.small', { href: flaggedLink }, 'Review all in Time entries →') : null),
       h('p.muted.small', 'Auto clock-outs and missed punches. Fix the times with Edit, or mark as reviewed if they are correct.'),
@@ -81,7 +81,7 @@ export async function render(root) {
       } catch (ex) { toast(errorText(ex), 'error'); }
       load().catch(() => {});
     }));
-    sideBox.replaceChildren(
+    fill(sideBox,
       h('section.card', h('h2', 'Backup'), status, h('div.btn-row', runBtn, h('a.btn.btn-ghost', { href: '#/settings' }, 'Backup settings'))),
       h('section.card', h('h2', 'Quick links'),
         h('ul.quick-links',

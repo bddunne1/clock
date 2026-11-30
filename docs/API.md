@@ -1,12 +1,12 @@
 # HTTP API Contract — orchestrator-owned
 
-JSON in/out. Errors: `{ "error": "CODE", "message": "human text" }` with matching HTTP status. Times = UTC ISO strings; dates = `YYYY-MM-DD` (local). Hours = decimal numbers rounded to 2 places.
+JSON in/out. Errors: `{ "error": "CODE", "message": "human text" }` with matching HTTP status. Times = UTC ISO strings; dates = `YYYY-MM-DD` (local). Hours = decimal numbers rounded to 2 places. Flags (`active`, `has_pin`, `clocked_in`, `auto_closed`, `flagged`) are JSON booleans. Validation errors may include `field`; 409/429 rate errors include `retry_after` (s).
 
 ## Kiosk (no login; IP-restricted to `kiosk_allowed_ips`, else 403 `FORBIDDEN_IP`)
 - `GET /api/kiosk/status` → `{ company_name, announcement, server_time, confirm_seconds }`
 - `POST /api/kiosk/punch` `{ method: "badge"|"pin", value: string }`
   - 200 → `{ action: "IN"|"OUT", time, entry_id, employee: { id, first_name, last_name }, message|null, announcement|null, hours_today }`
-  - 404 `UNKNOWN_BADGE` | 401 `WRONG_PIN` | 403 `INACTIVE` | 409 `TOO_SOON` | 429 `LOCKED_OUT` (`retry_after` seconds) | 400 `BAD_REQUEST`
+  - 404 `UNKNOWN_BADGE` | 401 `WRONG_PIN` | 403 `INACTIVE` | 409 `TOO_SOON` (`retry_after`) | 429 `LOCKED_OUT` (`retry_after` seconds) | 400 `BAD_REQUEST`
 
 ## Setup (localhost only, only while no admins exist)
 - `GET /api/setup/status` → `{ needs_setup: bool }`
@@ -35,7 +35,7 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 - `PATCH /api/admin/entries/:id` `{ clock_in?, clock_out?, reason }` → `{ entry }` (editing clears flag unless `keep_flag:true`)
 - `DELETE /api/admin/entries/:id` `{ reason }` → 204 (soft delete)
 - `POST /api/admin/entries/:id/resolve` `{ reason? }` → `{ entry }` (clears flag)
-- Errors: 400 `REASON_REQUIRED` | `INVALID_RANGE` (out ≤ in) | 409 `OVERLAP` (overlaps another entry for same employee) | `ALREADY_OPEN`
+- Errors: 400 `REASON_REQUIRED` | `INVALID_RANGE` (out ≤ in) | 409 `OVERLAP` (overlaps another entry for same employee) | `ALREADY_OPEN`. Times in the future → `INVALID_RANGE`.
 
 ## Pay periods & reports
 - `GET /api/admin/periods?count=8` → `{ periods: [{ start, end, label, current }] }` (newest first; end inclusive)
@@ -47,8 +47,14 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 ## Settings / audit / admins / backup
 - `GET /api/admin/settings` → `{ settings: {key: value...} }`; `PATCH /api/admin/settings` partial → `{ settings }` (400 `INVALID_SETTING` with `field`)
 - `GET /api/admin/audit?limit=50&offset=0&entity=&entity_id=` → `{ items: [...], total }`
-- `GET /api/admin/admins` → `{ admins: [{ id, username, created_at, last_login_at }] }`; `POST /api/admin/admins` `{ username, password }`; `PATCH /api/admin/admins/:id` `{ password }`; `DELETE /api/admin/admins/:id` (cannot delete self or last admin → 409 `LAST_ADMIN`)
-- `POST /api/admin/backup/run` → `{ last_backup }`; `GET /api/admin/backup/status` → `{ last_backup, backup_dir, next_run }`
+- `GET /api/admin/admins` → `{ admins: [{ id, username, created_at, last_login_at }] }`; `POST /api/admin/admins` `{ username, password }`; `PATCH /api/admin/admins/:id` `{ password }`; `DELETE /api/admin/admins/:id` (409 `CANNOT_DELETE_SELF` | `LAST_ADMIN`; POST 409 `DUPLICATE_USERNAME`)
+- `POST /api/admin/backup/run` → `{ last_backup }` (500 `BACKUP_FAILED` also carries `last_backup`); `GET /api/admin/backup/status` → `{ last_backup, backup_dir, next_run }`
 
 ## Health
 - `GET /api/health` → `{ ok: true, version }` (no auth)
+
+## Reporting semantics (agreed P1)
+- `entry.hours`, `hours_today`, punches.csv use the rounding setting (punches.csv shows rounded in/out times). Raw times are never changed.
+- Timesheets exclude open entries from totals (counted in `open_entries`) and clip hours to the requested range.
+- Changing `week_start_day` without an anchor moves the anchor back to the nearest matching weekday; an explicit mismatched anchor → 400 `INVALID_SETTING`.
+- Deactivating an employee (`active:false`) clears their PIN and badge (audited) so they can be reused.

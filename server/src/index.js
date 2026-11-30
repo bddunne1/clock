@@ -1,11 +1,5 @@
-// Entry point: node server/src/index.js  (env: PORT, PUNCHCLOCK_DATA_DIR, HOST)
-// node:sqlite prints an ExperimentalWarning on Node 22; silence just that one before loading it.
-const emit = process.emitWarning;
-process.emitWarning = function (warning, ...args) {
-  const type = typeof args[0] === 'string' ? args[0] : args[0]?.type;
-  if (type === 'ExperimentalWarning' && String(warning?.message ?? warning).includes('SQLite')) return;
-  return emit.call(process, warning, ...args);
-};
+// Entry point: node server/src/index.js  (env: PORT, HOST, PUNCHCLOCK_DATA_DIR)
+import './quiet.js';
 
 const { createApp } = await import('./app.js');
 const { startScheduler } = await import('./jobs/scheduler.js');
@@ -20,17 +14,28 @@ const server = app.listen(port, host, () => {
 });
 server.on('error', (err) => {
   console.error(`[punchclock] could not start server on port ${port}:`, err.message);
+  stopScheduler();
+  close();
   process.exit(1);
 });
 
+// Graceful shutdown (the Windows service wrapper sends Ctrl+C → SIGINT): stop jobs, stop HTTP,
+// close the DB (checkpoints the WAL), exit 0.
+let stopping = false;
 function shutdown(signal) {
+  if (stopping) return;
+  stopping = true;
   console.log(`[punchclock] ${signal} received, shutting down`);
   stopScheduler();
-  server.close(() => {
+  const finish = () => {
     close();
     process.exit(0);
-  });
-  setTimeout(() => process.exit(0), 5000).unref();
+  };
+  server.close(finish);
+  server.closeIdleConnections?.();
+  setTimeout(() => {
+    server.closeAllConnections?.();
+    finish();
+  }, 3000).unref();
 }
-process.on('SIGINT', () => shutdown('SIGINT'));
-process.on('SIGTERM', () => shutdown('SIGTERM'));
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(sig, () => shutdown(sig));

@@ -1,6 +1,6 @@
 // Time entries: filter by employee + date range, add/edit/delete (reason required), resolve flags.
 import { get, exportUrl, errorText } from '../api.js';
-import { h, table, badge, pageHead, toast, select } from '../ui.js';
+import { h, fill, table, badge, pageHead, toast, select } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName } from '../state.js';
 import { fmtTime, fmtDate, fmtHours, dateStr, addDays, weekStart, localDateOf, fmtDateTime } from '../time.js';
 import { editEntry, deleteEntry, resolveEntry } from '../entry-actions.js';
@@ -65,11 +65,11 @@ export async function render(root) {
     const total = entries.reduce((s, e) => s + (Number(e.hours) || 0), 0);
     const nFlag = entries.filter((e) => e.flagged).length;
     const nOpen = entries.filter((e) => !e.clock_out).length;
-    summary.replaceChildren(`${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} · ${fmtHours(total)} hours (exact times, before rounding)`,
+    fill(summary, `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} · ${fmtHours(total)} hours (exact times, before rounding)`,
       nFlag ? [' · ', badge(`${nFlag} flagged`, 'orange')] : '', nOpen ? [' · ', badge(`${nOpen} open`, 'green')] : '');
     const showEmp = !empSel.value;
     const reload = (ok) => { if (ok) load(); };
-    listBox.replaceChildren(table([
+    fill(listBox, table([
       { label: 'Date', cell: (e) => fmtDate(e.clock_in) },
       showEmp ? { label: 'Employee', cell: (e) => e.employee_name } : null,
       { label: 'Clock in', cell: (e) => fmtTime(e.clock_in) },

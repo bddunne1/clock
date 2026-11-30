@@ -1,6 +1,6 @@
 // Timesheets: pay period → per employee per week regular/OT, daily breakdown, printable.
 import { get, exportUrl, errorText } from '../api.js';
-import { h, pageHead, toast, select, badge } from '../ui.js';
+import { h, fill, pageHead, toast, select, badge } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName, state } from '../state.js';
 import { fmtHours, fmtRange, fmtTime, fmtDate, fmtDateTime, parseDate, addDays, WEEKDAYS_SHORT, localDateOf } from '../time.js';
 
@@ -48,7 +48,7 @@ export async function render(root) {
   let seq = 0;
   async function load() {
     const { start, end } = range();
-    if (!start || !end) { out.replaceChildren(h('p.muted', 'Choose a start and end date.')); return; }
+    if (!start || !end) { fill(out, h('p.muted', 'Choose a start and end date.')); return; }
     if (start > end) { toast('Start date must be before end date.', 'error'); return; }
     const my = ++seq;
     setRouteParams({ start, end, employee_id: empSel.value, days: showDays.checked ? '' : '0', punches: showPunches.checked ? '1' : '' });
@@ -57,7 +57,7 @@ export async function render(root) {
     let data;
     try { data = await get('/admin/reports/timesheet', { start, end, employee_id: empSel.value }); } catch (ex) { toast(errorText(ex), 'error'); return; }
     if (my !== seq) return;
-    out.replaceChildren(...report(data, { days: showDays.checked, punches: showPunches.checked }));
+    fill(out, ...report(data, { days: showDays.checked, punches: showPunches.checked }));
   }
 
   periodSel.addEventListener('change', () => { customBox.hidden = periodSel.value !== 'custom'; if (periodSel.value !== 'custom') load(); });

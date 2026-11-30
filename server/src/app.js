@@ -21,8 +21,10 @@ function loadSecret(dataDir) {
   return readFileSync(file, 'utf8').trim();
 }
 
+export const defaultDataDir = () => path.resolve(process.env.PUNCHCLOCK_DATA_DIR || path.join(ROOT, 'data'));
+
 export function createApp({
-  dataDir = process.env.PUNCHCLOCK_DATA_DIR || path.join(ROOT, 'data'),
+  dataDir = defaultDataDir(),
   now = () => new Date(),
   dbFile,
   clientIp = (req) => req.socket.remoteAddress,
@@ -70,11 +72,13 @@ export function createApp({
     app,
     ctx,
     close() {
+      if (!db.isOpen) return;
       try {
-        db.close();
+        db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       } catch {
-        /* already closed */
+        /* in-memory or busy: close() still checkpoints */
       }
+      db.close();
     },
   };
 }

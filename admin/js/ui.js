@@ -34,6 +34,9 @@ function append(el, children) {
 
 export function clear(el) { el.replaceChildren(); return el; }
 
+/** Replace children, skipping null/false and flattening arrays (unlike native replaceChildren). */
+export function fill(el, ...children) { el.replaceChildren(); append(el, children); return el; }
+
 /** columns: [{ label, cell: row => node|string, class?, align? }], rows: [] */
 export function table(columns, rows, { empty = 'Nothing to show.', rowClass, onRowClick, foot } = {}) {
   const thead = h('thead', h('tr', columns.map((c) => h('th', { class: c.class }, c.label))));

@@ -166,7 +166,7 @@ test('entries: patch clears flag (unless keep_flag), delete is soft + audited, r
 test('dashboard shows clocked-in and flagged count', async () => {
   const k = srv.client();
   await k.post('/api/kiosk/punch', { method: 'badge', value: 'EVE' });
-  srv.ctx.db.prepare('UPDATE time_entries SET flagged = 1 WHERE id = (SELECT MIN(id) FROM time_entries)').run();
+  srv.ctx.db.prepare('UPDATE time_entries SET flagged = 1 WHERE id = (SELECT MIN(id) FROM time_entries WHERE deleted_at IS NULL)').run();
   const d = (await c.get('/api/admin/dashboard')).data;
   assert.equal(d.clocked_in.length, 1);
   assert.equal(d.clocked_in[0].name, 'Eve Entry');

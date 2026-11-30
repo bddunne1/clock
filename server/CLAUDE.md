@@ -20,4 +20,11 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- (empty — not started)
+- P1 done: all docs/API.md endpoints + SPEC business rules implemented; 85 tests pass (`npm test`).
+- Layout: `src/app.js` createApp({dataDir, now, clientIp, staticRoots, dbFile}) → {app, ctx, close}; `index.js` (start + graceful SIGINT/SIGTERM/SIGBREAK); `quiet.js` silences node:sqlite ExperimentalWarning (import first, then dynamic-import sqlite users).
+- `lib/` pure: time (local dates, DST-safe day math, rounding), hours (split/OT/summarize), settings (defaults+validatePatch), auth, ip, csv, rateLimit.
+- `services/` DB logic (employees, entries, punch, reports, admins, sessions, store=settings+audit); `routes/` thin (kiosk, setup, admin → adminData/adminReports/adminSystem).
+- `jobs/` autoClockout (idempotent, every minute + startup), backup (VACUUM INTO, prune, catch-up if missed), scheduler tick.
+- `cli/reset-admin.js` (npm run reset-admin -- user pass): creates/resets admin, revokes sessions, audit admin.reset_cli.
+- Tests: `test/helpers/tz.js` (import first; forces America/Chicago), `helpers/server.js` (temp dir, fake clock, X-Test-IP header). Sessions expire after 12 h of fake time — re-login after big clock jumps.
+- Choices beyond contract: booleans in JSON; entry.hours + punches.csv use rounding; open entries excluded from totals; timesheet clips to range; week_start_day change auto-moves anchor; audit_log.admin_id ON DELETE SET NULL; extra errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).

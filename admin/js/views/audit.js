@@ -7,7 +7,7 @@ import { fmtDateTime, toLocalInput } from '../time.js';
 const LIMIT = 50;
 const ENTITIES = [['', 'Everything'], ['entry', 'Time entries'], ['employee', 'Employees'], ['settings', 'Settings'], ['admin', 'Admins'], ['backup', 'Backups']];
 const ISO_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
-const HIDDEN_KEYS = new Set(['pin_hmac', 'password_hash', 'updated_at', 'created_at']);
+const HIDDEN_KEYS = new Set(['id', 'pin_hmac', 'password_hash', 'updated_at', 'created_at', 'deleted_at']);
 
 function parseJson(v) {
   if (v === null || v === undefined || v === '') return null;

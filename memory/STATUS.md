@@ -10,12 +10,13 @@ Updated: 2026-11-30 · Session 1
 - [ ] P4 User review on a Windows PC (RFID reader test, install), polish
 
 ## Now
-P1 running (session 1): kiosk-ui DONE, deploy DONE (untested on Windows). backend, admin-ui still running.
+P1 running (session 1): kiosk-ui, deploy, backend DONE (85 tests pass). admin-ui still running.
 
 ## P2 backlog
 - TOO_SOON response: add `retry_after` so kiosk can say exactly how long to wait (contract change).
 - Tune kiosk badge timing (50ms/100ms/4 chars) once user reports reader output.
-- Backend asked (mid-task) for SIGINT graceful shutdown + `reset-admin` CLI; verify done. Deploy README must document reset-admin.
+- Backend: deactivation must clear PIN+badge (audited); audit_log FK ON DELETE SET NULL migration. Root `npm test` should also run kiosk/admin tests.
+- Kiosk: use `retry_after` from TOO_SOON. Deploy README: document `npm run reset-admin -- <user> <pass>`.
 - Service runs as LocalSystem → network-share backups likely fail; README says use USB/OneDrive. Revisit if user wants a share.
 - Remove kiosk/package.json if root package.json already sets type:module.
 
