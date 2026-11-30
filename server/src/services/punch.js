@@ -7,13 +7,15 @@ import { loadSettings } from './store.js';
 import { queryEntryRows } from './entries.js';
 import { fail, badRequest } from './http.js';
 
+/** Returns { emp, source } where source is how the employee was identified ('badge' | 'pin'). */
 function identify(ctx, method, value, ip) {
   const { db } = ctx;
   if (method === 'badge') {
     const badge = value.trim();
     const emp = badge && db.prepare('SELECT * FROM employees WHERE badge_id = ?').get(badge);
-    if (!emp) fail(404, 'UNKNOWN_BADGE', 'Badge not recognized. Please see your manager.');
-    return emp;
+    if (emp) return { emp, source: 'badge' };
+    // A fast typist's PIN + Enter looks like a badge scan: retry 4–6 digit unknown badges as a PIN.
+    if (!isValidPinFormat(badge)) fail(404, 'UNKNOWN_BADGE', 'Badge not recognized. Please see your manager.');
   }
   const wait = ctx.pinLimiter.blockedFor(ip);
   if (wait) fail(429, 'LOCKED_OUT', `Too many wrong PINs. Try again in ${wait} seconds.`, { retry_after: wait });
@@ -25,7 +27,7 @@ function identify(ctx, method, value, ip) {
     fail(401, 'WRONG_PIN', 'Wrong PIN. Please try again.');
   }
   // A correct PIN does not erase earlier failures (else an own PIN could be interleaved to guess freely).
-  return emp;
+  return { emp, source: 'pin' };
 }
 
 export function punch(ctx, body, ip) {
@@ -34,7 +36,7 @@ export function punch(ctx, body, ip) {
     badRequest('Expected { method: "badge"|"pin", value: string }');
   }
   const { db } = ctx;
-  const emp = identify(ctx, method, value, ip);
+  const { emp, source } = identify(ctx, method, value, ip);
   if (!emp.active) fail(403, 'INACTIVE', 'This employee is inactive. Please see your manager.');
 
   const settings = loadSettings(db);
@@ -57,12 +59,12 @@ export function punch(ctx, body, ip) {
       AND deleted_at IS NULL`).get(emp.id);
     let action, entryId;
     if (open) {
-      db.prepare('UPDATE time_entries SET clock_out = ?, out_source = ?, updated_at = ? WHERE id = ?').run(ts, method, ts, open.id);
+      db.prepare('UPDATE time_entries SET clock_out = ?, out_source = ?, updated_at = ? WHERE id = ?').run(ts, source, ts, open.id);
       action = 'OUT';
       entryId = open.id;
     } else {
       const r = db.prepare(`INSERT INTO time_entries (employee_id, clock_in, in_source, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?)`).run(emp.id, ts, method, ts, ts);
+        VALUES (?, ?, ?, ?, ?)`).run(emp.id, ts, source, ts, ts);
       action = 'IN';
       entryId = Number(r.lastInsertRowid);
     }

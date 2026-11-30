@@ -1,6 +1,6 @@
 // Kiosk API (no login; restricted to kiosk_allowed_ips).
 import { Router } from 'express';
-import { ipAllowed } from '../lib/ip.js';
+import { ipAllowed, normalizeIp } from '../lib/ip.js';
 import { loadSettings } from '../services/store.js';
 import { punch } from '../services/punch.js';
 import { fail } from '../services/http.js';
@@ -9,7 +9,9 @@ export function kioskRouter(ctx) {
   const r = Router();
   r.use((req, _res, next) => {
     const ip = ctx.clientIp(req);
-    if (!ipAllowed(ip, loadSettings(ctx.db).kiosk_allowed_ips)) {
+    // The kiosk PC itself (127.0.0.1 / ::1) is always allowed, whatever kiosk_allowed_ips says.
+    const local = ['127.0.0.1', '::1'].includes(normalizeIp(ip));
+    if (!local && !ipAllowed(ip, loadSettings(ctx.db).kiosk_allowed_ips)) {
       fail(403, 'FORBIDDEN_IP', 'This device is not allowed to use the kiosk');
     }
     next();

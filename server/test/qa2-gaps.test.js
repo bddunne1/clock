@@ -8,6 +8,7 @@ import { mkdtempSync, rmSync, writeFileSync, existsSync, readdirSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { createApp } from '../src/app.js';
+import { saveSettings } from '../src/services/store.js';
 import { startServer, setupAdmin, local, iso } from './helpers/server.js';
 
 describe('settings validation (every key)', () => {
@@ -68,14 +69,14 @@ describe('settings validation (every key)', () => {
 
   test('good values are normalized: trimmed text, numeric strings → numbers, IP list from text', async () => {
     const r = await admin.patch('/api/admin/settings', {
-      company_name: '  Acme  ', kiosk_confirm_seconds: '7', ot_weekly_threshold_hours: 37.5, rounding_minutes: '15',
+      company_name: '  Acme  ', kiosk_confirm_seconds: '7', ot_weekly_threshold_hours: '37', rounding_minutes: '15',
       kiosk_allowed_ips: '127.0.0.1, ::1\n10.1.0.0/24  ::ffff:10.2.0.5', backup_keep: '10',
     });
     assert.equal(r.status, 200, JSON.stringify(r.data));
     const s = r.data.settings;
     assert.equal(s.company_name, 'Acme');
     assert.equal(s.kiosk_confirm_seconds, 7);
-    assert.equal(s.ot_weekly_threshold_hours, 37.5);
+    assert.equal(s.ot_weekly_threshold_hours, 37); // R2 rule: integer 1–168 (37.5 is now 400)
     assert.equal(s.rounding_minutes, 15);
     assert.equal(s.backup_keep, 10);
     assert.deepEqual(s.kiosk_allowed_ips, ['127.0.0.1', '::1', '10.1.0.0/24', '::ffff:10.2.0.5']);
@@ -92,11 +93,11 @@ describe('settings validation (every key)', () => {
     assert.equal((await k('192.168.5.3')).status, 200);
     await admin.patch('/api/admin/settings', { kiosk_allowed_ips: ['0.0.0.0/0'] });
     assert.equal((await k('8.8.8.8')).status, 200);
-    assert.equal((await k('::1')).status, 403, '0.0.0.0/0 does not cover IPv6 loopback (by design: v4 CIDR only)');
+    assert.equal((await k('::1')).status, 200, 'R2 rule: 127.0.0.1/::1 are always allowed');
     await admin.patch('/api/admin/settings', { kiosk_allowed_ips: ['127.0.0.1', '::1'] });
   });
 
-  test('R2-BUG-9: numeric settings accept sloppy input ("" → 0 rounding, "0x10", "1e1", 0.01 h OT threshold)', { todo: 'R2-BUG-9' }, async () => {
+  test('R2-BUG-9: numeric settings accept sloppy input ("" → 0 rounding, "0x10", "1e1", 0.01 h OT threshold)', async () => {
     const accepted = [];
     for (const [k, v] of [['rounding_minutes', ''], ['kiosk_confirm_seconds', '0x10'], ['week_start_day', '1e0'],
       ['backup_keep', ' 0x1F '], ['ot_weekly_threshold_hours', 0.01]]) {
@@ -128,8 +129,10 @@ describe('backup_dir pointing at odd places', () => {
   test('backup_dir = an existing file or a path with NUL → 500 BACKUP_FAILED recorded, server keeps running', async () => {
     const file = path.join(srv.dataDir, 'not-a-dir.txt');
     writeFileSync(file, 'x');
-    for (const dir of [file, 'bad\u0000dir']) {
-      assert.equal((await admin.patch('/api/admin/settings', { backup_dir: dir })).status, 200);
+    for (const dir of [file, 'bad\u0000dir', '/bad\u0000dir']) {
+      // R2 rule: refused on save; a value that is already stored still fails safely at run time.
+      assert.equal((await admin.patch('/api/admin/settings', { backup_dir: dir })).status, 400, JSON.stringify(dir));
+      saveSettings(srv.ctx.db, { backup_dir: dir });
       const r = await admin.post('/api/admin/backup/run');
       assert.equal(r.status, 500, dir);
       assert.equal(r.data.error, 'BACKUP_FAILED');
@@ -138,14 +141,14 @@ describe('backup_dir pointing at odd places', () => {
     await admin.patch('/api/admin/settings', { backup_dir: '' });
   });
 
-  test('R2-BUG-4: a relative backup_dir resolves against the process cwd (service: System32/WinSW dir), not the data dir', { todo: 'R2-BUG-4' }, async () => {
+  test('R2-BUG-4: a relative backup_dir resolves against the process cwd (service: System32/WinSW dir), not the data dir', async () => {
     const r = await admin.patch('/api/admin/settings', { backup_dir: 'my-backups' });
     const dir = (await admin.get('/api/admin/backup/status')).data.backup_dir;
     await admin.patch('/api/admin/settings', { backup_dir: '' });
     assert.ok(r.status === 400 || dir.startsWith(srv.dataDir), `accepted (${r.status}); backups would go to ${dir}`);
   });
 
-  test('R2-BUG-3: backup_dir inside a served static folder makes the whole DB downloadable without login', { todo: 'R2-BUG-3' }, async () => {
+  test('R2-BUG-3: backup_dir inside a served static folder makes the whole DB downloadable without login', async () => {
     const dataDir = mkdtempSync(path.join(tmpdir(), 'punchclock-qa2-bk-'));
     const kioskRoot = mkdtempSync(path.join(tmpdir(), 'punchclock-qa2-kiosk-'));
     writeFileSync(path.join(kioskRoot, 'index.html'), '<!doctype html>kiosk');

@@ -20,17 +20,18 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- P3 bug-fix done (BUG-1..8): `npm test` 176 pass / 0 todo. qa-* `todo` markers removed (regression guards). Extra guards: `test/api.p3.test.js`.
-- Layout: `src/app.js` createApp({dataDir, now, clientIp, staticRoots, dbFile}) → {app, ctx, close}; `index.js` start + idempotent graceful shutdown on SIGINT (WinSW Ctrl+C)/SIGTERM/SIGBREAK/SIGHUP, 3 s force-close; `quiet.js` silences node:sqlite ExperimentalWarning.
-- `lib/` pure: time, hours, settings, auth, ip, csv, rateLimit, staticGuard (404 for any `:`/`~` raw or decoded, /test/*, /admin/test/*, any CLAUDE.md, /shared except fonts/ and *.css; Windows-style normalization).
-- Login limit: `FailureLimiter.reserve()` takes a slot synchronously before scrypt (blocked → 429), success `release()`s it; failures keep it. PIN limiter: success never resets failures.
-- `services/` DB logic (employees, entries, punch, reports, admins, sessions, store=settings+audit); `routes/` thin (kiosk, setup, admin → adminData/adminReports/adminSystem).
-- Employees: `active:false` forces pin_hmac+badge_id NULL; PATCH pin/badge on inactive (no active:true in same body) → 409 EMPLOYEE_INACTIVE. POST with active:false still keeps pin/badge (kiosk e2e-real relies on it).
-- Entries: times compared via Date.parse; years outside 2000–2100 → 400 INVALID_RANGE; unparseable → BAD_REQUEST+field.
-- Reports: timesheet flagged/open_entries count by clock-in date in range (= `entries`); punches.csv Date = date of rounded clock-in.
-- Auto clock-out: settings PATCH of auto_clockout_time stores internal key `_auto_clockout_changed_at`; cutoff = first hm after max(clock_in, change) (future-dated change ignored). '_'-keys hidden from loadSettings/API (`getInternal`).
-- `GET entries?flagged=1` with no from/to → all flagged non-deleted, newest first; any range → oldest first.
-- Migrations: 001_init, 002_audit_admin_fk. `jobs/` autoClockout (every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler tick. `cli/reset-admin.js`.
-- Tests: `test/helpers/tz.js` (import first), `helpers/server.js` (temp dir, fake clock, X-Test-IP). Sessions expire after 12 h fake time.
-- Choices beyond contract: booleans in JSON; entry.hours + punches.csv use rounding; timesheet clips to range; extra errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).
-- Known: admin/test/e2e-real.mjs step 4 moves auto_clockout_time into the past expecting a close (now non-retroactive) → admin-ui must set a near-future time instead.
+- P3 round 2 fixed (R2-BUG-1,3,4,6,7,8,9 + new rules): `npm test` 234 pass / 0 todo; `npm run test:real` green (root `e2e` script = qa-xss + qa2-ui). Guards: `test/api.p3.test.js`, `test/api.r2.test.js`.
+- Layout: `src/app.js` createApp({dataDir, now, mono, clientIp, staticRoots, dbFile}) → {app, ctx, close}; ctx.appRoot/protectedDirs for backup_dir checks. `index.js` graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force).
+- `lib/` pure: time (nextLocalTime = first wall-clock occurrence, DST-aware), hours, settings (strict numbers: JSON number or digit string; OT int 1–168; announcement ≤200; isAbsoluteDir), auth, ip, csv, rateLimit, staticGuard (also blocks *.db/-wal/-shm/-journal/.sqlite).
+- Limiters run on a monotonic clock (`mono`, default performance.now; with injected `now` → monotonicFrom(now); test helper passes a fake mono that only moves forward). Login: reserve() slot → commit() on failure, succeed() on success clears committed failures (in-flight slots stay). PIN limiter: success never resets.
+- Kiosk: 127.0.0.1/::1 always allowed; unknown badge of 4–6 digits retried as PIN (source 'pin', WRONG_PIN counts toward lockout).
+- backup_dir: validated on PATCH only when changed (lib type/absolute check + `jobs/backup.js checkBackupDir`: exists, dir, temp-file write, not app root nor inside kiosk/admin/shared/server/node_modules/static roots, realpath). Never resolved relative; runBackup refuses non-absolute stored values.
+- Auto clock-out: history `_auto_clockout_changes` [{at,from,to}] (last 50; future-dated ignored), replayed per entry by `entryCutoff`: new time still ahead → it rules; already passed → min(old pending, next new occurrence); a cutoff due before a change still applies; cap 24 h after clock-in.
+- Entries: strict ISO-8601 date-time regex + calendar check (no Feb 30/24:00) before Date.parse; years 2000–2100 else INVALID_RANGE.
+- `services/` DB logic (employees, entries, punch, reports, admins, sessions, store); `routes/` thin. '_'-keys hidden from loadSettings/API (`getInternal`).
+- Employees: `active:false` nulls pin_hmac+badge_id; PATCH pin/badge on inactive → 409 EMPLOYEE_INACTIVE.
+- Reports: timesheet flagged/open count by clock-in date in range; punches.csv Date = rounded clock-in date. `GET entries?flagged=1` w/o range → all flagged newest first.
+- Migrations 001_init, 002_audit_admin_fk. jobs: autoClockout (every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler. `cli/reset-admin.js`.
+- Tests: `helpers/tz.js` first, `helpers/server.js` (temp dir, fake clock + fake mono, X-Test-IP). Sessions expire after 12 h fake time.
+- Extras beyond contract: booleans in JSON; entry.hours + punches.csv rounded; errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).
+- Admin UI note: settings OT input uses step 0.5 but server now requires an integer (R2 rule).

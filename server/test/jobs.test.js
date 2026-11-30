@@ -111,8 +111,11 @@ test('backup: scheduled once per day at backup_time', () => {
 test('backup: failure recorded and shown, never throws', async () => {
   await go(local(2026, 12, 5, 10, 0));
   const blocker = path.join(srv.dataDir, 'not-a-dir');
+  // backup_dir is checked on save (R2 rule), so the folder disappears afterwards and a file takes its place.
+  mkdirSync(blocker);
+  assert.equal((await c.patch('/api/admin/settings', { backup_dir: blocker })).status, 200);
+  rmSync(blocker, { recursive: true });
   writeFileSync(blocker, 'x');
-  await c.patch('/api/admin/settings', { backup_dir: path.join(blocker, 'sub') });
   const r = await c.post('/api/admin/backup/run');
   assert.equal(r.status, 500);
   assert.equal(r.data.error, 'BACKUP_FAILED');

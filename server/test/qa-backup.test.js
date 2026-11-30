@@ -18,9 +18,11 @@ before(async () => {
 });
 after(async () => { await srv.stop(); rmSync(scratch, { recursive: true, force: true }); });
 
-test('missing nested folder is created; backup is a readable DB copy', async () => {
+test('missing folder is refused on save (R2 rule); backup is a readable DB copy', async () => {
   const dir = path.join(scratch, 'a', 'b', 'c');
-  await admin.patch('/api/admin/settings', { backup_dir: dir });
+  assert.equal((await admin.patch('/api/admin/settings', { backup_dir: dir })).status, 400, 'R2 rule: backup_dir must exist');
+  mkdirSync(dir, { recursive: true });
+  assert.equal((await admin.patch('/api/admin/settings', { backup_dir: dir })).status, 200);
   await admin.post('/api/admin/employees', { first_name: 'Bk', last_name: 'Up' });
   const r = await admin.post('/api/admin/backup/run');
   assert.equal(r.status, 200);
@@ -37,7 +39,13 @@ test('missing nested folder is created; backup is a readable DB copy', async () 
 test('unwritable target (path under a regular file) → 500 BACKUP_FAILED, shown on dashboard, audited', async () => {
   const file = path.join(scratch, 'not-a-dir');
   writeFileSync(file, 'x');
-  await admin.patch('/api/admin/settings', { backup_dir: path.join(file, 'sub') });
+  // R2 rule: refused on save; the run-time failure is reached when a saved folder later turns into a file.
+  assert.equal((await admin.patch('/api/admin/settings', { backup_dir: path.join(file, 'sub') })).status, 400);
+  const gone = path.join(scratch, 'was-a-dir');
+  mkdirSync(gone);
+  assert.equal((await admin.patch('/api/admin/settings', { backup_dir: gone })).status, 200);
+  rmSync(gone, { recursive: true });
+  writeFileSync(gone, 'x');
   const r = await admin.post('/api/admin/backup/run');
   assert.equal(r.status, 500);
   assert.equal(r.data.error, 'BACKUP_FAILED');

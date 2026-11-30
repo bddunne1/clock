@@ -4,7 +4,7 @@ import { validatePatch } from '../lib/settings.js';
 import { loadSettings, saveSettings, audit } from '../services/store.js';
 import { fail, parseId } from '../services/http.js';
 import { createAdminRow, listAdmins, setAdminPassword, deleteAdmin, validateCredentials } from '../services/admins.js';
-import { runBackup, nextBackupRun, backupDirFor } from '../jobs/backup.js';
+import { runBackup, nextBackupRun, backupDirFor, checkBackupDir } from '../jobs/backup.js';
 import { noteAutoClockoutChange } from '../jobs/autoClockout.js';
 
 export function systemRouter(ctx) {
@@ -30,12 +30,17 @@ export function systemRouter(ctx) {
     const current = loadSettings(db);
     const result = validatePatch(req.body, current);
     if (!result.ok) fail(400, 'INVALID_SETTING', result.message, { field: result.field });
+    const dir = result.values.backup_dir;
+    if (dir && dir !== current.backup_dir) {
+      const why = checkBackupDir(dir, ctx);
+      if (why) fail(400, 'INVALID_SETTING', `backup_dir ${why}`, { field: 'backup_dir' });
+    }
     const changed = Object.fromEntries(
       Object.entries(result.values).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(current[k])),
     );
     if (Object.keys(changed).length) {
       saveSettings(db, changed);
-      if ('auto_clockout_time' in changed) noteAutoClockoutChange(db, ctx.now());
+      if ('auto_clockout_time' in changed) noteAutoClockoutChange(db, ctx.now(), current.auto_clockout_time);
       const before = Object.fromEntries(Object.keys(changed).map((k) => [k, current[k]]));
       audit(db, { ts: ctx.now().toISOString(), adminId: req.admin.id, action: 'settings.update', entity: 'settings', before, after: changed });
     }

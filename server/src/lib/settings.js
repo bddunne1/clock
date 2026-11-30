@@ -31,26 +31,42 @@ const str = (max, { min = 0 } = {}) => (v) => {
   return [s];
 };
 
+// Numbers: a JSON number, or a string of digits only (surrounding spaces allowed). No "", "0x10", "1e1", "1.5".
+const toNumber = (v) => {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : NaN;
+  if (typeof v === 'string' && /^\d{1,9}$/.test(v.trim())) return Number(v.trim());
+  return NaN;
+};
+
 const int = (lo, hi) => (v) => {
-  const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
+  const n = toNumber(v);
   if (!Number.isInteger(n) || n < lo || n > hi) return [null, `must be a whole number from ${lo} to ${hi}`];
   return [n];
+};
+
+/** Absolute path with nothing left to resolve: POSIX "/…"; Windows "C:\…" or UNC "\\server\share…". */
+export function isAbsoluteDir(p, platform = process.platform) {
+  if (platform === 'win32') return /^[a-zA-Z]:[\\/]/.test(p) || /^[\\/]{2}[^\\/]+[\\/][^\\/]+/.test(p);
+  return p.startsWith('/');
+}
+
+const backupDir = (v) => {
+  const [s, err] = str(500)(v);
+  if (err) return [null, err];
+  if (s && !isAbsoluteDir(s)) return [null, 'must be a full folder path (for example D:\\Backups), or empty for the default'];
+  return [s];
 };
 
 const hm = (v) => (parseHm(v) ? [v] : [null, 'must be a time like 23:59']);
 
 const VALIDATORS = {
   company_name: str(100, { min: 1 }),
-  announcement: str(500),
+  announcement: str(200),
   week_start_day: int(0, 6),
   pay_period_anchor: (v) => (isYmd(v) ? [v] : [null, 'must be a date YYYY-MM-DD']),
-  ot_weekly_threshold_hours: (v) => {
-    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v;
-    if (typeof n !== 'number' || !Number.isFinite(n) || n <= 0 || n > 168) return [null, 'must be a number of hours from 1 to 168'];
-    return [n];
-  },
+  ot_weekly_threshold_hours: int(1, 168),
   rounding_minutes: (v) => {
-    const n = typeof v === 'string' ? Number(v) : v;
+    const n = toNumber(v);
     return [0, 5, 6, 15].includes(n) ? [n] : [null, 'must be 0, 5, 6 or 15'];
   },
   auto_clockout_time: hm,
@@ -65,7 +81,7 @@ const VALIDATORS = {
     if (bad !== undefined) return [null, `"${bad}" is not a valid IP address or IPv4 CIDR range`];
     return [clean];
   },
-  backup_dir: str(500),
+  backup_dir: backupDir,
   backup_time: hm,
   backup_keep: int(1, 365),
 };

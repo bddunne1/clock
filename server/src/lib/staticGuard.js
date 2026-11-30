@@ -4,6 +4,8 @@
 // streams, e.g. `CLAUDE.md::$DATA`) or `~` (8.3 short names, e.g. `TEST~1`) is refused outright.
 
 const NTFS_ALIAS = /[:~]/;
+// SQLite database files (and their WAL/SHM/journal side files) are never served, wherever they are.
+const DB_FILE = /\.(db|sqlite3?)(-wal|-shm|-journal)?$/;
 
 /** Split a URL path into normalized lowercase segments, or null if it cannot be decoded. */
 export function staticSegments(urlPath) {
@@ -20,13 +22,14 @@ export function staticSegments(urlPath) {
     .filter(Boolean);
 }
 
-/** True when the path is a test dir, an agent notes file, or a non-font/non-CSS file under /shared. */
+/** True when the path is a test dir, an agent notes file, a database file, or a non-font/non-CSS file under /shared. */
 export function isBlockedStaticPath(urlPath) {
   if (NTFS_ALIAS.test(urlPath)) return true;
   const segs = staticSegments(urlPath);
   if (!segs) return true;
   if (segs.some((s) => NTFS_ALIAS.test(s))) return true;
   if (segs.at(-1) === 'claude.md') return true;
+  if (DB_FILE.test(segs.at(-1) ?? '')) return true;
   if (segs[0] === 'test') return true; // kiosk/test
   if (segs[0] === 'admin' && segs[1] === 'test') return true; // admin/test
   if (segs[0] === 'shared') {

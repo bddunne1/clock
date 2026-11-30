@@ -25,11 +25,11 @@ describe('login limiter slot reservation', () => {
     for (let i = 0; i < 12; i++) assert.equal((await login(srv.client(), '10.9.0.1')).status, 200, `login #${i + 1}`);
   });
 
-  test('4 wrong + 1 right succeeds; the 4 failures still count (5th failure blocks), and expire after 60 s', async () => {
+  test('4 wrong + 1 right succeeds and clears the 4 failures (R2 rule); 5 new failures block, and expire after 60 s', async () => {
     const ip = '10.9.0.2';
     for (let i = 0; i < 4; i++) assert.equal((await login(srv.client(), ip, 'nope-nope')).status, 401);
     assert.equal((await login(srv.client(), ip)).status, 200);
-    assert.equal((await login(srv.client(), ip, 'nope-nope')).status, 401);
+    for (let i = 0; i < 5; i++) assert.equal((await login(srv.client(), ip, 'nope-nope')).status, 401, `failure #${i + 1} after the success`);
     const blocked = await login(srv.client(), ip);
     assert.equal(blocked.status, 429);
     assert.ok(blocked.data.retry_after >= 1 && blocked.data.retry_after <= 60, JSON.stringify(blocked.data));
@@ -54,7 +54,7 @@ describe('login limiter slot reservation', () => {
     assert.equal((await login(srv.client(), ip)).status, 200);
   });
 
-  test('R2-BUG-7: a backward wall-clock change keeps an IP locked out for the whole jump', { todo: 'R2-BUG-7' }, async () => {
+  test('R2-BUG-7: a backward wall-clock change keeps an IP locked out for the whole jump', async () => {
     const ip = '10.9.0.6';
     for (let i = 0; i < 5; i++) await login(srv.client(), ip, 'nope-nope');
     srv.advance(-2 * 3600_000); // PC clock corrected back 2 h (time sync)
@@ -285,7 +285,7 @@ describe('non-retroactive auto clock-out', () => {
     await setCutoff(local(2026, 12, 12, 13, 0), '23:59');
   });
 
-  test('R2-BUG-1: moving the cutoff earlier than "now" lets already-open entries skip that night (next-morning badge = OUT)', { todo: 'R2-BUG-1' }, async () => {
+  test('R2-BUG-1: moving the cutoff earlier than "now" lets already-open entries skip that night (next-morning badge = OUT)', async () => {
     // 08:00 punch-in, forgot to punch out. At 14:00 the admin changes 23:59 → 13:00. The entry's pending
     // 23:59 close is dropped and the next 13:00 is TOMORROW, so the next morning's badge clocks OUT a 24 h shift.
     await setCutoff(local(2026, 12, 14, 7, 0), '23:59');
@@ -312,7 +312,7 @@ describe('non-retroactive auto clock-out', () => {
     await setCutoff(local(2026, 3, 8, 12, 0), '23:59');
   });
 
-  test('R2-BUG-8: DST fall-back: entry opened 01:45 CDT with cutoff 01:30 skips the 01:30 CST that follows', { todo: 'R2-BUG-8' }, async () => {
+  test('R2-BUG-8: DST fall-back: entry opened 01:45 CDT with cutoff 01:30 skips the 01:30 CST that follows', async () => {
     await setCutoff(local(2026, 10, 31, 12, 0), '01:30');
     const e = await newEmp();
     const p = await openAt(e, new Date('2026-11-01T06:45:00Z')); // 01:45 CDT
@@ -357,7 +357,7 @@ describe('entry year bounds', () => {
     assert.equal((await admin.patch(`/api/admin/entries/${id}`, { clock_out: '2101-01-01T00:00:00Z', reason: 'x' })).data.error, 'INVALID_RANGE');
   });
 
-  test('R2-BUG-6: non-ISO strings are parsed leniently ("1" → 2001-01-01, "Dec 4" → 2001-12-04)', { todo: 'R2-BUG-6' }, async () => {
+  test('R2-BUG-6: non-ISO strings are parsed leniently ("1" → 2001-01-01, "Dec 4" → 2001-12-04)', async () => {
     const r1 = await create('1', '2'); // V8: 2001-01-01 → 2001-02-01 local
     const r2 = await create('Dec 4', 'Dec 5');
     assert.equal(r1.status, 400, `"1" → ${r1.status} ${r1.data.entry?.clock_in ?? ''}`);

@@ -1,37 +1,69 @@
-// Auto clock-out: close every open entry whose day's cutoff (auto_clockout_time, local) has passed.
+// Auto clock-out: close every open entry whose cutoff (auto_clockout_time, local) has passed.
 // Idempotent; run every minute and at server start (catches entries left open while the server was down).
-// Changing auto_clockout_time is never retroactive: the instant of the change is stored (internal key
-// CHANGED_KEY) and an entry's cutoff is the first occurrence of the time after max(clock_in, change).
+// Cutoff rules (docs/API.md "QA round 2 rules"):
+// - The cutoff is the first wall-clock occurrence of the time after clock-in (DST-aware, see nextLocalTime).
+// - Changes to the time are kept in a short history (internal key HISTORY_KEY) and replayed per entry:
+//   a change whose new time is still ahead for the entry replaces its pending cutoff (latest change rules);
+//   a change to a time already passed for the entry is never retroactive, and the entry closes at whichever
+//   comes first: its pending (old) cutoff or the new time's next occurrence. A cutoff already passed at the
+//   moment of a change still applies.
+// - In any case an entry closes no later than 24 h after clock-in.
 import { tx } from '../db/index.js';
-import { ymd, addDays, atLocalTime } from '../lib/time.js';
+import { nextLocalTime } from '../lib/time.js';
 import { loadSettings, saveSettings, getInternal, audit } from '../services/store.js';
 
 export const AUTO_REASON = 'Auto clock-out: missed punch';
-export const CHANGED_KEY = '_auto_clockout_changed_at';
+export const HISTORY_KEY = '_auto_clockout_changes';
+export const MAX_OPEN_MS = 24 * 3600_000;
+const HISTORY_MAX = 50;
 
-/** Call when auto_clockout_time changes: the new time applies from its next occurrence after `now`. */
-export function noteAutoClockoutChange(db, now) {
-  saveSettings(db, { [CHANGED_KEY]: now.toISOString() });
+/** Call when auto_clockout_time changes (after saving it). `from` = previous time, if known. */
+export function noteAutoClockoutChange(db, now, from = null) {
+  const to = loadSettings(db).auto_clockout_time;
+  const list = Array.isArray(getInternal(db, HISTORY_KEY)) ? getInternal(db, HISTORY_KEY) : [];
+  list.push({ at: now.toISOString(), from, to });
+  saveSettings(db, { [HISTORY_KEY]: list.slice(-HISTORY_MAX) });
 }
 
-/** Cutoff instant for an entry that started at clockIn: that day's cutoff, or the next day's if already past. */
-export function cutoffFor(clockIn, hm) {
-  const day = ymd(clockIn);
-  const cutoff = atLocalTime(day, hm);
-  return cutoff > clockIn ? cutoff : atLocalTime(addDays(day, 1), hm);
+/** First cutoff instant after clockIn for time hm (no setting changes considered). */
+export const cutoffFor = (clockIn, hm) => nextLocalTime(clockIn, hm);
+
+/**
+ * Cutoff for an entry clocked in at `clockIn`, given the current time hm and the change history
+ * ([{at: ms, from, to}] sorted by at). Pure.
+ */
+export function entryCutoff(clockIn, hm, changes) {
+  const c = clockIn.getTime();
+  const later = changes.filter((x) => x.at > c);
+  const hm0 = later.length ? later[0].from : hm;
+  let pending = hm0 ? nextLocalTime(clockIn, hm0).getTime() : Infinity;
+  for (const { at, to } of later) {
+    if (pending <= at) break; // already due before this change: it still applies
+    const fromIn = nextLocalTime(clockIn, to).getTime();
+    pending = fromIn > at ? fromIn : Math.min(pending, nextLocalTime(new Date(at), to).getTime());
+  }
+  return new Date(Math.min(pending, c + MAX_OPEN_MS));
+}
+
+function loadChanges(db, nowMs) {
+  const raw = getInternal(db, HISTORY_KEY);
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .map((x) => ({ at: Date.parse(x?.at), from: x?.from ?? null, to: x?.to }))
+    // A change stamped in the future means the clock was set back: ignore it rather than stall closing.
+    .filter((x) => Number.isFinite(x.at) && x.at <= nowMs && typeof x.to === 'string')
+    .sort((a, b) => a.at - b.at);
 }
 
 export function runAutoClockout(ctx) {
   const { db } = ctx;
   const now = ctx.now();
   const { auto_clockout_time: hm } = loadSettings(db);
-  const changedMs = Date.parse(getInternal(db, CHANGED_KEY) ?? '');
-  // A change stamped in the future means the clock was set back; ignore it rather than stall closing.
-  const changed = Number.isFinite(changedMs) && changedMs <= now.getTime() ? changedMs : -Infinity;
+  const changes = loadChanges(db, now.getTime());
   const open = db.prepare('SELECT * FROM time_entries WHERE clock_out IS NULL AND deleted_at IS NULL').all();
   let closed = 0;
   for (const e of open) {
-    const cutoff = cutoffFor(new Date(Math.max(Date.parse(e.clock_in), changed)), hm);
+    const cutoff = entryCutoff(new Date(e.clock_in), hm, changes);
     if (now < cutoff) continue;
     const out = cutoff.toISOString();
     const ts = now.toISOString();

@@ -6,11 +6,15 @@ import { createApp } from '../../src/app.js';
 
 export async function startServer({ at = new Date(2026, 10, 30, 9, 0, 0), clientIpHeader = true } = {}) {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'punchclock-test-'));
-  const clock = { t: at.getTime() };
+  // mono = fake monotonic clock (ms) for rate limits: moves only when time moves forward, so a
+  // negative advance() models a wall-clock correction, not time passing.
+  const clock = { t: at.getTime(), mono: 0 };
   const now = () => new Date(clock.t);
+  const move = (t) => { clock.mono += Math.max(0, t - clock.t); clock.t = t; };
   const { app, ctx, close } = createApp({
     dataDir,
     now,
+    mono: () => clock.mono,
     // Tests may pretend to come from another IP via X-Test-IP.
     clientIp: (req) => (clientIpHeader && req.headers['x-test-ip']) || req.socket.remoteAddress,
   });
@@ -23,9 +27,9 @@ export async function startServer({ at = new Date(2026, 10, 30, 9, 0, 0), client
     base, ctx, dataDir,
     now,
     /** Set clock to a Date. */
-    setTime(d) { clock.t = d.getTime(); },
+    setTime(d) { move(d.getTime()); },
     /** Advance clock by ms. */
-    advance(ms) { clock.t += ms; },
+    advance(ms) { move(clock.t + ms); },
     client: () => makeClient(base),
     async stop() {
       await new Promise((r) => server.close(r));

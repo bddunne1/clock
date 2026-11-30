@@ -82,13 +82,25 @@ function checkInterval(ctx, employeeId, clockIn, clockOut, selfId = 0) {
   if (hit) fail(409, 'OVERLAP', 'This overlaps another time entry for the same employee', { entry_id: hit.id });
 }
 
+const ISO_DATETIME = /^(\d{4}|[+-]\d{6})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})?$/;
+
+/** Strict ISO-8601 date-time check (no rollover: no Feb 30, no 24:00). */
+function isIsoDateTime(s) {
+  const m = ISO_DATETIME.exec(s);
+  if (!m) return false;
+  const [y, mo, d, h] = [Number(m[1]), Number(m[2]), Number(m[3]), Number(m[4])];
+  const dim = new Date(Date.UTC(2000, mo, 0)).getUTCDate() - (mo === 2 && !(y % 4 === 0 && (y % 100 !== 0 || y % 400 === 0)) ? 1 : 0);
+  return mo >= 1 && mo <= 12 && d >= 1 && d <= dim && h <= 23;
+}
+
 function parseTime(v, field, { nullable = false } = {}) {
   if (v === null || v === '') {
     if (nullable) return null;
     badRequest(`${field} is required`, { field });
   }
-  const iso = toIso(v);
-  if (!iso) badRequest(`${field} must be a valid date/time`, { field });
+  // Full ISO-8601 date + time only; Date.parse alone accepts things like "1" or "Dec 4".
+  const iso = typeof v === 'string' && isIsoDateTime(v.trim()) ? toIso(v.trim()) : null;
+  if (!iso) badRequest(`${field} must be a full ISO-8601 date and time, e.g. 2026-11-30T14:00:00.000Z`, { field });
   // Keeps stored ISO strings 4-digit-year so SQL (lexical) range/overlap queries stay correct.
   const year = new Date(iso).getUTCFullYear();
   if (year < 2000 || year > 2100) fail(400, 'INVALID_RANGE', `${field} must be between the years 2000 and 2100`, { field });

@@ -23,8 +23,11 @@ export function adminRouter(ctx) {
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const row = username ? ctx.db.prepare('SELECT * FROM admins WHERE username = ?').get(username) : null;
     const ok = await verifyPassword(password, row?.password_hash || DUMMY_HASH);
-    if (!row || !ok) fail(401, 'BAD_LOGIN', 'Wrong username or password'); // reserved slot stays as the failure
-    ctx.loginLimiter.release(ip, slot);
+    if (!row || !ok) {
+      ctx.loginLimiter.commit(ip, slot); // the reserved slot stays as the failure
+      fail(401, 'BAD_LOGIN', 'Wrong username or password');
+    }
+    ctx.loginLimiter.succeed(ip, slot); // success clears this IP's earlier failures
     startSession(ctx, res, row.id);
     res.json({ admin: { id: row.id, username: row.username } });
   });

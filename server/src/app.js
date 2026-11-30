@@ -1,11 +1,11 @@
-// Express app factory. createApp({ dataDir, now, dbFile, clientIp }) → { app, ctx, close }.
+// Express app factory. createApp({ dataDir, now, mono, dbFile, clientIp, staticRoots }) → { app, ctx, close }.
 import express from 'express';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { openDb } from './db/index.js';
 import { newSecret } from './lib/auth.js';
-import { FailureLimiter } from './lib/rateLimit.js';
+import { FailureLimiter, monotonicFrom, monotonicNow } from './lib/rateLimit.js';
 import { isBlockedStaticPath } from './lib/staticGuard.js';
 import { initSettings } from './services/store.js';
 import { errorHandler, fail } from './services/http.js';
@@ -26,20 +26,28 @@ export const defaultDataDir = () => path.resolve(process.env.PUNCHCLOCK_DATA_DIR
 
 export function createApp({
   dataDir = defaultDataDir(),
-  now = () => new Date(),
+  now,
+  mono,
   dbFile,
   clientIp = (req) => req.socket.remoteAddress,
   staticRoots = { kiosk: path.join(ROOT, 'kiosk'), admin: path.join(ROOT, 'admin') },
 } = {}) {
+  // Rate-limit windows use a monotonic clock: the real one in production; with an injected (test)
+  // clock, one derived from it that ignores backward jumps.
+  mono ??= now ? monotonicFrom(now) : monotonicNow;
+  now ??= () => new Date();
   mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
   const db = openDb(dbFile || path.join(dataDir, 'punchclock.db'));
   initSettings(db, now());
 
   const ctx = {
     db, now, dataDir, clientIp, version: VERSION,
+    // Folders a backup_dir may not point into (DB copies there could be served or overwritten).
+    appRoot: ROOT,
+    protectedDirs: [...['kiosk', 'admin', 'shared', 'server', 'node_modules'].map((d) => path.join(ROOT, d)), staticRoots.kiosk, staticRoots.admin],
     secret: loadSecret(dataDir),
-    pinLimiter: new FailureLimiter({ max: 5, windowMs: 60_000, lockMs: 30_000, now }),
-    loginLimiter: new FailureLimiter({ max: 5, windowMs: 60_000, now }),
+    pinLimiter: new FailureLimiter({ max: 5, windowMs: 60_000, lockMs: 30_000, mono }),
+    loginLimiter: new FailureLimiter({ max: 5, windowMs: 60_000, mono }),
   };
 
   const app = express();

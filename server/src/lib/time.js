@@ -102,6 +102,27 @@ export function atLocalTime(s, hm) {
 }
 
 /**
+ * First instant strictly after `after` whose local wall clock reads hm. DST-aware: on a fall-back day
+ * both occurrences of a repeated time count (the first one after `after` wins); a time inside a
+ * spring-forward gap fires at the shifted instant atLocalTime gives (e.g. 02:30 → 03:30).
+ */
+export function nextLocalTime(after, hm) {
+  const t = typeof hm === 'string' ? parseHm(hm) : hm;
+  let day = ymd(after);
+  for (let i = 0; i < 3; i++, day = addDays(day, 1)) {
+    const base = atLocalTime(day, t);
+    const cands = [base];
+    for (const dm of [-60, -30, 30, 60]) {
+      const c = new Date(base.getTime() + dm * 60_000);
+      if (c.getHours() === t.h && c.getMinutes() === t.m && ymd(c) === day) cands.push(c);
+    }
+    const hit = cands.filter((c) => c > after).sort((a, b) => a - b)[0];
+    if (hit) return hit;
+  }
+  throw new RangeError('nextLocalTime: no occurrence found');
+}
+
+/**
  * Round an instant to the nearest N minutes of local wall-clock time (ties round up).
  * minutes = 0 → unchanged.
  */
