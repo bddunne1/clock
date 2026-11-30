@@ -11,7 +11,7 @@ Updated: 2026-11-30 · end of Session 1 (P2 done)
 - [ ] P4 User review on Windows PC (RFID test, install, WinSW Ctrl+C shutdown), polish
 
 ## Now
-Start P3: spawn `qa` with a fresh brief ("verify against SPEC/API, find bugs"); don't share prior agents' conclusions. Route bugs to owning agents, re-run `npm run test:all`.
+P3 running: qa agent independent pass. Route bugs to owning agents, re-run `npm run test:all`.
 
 ## Tests
 `npm test` (103 server + 11 kiosk unit) · `npm run test:ui` (mock Playwright) · `npm run test:real` (real server e2e, ~2 min) · `npm run test:all` = all three. All green at end of session 1.

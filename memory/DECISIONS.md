@@ -17,3 +17,4 @@
 - Timezone: use kiosk PC local time zone; store timestamps as UTC ISO strings.
 2026-11-30 P1 review: accepted backend contract proposals 1-6 (see API.md 'Reporting semantics'). PIN/badge reuse: deactivation clears PIN+badge instead of partial unique index. Debounce after auto clock-out: accepted as-is (edge case).
 2026-11-30 UI v2: user rejected v1 look; chose dark modern. Design contract docs/DESIGN.md + shared/tokens.css (Big Shoulders + Atkinson Hyperlegible Next, ink/teal-in/amber-out). /shared static mount added.
+2026-11-30 Lunch: no special lunch punch; staff clock out/in for lunch (works as separate entries). No break reporting for now (user declined).
