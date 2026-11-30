@@ -1,0 +1,103 @@
+// Time entries: filter by employee + date range, add/edit/delete (reason required), resolve flags.
+import { get, exportUrl, errorText } from '../api.js';
+import { h, table, badge, pageHead, toast, select } from '../ui.js';
+import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName } from '../state.js';
+import { fmtTime, fmtDate, fmtHours, dateStr, addDays, weekStart, localDateOf, fmtDateTime } from '../time.js';
+import { editEntry, deleteEntry, resolveEntry } from '../entry-actions.js';
+
+const SOURCE = { badge: 'Badge', pin: 'PIN', admin: 'Admin', auto: 'Auto' };
+
+export async function render(root) {
+  const params = routeParams();
+  const [employees, settings, periodsRes] = await Promise.all([
+    loadEmployees('all'),
+    loadSettings().catch(() => ({})),
+    get('/admin/periods', { count: 2 }).catch(() => ({ periods: [] })),
+  ]);
+  const periods = periodsRes.periods || [];
+  const cur = periods.find((p) => p.current) || periods[0];
+  const prev = cur ? periods[periods.indexOf(cur) + 1] : null;
+  const today = dateStr();
+
+  const empSel = select('employee_id', [['', 'All employees'], ...employees.map((e) => [e.id, fullName(e) + (e.active ? '' : ' (inactive)')])], params.employee_id || '');
+  const from = h('input', { type: 'date', name: 'from', value: params.from || (cur ? cur.start : addDays(today, -13)) });
+  const to = h('input', { type: 'date', name: 'to', value: params.to || (cur ? cur.end : today) });
+  const flagged = h('input', { type: 'checkbox', name: 'flagged', checked: params.flagged === '1' });
+  const listBox = h('div');
+  const summary = h('div.muted.small');
+  const csvLink = h('a.btn', { download: '' }, 'Export punches CSV');
+
+  const quick = (label, f, t) => h('button.btn.btn-small.btn-ghost', { type: 'button', onclick: () => { from.value = f; to.value = t; load(); } }, label);
+  const ws = weekStart(today, Number(settings.week_start_day || 0));
+  const quickRow = h('div.quick-ranges',
+    quick('Today', today, today),
+    quick('This week', ws, addDays(ws, 6)),
+    quick('Last week', addDays(ws, -7), addDays(ws, -1)),
+    cur ? quick('This pay period', cur.start, cur.end) : null,
+    prev ? quick('Last pay period', prev.start, prev.end) : null);
+
+  const addBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => add() }, '+ Add entry');
+  root.append(
+    pageHead('Time entries', csvLink, addBtn),
+    h('div.card.filters',
+      h('div.filter-row',
+        h('label.stacked', 'Employee', empSel),
+        h('label.stacked', 'From', from),
+        h('label.stacked', 'To', to),
+        h('label.check', flagged, ' Flagged only'),
+        h('button.btn', { type: 'button', onclick: () => load() }, 'Show')),
+      quickRow),
+    summary,
+    listBox);
+
+  let seq = 0;
+  async function load() {
+    if (from.value && to.value && from.value > to.value) { toast('"From" date must be before "To" date.', 'error'); return; }
+    const my = ++seq;
+    const query = { employee_id: empSel.value, from: from.value, to: to.value, flagged: flagged.checked ? 1 : '' };
+    setRouteParams(query);
+    csvLink.href = exportUrl('punches.csv', { start: from.value, end: to.value, employee_id: empSel.value });
+    let entries;
+    try {
+      ({ entries } = await get('/admin/entries', query));
+    } catch (ex) { toast(errorText(ex), 'error'); return; }
+    if (my !== seq) return;
+    const total = entries.reduce((s, e) => s + (Number(e.hours) || 0), 0);
+    const nFlag = entries.filter((e) => e.flagged).length;
+    const nOpen = entries.filter((e) => !e.clock_out).length;
+    summary.replaceChildren(`${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} · ${fmtHours(total)} hours (exact times, before rounding)`,
+      nFlag ? [' · ', badge(`${nFlag} flagged`, 'orange')] : '', nOpen ? [' · ', badge(`${nOpen} open`, 'green')] : '');
+    const showEmp = !empSel.value;
+    const reload = (ok) => { if (ok) load(); };
+    listBox.replaceChildren(table([
+      { label: 'Date', cell: (e) => fmtDate(e.clock_in) },
+      showEmp ? { label: 'Employee', cell: (e) => e.employee_name } : null,
+      { label: 'Clock in', cell: (e) => fmtTime(e.clock_in) },
+      { label: 'Clock out', cell: (e) => (!e.clock_out ? badge('Still in', 'green')
+        : localDateOf(e.clock_out) !== localDateOf(e.clock_in) ? fmtDateTime(e.clock_out) : fmtTime(e.clock_out)) },
+      { label: 'Hours', class: 'num', cell: (e) => fmtHours(e.hours) },
+      { label: 'Source', cell: (e) => h('span.small', `${SOURCE[e.in_source] || e.in_source || ''}${e.out_source ? ` / ${SOURCE[e.out_source] || e.out_source}` : ''}`) },
+      { label: 'Status', cell: (e) => [
+        e.auto_closed ? badge('Auto clock-out', 'orange') : null,
+        e.flagged ? h('span.flag-text', { title: e.flag_reason || '' }, ` ⚑ ${e.flag_reason || 'Needs review'}`) : null] },
+      { label: '', class: 'actions', cell: (e) => [
+        h('button.btn.btn-small', { type: 'button', onclick: async () => reload(await editEntry({ entry: e })) }, 'Edit'),
+        e.flagged ? h('button.btn.btn-small.btn-ghost', { type: 'button', onclick: async () => reload(await resolveEntry(e)) }, 'Mark reviewed') : null,
+        h('button.btn.btn-small.btn-ghost.btn-danger-text', { type: 'button', onclick: async () => reload(await deleteEntry(e)) }, 'Delete'),
+      ] },
+    ].filter(Boolean), entries, {
+      empty: 'No time entries for these filters.',
+      rowClass: (e) => (e.flagged ? 'flagged' : !e.clock_out ? 'open' : ''),
+    }));
+  }
+
+  async function add() {
+    const saved = await editEntry({ employees, employeeId: empSel.value, defaultDate: to.value && to.value < today ? to.value : today });
+    if (saved) load();
+  }
+
+  [empSel, flagged].forEach((el) => el.addEventListener('change', () => load()));
+  [from, to].forEach((el) => el.addEventListener('change', () => load()));
+  await load();
+  if (params.new) add();
+}

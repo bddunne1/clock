@@ -1,0 +1,37 @@
+<!--
+  WinSW v2 service configuration for PunchClock (template).
+  install.ps1 / update.ps1 fill in the @...@ placeholders and write the result to
+  C:\Program Files\PunchClock\service\PunchClock.xml next to PunchClock.exe (WinSW).
+  Do not edit the installed copy by hand; change this template and run update.ps1.
+-->
+<service>
+  <id>PunchClock</id>
+  <name>PunchClock</name>
+  <description>PunchClock time clock server (Node.js). Serves the kiosk and admin pages on port @PORT@.</description>
+
+  <executable>@NODE_EXE@</executable>
+  <arguments>--disable-warning=ExperimentalWarning server\src\index.js</arguments>
+  <workingdirectory>@APP_DIR@</workingdirectory>
+
+  <env name="PUNCHCLOCK_DATA_DIR" value="@DATA_DIR@" />
+  <env name="PORT" value="@PORT@" />
+  <env name="NODE_ENV" value="production" />
+
+  <!-- Start with Windows (not delayed: the kiosk launcher waits for /api/health anyway). -->
+  <startmode>Automatic</startmode>
+
+  <!-- Restart automatically if Node exits with an error. -->
+  <onfailure action="restart" delay="5 sec" />
+  <onfailure action="restart" delay="15 sec" />
+  <onfailure action="restart" delay="60 sec" />
+  <resetfailure>1 hour</resetfailure>
+
+  <!-- On stop WinSW sends Ctrl+C first, so Node can close the database cleanly. -->
+  <stoptimeout>20 sec</stoptimeout>
+
+  <logpath>@DATA_DIR@\logs</logpath>
+  <log mode="roll-by-size">
+    <sizeThreshold>10240</sizeThreshold>
+    <keepFiles>8</keepFiles>
+  </log>
+</service>

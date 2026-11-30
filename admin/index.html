@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>PunchClock Admin</title>
+  <link rel="stylesheet" href="admin.css">
+</head>
+<body>
+  <div id="app" class="app">
+    <header class="topbar no-print" id="topbar" hidden>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">⏱</span> <span id="brand-name">PunchClock</span> <span class="brand-sub">Admin</span></div>
+      <nav class="nav" id="nav" aria-label="Main">
+        <a href="#/dashboard" data-route="dashboard">Dashboard</a>
+        <a href="#/employees" data-route="employees">Employees</a>
+        <a href="#/entries" data-route="entries">Time entries</a>
+        <a href="#/timesheets" data-route="timesheets">Timesheets</a>
+        <a href="#/exports" data-route="exports">Export</a>
+        <a href="#/settings" data-route="settings">Settings</a>
+        <a href="#/audit" data-route="audit">Audit log</a>
+        <a href="#/admins" data-route="admins">Admins</a>
+      </nav>
+      <div class="user">
+        <a href="/" class="kiosk-link" title="Return to the punch clock screen">← Back to kiosk</a>
+        <span id="user-name"></span>
+        <button type="button" class="btn btn-small btn-ghost" id="logout-btn">Log out</button>
+      </div>
+    </header>
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+  <div id="toasts" class="toasts no-print" aria-live="polite"></div>
+  <script type="module" src="js/router.js"></script>
+</body>
+</html>

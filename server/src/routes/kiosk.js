@@ -1,0 +1,32 @@
+// Kiosk API (no login; restricted to kiosk_allowed_ips).
+import { Router } from 'express';
+import { ipAllowed } from '../lib/ip.js';
+import { loadSettings } from '../services/store.js';
+import { punch } from '../services/punch.js';
+import { fail } from '../services/http.js';
+
+export function kioskRouter(ctx) {
+  const r = Router();
+  r.use((req, _res, next) => {
+    const ip = ctx.clientIp(req);
+    if (!ipAllowed(ip, loadSettings(ctx.db).kiosk_allowed_ips)) {
+      fail(403, 'FORBIDDEN_IP', 'This device is not allowed to use the kiosk');
+    }
+    next();
+  });
+
+  r.get('/status', (_req, res) => {
+    const s = loadSettings(ctx.db);
+    res.json({
+      company_name: s.company_name,
+      announcement: s.announcement,
+      server_time: ctx.now().toISOString(),
+      confirm_seconds: s.kiosk_confirm_seconds,
+    });
+  });
+
+  r.post('/punch', (req, res) => {
+    res.json(punch(ctx, req.body, ctx.clientIp(req)));
+  });
+  return r;
+}

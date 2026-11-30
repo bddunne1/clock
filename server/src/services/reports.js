@@ -1,0 +1,109 @@
+// Pay periods, timesheets and CSV exports.
+import { summarize, entryHours, roundedInterval } from '../lib/hours.js';
+import { isYmd, ymd, addDays, daysBetween, periodFor, periodLabel, formatLocal, roundToMinutes } from '../lib/time.js';
+import { toCsv, text } from '../lib/csv.js';
+import { loadSettings } from './store.js';
+import { queryEntryRows, serializeEntry } from './entries.js';
+import { badRequest } from './http.js';
+
+export function listPeriods(ctx, count = 8) {
+  const n = Math.min(Math.max(Number.parseInt(count, 10) || 8, 1), 100);
+  const { pay_period_anchor: anchor } = loadSettings(ctx.db);
+  const cur = periodFor(ymd(ctx.now()), anchor);
+  const periods = [];
+  for (let i = 0; i < n; i++) {
+    const start = addDays(cur.start, -14 * i);
+    const end = addDays(start, 13);
+    periods.push({ start, end, label: periodLabel(start, end), current: i === 0 });
+  }
+  return periods;
+}
+
+export function parseRange(query) {
+  const { start, end } = query;
+  if (!isYmd(start) || !isYmd(end)) badRequest('start and end must be dates YYYY-MM-DD');
+  if (end < start) badRequest('end must be on or after start');
+  if (daysBetween(start, end) > 400) badRequest('Range too long (max 400 days)');
+  return { start, end };
+}
+
+export function timesheet(ctx, query) {
+  const { db } = ctx;
+  const { start, end } = parseRange(query);
+  const s = loadSettings(db);
+  const employeeId = query.employee_id ? Number(query.employee_id) : null;
+  const rows = queryEntryRows(db, { from: start, to: end, employeeId, overlap: true });
+  const byEmp = new Map();
+  for (const r of rows) {
+    if (!byEmp.has(r.employee_id)) byEmp.set(r.employee_id, []);
+    byEmp.get(r.employee_id).push(r);
+  }
+  const empSql = `SELECT * FROM employees WHERE ${employeeId ? 'id = ?' : 'active = 1'}`;
+  const emps = new Map(db.prepare(empSql).all(...(employeeId ? [employeeId] : [])).map((e) => [e.id, e]));
+  for (const id of byEmp.keys()) {
+    if (!emps.has(id)) emps.set(id, db.prepare('SELECT * FROM employees WHERE id = ?').get(id));
+  }
+  const sorted = [...emps.values()].sort((a, b) =>
+    a.last_name.localeCompare(b.last_name, undefined, { sensitivity: 'base' }) ||
+    a.first_name.localeCompare(b.first_name, undefined, { sensitivity: 'base' }) || a.id - b.id);
+
+  const employees = sorted.map((e) => {
+    const list = byEmp.get(e.id) || [];
+    const sum = summarize({
+      entries: list, start, end,
+      weekStartDay: s.week_start_day, threshold: s.ot_weekly_threshold_hours, rounding: s.rounding_minutes,
+    });
+    const inRange = list.filter((r) => {
+      const d = ymd(new Date(r.clock_in));
+      return d >= start && d <= end;
+    });
+    return {
+      employee_id: e.id,
+      employee_code: e.employee_code,
+      name: `${e.first_name} ${e.last_name}`,
+      first_name: e.first_name,
+      last_name: e.last_name,
+      weeks: sum.weeks,
+      regular: sum.regular,
+      overtime: sum.overtime,
+      total: sum.total,
+      entries: inRange.map((r) => serializeEntry(r, s.rounding_minutes)),
+      open_entries: sum.open_entries,
+      flagged_entries: list.filter((r) => r.flagged).length,
+    };
+  });
+  return { start, end, rounding_minutes: s.rounding_minutes, ot_threshold: s.ot_weekly_threshold_hours, employees };
+}
+
+export function payrollCsv(ctx, query) {
+  const ts = timesheet(ctx, { start: query.start, end: query.end });
+  const header = ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Total Hours'];
+  const rows = ts.employees.map((e) => [
+    text(e.employee_code), text(e.last_name), text(e.first_name), ts.start, ts.end,
+    e.regular.toFixed(2), e.overtime.toFixed(2), e.total.toFixed(2),
+  ]);
+  return toCsv(header, rows);
+}
+
+export function punchesCsv(ctx, query) {
+  const { db } = ctx;
+  const { start, end } = parseRange(query);
+  const rounding = loadSettings(db).rounding_minutes;
+  const employeeId = query.employee_id ? Number(query.employee_id) : null;
+  const rows = queryEntryRows(db, { from: start, to: end, employeeId });
+  rows.sort((a, b) => a.last_name.localeCompare(b.last_name) || a.first_name.localeCompare(b.first_name)
+    || a.employee_id - b.employee_id || (a.clock_in < b.clock_in ? -1 : 1));
+  const header = ['Employee Code', 'Last Name', 'First Name', 'Date', 'Clock In', 'Clock Out', 'Hours', 'In Source', 'Out Source', 'Auto Closed', 'Flagged'];
+  const yn = (v) => (v ? 'Yes' : 'No');
+  const out = rows.map((r) => {
+    const iv = roundedInterval(r, rounding);
+    const inAt = iv ? iv.start : roundToMinutes(new Date(r.clock_in), rounding);
+    const hours = entryHours(r, rounding);
+    return [
+      text(r.employee_code), text(r.last_name), text(r.first_name), ymd(new Date(r.clock_in)),
+      formatLocal(inAt), iv ? formatLocal(iv.end) : '', hours === null ? '' : hours.toFixed(2),
+      r.in_source, r.out_source || '', yn(r.auto_closed), yn(r.flagged),
+    ];
+  });
+  return toCsv(header, out);
+}

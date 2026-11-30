@@ -1,0 +1,134 @@
+// Settings form (partial PATCH of changed keys) + backup status / "Back up now".
+import { get, patch, post, errorText, ApiError } from '../api.js';
+import { h, field, select, toast, busy, setError, pageHead } from '../ui.js';
+import { state, setBrand } from '../state.js';
+import { WEEKDAYS, parseDate, fmtDateTime } from '../time.js';
+
+// key → { label, type, hint, ...input attrs }
+const FIELDS = {
+  company_name: { label: 'Company name', type: 'text', maxlength: 80, hint: 'Shown on the kiosk screen and printed timesheets.' },
+  announcement: { label: 'Announcement', type: 'textarea', maxlength: 300, hint: 'Shown on the kiosk idle screen and after every punch. Leave empty for none.' },
+  week_start_day: { label: 'Work week starts on', type: 'weekday', hint: 'Overtime is calculated per work week.' },
+  pay_period_anchor: { label: 'Pay period start (any past period start date)', type: 'date', hint: 'Pay periods are 14 days, counted forward and back from this date. Must fall on the week start day.' },
+  ot_weekly_threshold_hours: { label: 'Overtime after (hours per week)', type: 'number', min: 1, max: 168, step: 0.5 },
+  rounding_minutes: { label: 'Rounding (reports & export only)', type: 'rounding', hint: 'Raw punch times are never changed. Each clock-in/out is rounded to the nearest interval.' },
+  auto_clockout_time: { label: 'Auto clock-out time', type: 'time', hint: 'Anyone still clocked in at this time is clocked out and flagged for review.' },
+  kiosk_confirm_seconds: { label: 'Confirmation screen (seconds)', type: 'number', min: 1, max: 30, step: 1 },
+  min_punch_interval_seconds: { label: 'Ignore repeat punches within (seconds)', type: 'number', min: 0, max: 3600, step: 1, hint: 'Prevents accidental double scans.' },
+  kiosk_allowed_ips: { label: 'Kiosk allowed IP addresses', type: 'iplist', hint: 'One per line. Only these computers can use the punch screen. 127.0.0.1 and ::1 = the kiosk PC itself.' },
+  backup_dir: { label: 'Backup folder', type: 'text', placeholder: 'Default: backups folder inside the data folder', hint: 'A network share, OneDrive or USB folder, e.g. D:\\PunchClockBackups or \\\\server\\share\\punchclock' },
+  backup_time: { label: 'Daily backup time', type: 'time' },
+  backup_keep: { label: 'Backups to keep', type: 'number', min: 1, max: 365, step: 1 },
+};
+
+const SECTIONS = [
+  ['General', ['company_name', 'announcement']],
+  ['Pay periods & overtime', ['week_start_day', 'pay_period_anchor', 'ot_weekly_threshold_hours', 'rounding_minutes']],
+  ['Time clock', ['auto_clockout_time', 'kiosk_confirm_seconds', 'min_punch_interval_seconds', 'kiosk_allowed_ips']],
+  ['Backup', ['backup_dir', 'backup_time', 'backup_keep']],
+];
+
+function makeInput(key, def, value) {
+  const name = key;
+  switch (def.type) {
+    case 'textarea': return h('textarea', { name, rows: 2, maxlength: def.maxlength }, value ?? '');
+    case 'weekday': return select(name, WEEKDAYS.map((d, i) => [i, d]), value);
+    case 'rounding': return select(name, [[0, 'No rounding (exact)'], [5, 'Nearest 5 minutes'], [6, 'Nearest 6 minutes (1/10 hour)'], [15, 'Nearest 15 minutes']], value);
+    case 'iplist': return h('textarea.mono', { name, rows: 3 }, (Array.isArray(value) ? value : []).join('\n'));
+    default: return h('input', { name, type: def.type, value: value ?? '', min: def.min, max: def.max, step: def.step, maxlength: def.maxlength, placeholder: def.placeholder });
+  }
+}
+
+function readInput(def, el) {
+  switch (def.type) {
+    case 'weekday': case 'rounding': case 'number': return el.value === '' ? null : Number(el.value);
+    case 'iplist': return el.value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
+    default: return el.value.trim();
+  }
+}
+
+export async function render(root) {
+  const { settings } = await get('/admin/settings');
+  state.settings = settings;
+  const inputs = {};
+  const errs = {};
+  const formErr = h('div.alert.alert-error', { hidden: true, role: 'alert' });
+  const anchorWarn = h('div.field-error', { hidden: true });
+  const saveBtn = h('button.btn.btn-primary', { type: 'submit' }, 'Save settings');
+  const backupBox = h('div.backup-status');
+
+  const form = h('form.settings-form', { novalidate: true }, formErr);
+  for (const [title, keys] of SECTIONS) {
+    const sec = h('section.card', h('h2', title));
+    for (const k of keys) {
+      const def = FIELDS[k];
+      const el = inputs[k] = makeInput(k, def, settings[k]);
+      el.addEventListener('input', () => { saveBtn.classList.add('pulse'); });
+      errs[k] = h('div.field-error', { hidden: true });
+      sec.append(field(def.label, el, def.hint ? h('div.hint', def.hint) : null, k === 'pay_period_anchor' ? anchorWarn : null, errs[k]));
+    }
+    if (title === 'Backup') sec.append(backupBox);
+    form.append(sec);
+  }
+  form.append(h('div.sticky-save', saveBtn, h('span.muted.small', 'Changes apply immediately after saving.')));
+
+  const checkAnchor = () => {
+    const a = inputs.pay_period_anchor.value;
+    const bad = a && parseDate(a).getDay() !== Number(inputs.week_start_day.value);
+    anchorWarn.textContent = bad ? `This date is a ${WEEKDAYS[parseDate(a).getDay()]}, but the work week starts on ${WEEKDAYS[inputs.week_start_day.value]}.` : '';
+    anchorWarn.hidden = !bad;
+    return !bad;
+  };
+  inputs.pay_period_anchor.addEventListener('change', checkAnchor);
+  inputs.week_start_day.addEventListener('change', checkAnchor);
+  checkAnchor();
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    setError(formErr, null);
+    Object.values(errs).forEach((n) => { n.hidden = true; });
+    if (!checkAnchor()) { inputs.pay_period_anchor.focus(); return; }
+    const changes = {};
+    for (const [k, def] of Object.entries(FIELDS)) {
+      const v = readInput(def, inputs[k]);
+      if (JSON.stringify(v) !== JSON.stringify(settings[k] ?? (def.type === 'iplist' ? [] : ''))) changes[k] = v;
+    }
+    if (!changes.company_name && 'company_name' in changes) { errs.company_name.textContent = 'Required.'; errs.company_name.hidden = false; return; }
+    if (!Object.keys(changes).length) { toast('No changes to save.'); return; }
+    busy(saveBtn, async () => {
+      try {
+        const res = await patch('/admin/settings', changes);
+        Object.assign(settings, res.settings || changes);
+        state.settings = settings;
+        setBrand(settings.company_name);
+        saveBtn.classList.remove('pulse');
+        toast('Settings saved.');
+        loadBackup();
+      } catch (ex) {
+        const f = ex instanceof ApiError && ex.body.field;
+        if (f && errs[f]) { errs[f].textContent = errorText(ex); errs[f].hidden = false; inputs[f].focus(); }
+        else setError(formErr, errorText(ex));
+      }
+    });
+  });
+
+  async function loadBackup() {
+    let st;
+    try { st = await get('/admin/backup/status'); } catch (ex) { backupBox.replaceChildren(h('div.field-error', errorText(ex))); return; }
+    const lb = st.last_backup;
+    const runBtn = h('button.btn', { type: 'button' }, 'Back up now');
+    runBtn.addEventListener('click', () => busy(runBtn, async () => {
+      try { await post('/admin/backup/run'); toast('Backup completed.'); } catch (ex) { toast(errorText(ex), 'error'); }
+      loadBackup();
+    }));
+    backupBox.replaceChildren(
+      h('dl.summary',
+        h('dt', 'Saving to'), h('dd.mono.wrap', st.backup_dir || '—'),
+        h('dt', 'Last backup'), h('dd', !lb || !lb.at ? 'Never' : lb.ok === false ? h('span.text-error', `FAILED ${fmtDateTime(lb.at)} — ${lb.error || 'unknown error'}`) : `${fmtDateTime(lb.at)} ✓`),
+        h('dt', 'Next scheduled'), h('dd', st.next_run ? fmtDateTime(st.next_run) : '—')),
+      h('div.btn-row', runBtn));
+  }
+
+  root.append(pageHead('Settings'), form);
+  loadBackup();
+}
