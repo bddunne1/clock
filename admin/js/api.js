@@ -20,17 +20,20 @@ const FRIENDLY = {
   DUPLICATE_CODE: 'That employee code is already used by another employee.',
   INVALID_PIN: 'PIN must be 4–6 digits.',
   REASON_REQUIRED: 'A reason is required for this change.',
-  INVALID_RANGE: 'Clock-out must be after clock-in.',
+  INVALID_RANGE: 'Clock-out must be after clock-in, and times cannot be in the future.',
   OVERLAP: 'This overlaps another time entry for the same employee.',
   ALREADY_OPEN: 'This employee already has an open (not clocked-out) entry.',
-  LAST_ADMIN: 'You cannot delete yourself or the last remaining admin.',
+  LAST_ADMIN: 'You cannot delete the last remaining admin.',
+  CANNOT_DELETE_SELF: 'You cannot delete your own account.',
+  DUPLICATE_USERNAME: 'That username is already taken.',
+  BACKUP_FAILED: 'Backup failed.',
   INVALID_SETTING: 'One of the settings is not valid.',
   NOT_FOUND: 'Not found.',
 };
 
 export function errorText(err) {
   if (!(err instanceof ApiError)) return 'Cannot reach the PunchClock server. Check that it is running.';
-  if (err.code === 'INVALID_SETTING' && err.body.message) return err.body.message;
+  if ((err.code === 'INVALID_SETTING' || err.code === 'BACKUP_FAILED') && err.body.message) return err.body.message;
   return FRIENDLY[err.code] || err.body.message || err.message || 'Something went wrong.';
 }
 

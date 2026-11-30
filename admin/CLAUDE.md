@@ -16,4 +16,16 @@ Build the manager web app per `docs/SPEC.md` §Admin, using `docs/API.md` (all n
 Done / views checked / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of admin/)
-- (empty — not started)
+- P1 done: all views built and checked against the mock and against the real backend (session 1).
+- Layout: `js/router.js` (hash routes + auth/setup guard), `js/state.js` (shared state, route params, cached settings),
+  `js/api.js` (fetch, error-code → friendly text, 401 → #/login), `js/ui.js` (h(), fill(), table, modal, askReason, toast),
+  `js/time.js` (local formatting, datetime-local ↔ UTC ISO), `js/entry-actions.js` (add/edit/delete/resolve + reason),
+  `js/employee-form.js` (employee modal + "Scan badge now": Enter or 150 ms idle), `js/views/*.js` one per route.
+- Added route `#/exports` (payroll CSV per period, punches CSV per range). Backup status/run is on the dashboard + settings.
+- Edge kiosk mode has no back button: "← Back to kiosk" (href="/") in the header and on login/setup. Logout on localhost → "/".
+- Use `fill(el, ...)`, not native `replaceChildren`, for lists that may contain null or arrays (native prints "null").
+- Tests: `node admin/test/smoke.mjs [outDir]` runs Playwright against `test/mock-api.mjs` (stateful mock) and writes
+  screenshots plus a print PDF (default `admin/test/screenshots/`, gitignored). The mock's timesheet math is simplified.
+- Handles the P1 contract additions: CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED, no future times,
+  anchor follows week_start_day, deactivating clears badge+PIN, audit `before`/`after` objects + `admin_username`.
+- Ideas, not done: audit filter by date; employee CSV import.

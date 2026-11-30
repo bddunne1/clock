@@ -2,7 +2,7 @@
 import { get, patch, post, errorText, ApiError } from '../api.js';
 import { h, field, select, toast, busy, setError, pageHead } from '../ui.js';
 import { state, setBrand } from '../state.js';
-import { WEEKDAYS, parseDate, fmtDateTime } from '../time.js';
+import { WEEKDAYS, parseDate, fmtDateTime, weekStart } from '../time.js';
 
 // key → { label, type, hint, ...input attrs }
 const FIELDS = {
@@ -80,7 +80,12 @@ export async function render(root) {
     return !bad;
   };
   inputs.pay_period_anchor.addEventListener('change', checkAnchor);
-  inputs.week_start_day.addEventListener('change', checkAnchor);
+  inputs.week_start_day.addEventListener('change', () => {
+    // Same rule as the server: keep the anchor on the new week start day (moved back to the nearest one).
+    const a = inputs.pay_period_anchor.value;
+    if (a) inputs.pay_period_anchor.value = weekStart(a, Number(inputs.week_start_day.value));
+    checkAnchor();
+  });
   checkAnchor();
 
   form.addEventListener('submit', (e) => {

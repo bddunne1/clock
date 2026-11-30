@@ -36,7 +36,7 @@ export function editEntry({ entry = null, employees = [], employeeId = '', defau
     const a = fromLocalInput(inInput.value), b = openBox.checked ? null : fromLocalInput(outInput.value);
     if (a && b) {
       const hrs = (new Date(b) - new Date(a)) / 3600000;
-      preview.textContent = hrs > 0 ? `${fmtHours(hrs)} hours` : 'Clock-out must be after clock-in';
+      preview.textContent = hrs > 0 ? `${fmtHours(hrs)} hours (exact, before rounding)` : 'Clock-out must be after clock-in';
       preview.classList.toggle('bad', hrs <= 0 || hrs > 16);
       if (hrs > 16) preview.textContent += ' — unusually long shift, please double-check';
     } else preview.textContent = a && openBox.checked ? 'Open entry (employee still clocked in)' : '';
@@ -67,6 +67,8 @@ export function editEntry({ entry = null, employees = [], employeeId = '', defau
         if (!clockIn) return setError(err, 'Enter the clock-in date and time.');
         if (!openBox.checked && !clockOut) return setError(err, 'Enter the clock-out time, or tick "Still clocked in".');
         if (clockOut && new Date(clockOut) <= new Date(clockIn)) return setError(err, 'Clock-out must be after clock-in.');
+        const soon = Date.now() + 60000;
+        if (new Date(clockIn) > soon || (clockOut && new Date(clockOut) > soon)) return setError(err, 'Times cannot be in the future.');
         if (!reason.value.trim()) { reason.focus(); return setError(err, 'Please enter a reason for this change.'); }
         btn.disabled = true;
         try {

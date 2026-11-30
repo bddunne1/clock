@@ -57,7 +57,7 @@ export async function render(root) {
     if (deactivate) {
       const ok = await confirmBox({
         title: 'Deactivate employee',
-        message: `${e.first_name} ${e.last_name} will no longer be able to punch in. Their time history is kept and still appears in reports.${e.clocked_in ? ' Note: they are clocked in right now.' : ''}`,
+        message: `${e.first_name} ${e.last_name} will no longer be able to punch in. Their badge and PIN are removed (so they can be reused); their time history is kept and still appears in reports.${e.clocked_in ? ' Note: they are clocked in right now.' : ''}`,
         confirmLabel: 'Deactivate', danger: true,
       });
       if (!ok) return;

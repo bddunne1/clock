@@ -181,8 +181,10 @@ body.public { background: linear-gradient(160deg, #16233a 0%, #24406b 100%); min
 .sig-line { border-bottom: 1px solid #000; height: 28px; margin-bottom: 4px; }
 
 @media (max-width: 1180px) {
+  .topbar { gap: 12px; padding: 0 12px; }
   .nav a { padding: 8px 7px; font-size: 13px; }
-  .brand-sub { display: none; }
+  .brand { max-width: 150px; }
+  .brand-sub, .kiosk-long, #user-name { display: none; }
   .view { padding: 18px 16px 50px; }
   .dash-grid { grid-template-columns: minmax(0, 1fr) 280px; }
 }

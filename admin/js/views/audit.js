@@ -29,6 +29,7 @@ function diff(item) {
   if ((before && typeof before !== 'object') || (after && typeof after !== 'object')) {
     return h('span.small', `${show(before)} → ${show(after)}`);
   }
+  if (!before !== !after) return snapshot(before || after, before ? 'Deleted' : 'Created');
   const keys = [...new Set([...Object.keys(before || {}), ...Object.keys(after || {})])].filter((k) => !HIDDEN_KEYS.has(k));
   const rows = [];
   for (const k of keys) {
@@ -43,6 +44,20 @@ function diff(item) {
     rows.push(h('li', h('span.k', 'PIN'), ': changed'));
   }
   return rows.length ? h('ul.diff', rows) : h('span.muted.small', '—');
+}
+
+/** One-sided record (create/delete): short headline + expandable full field list. */
+function snapshot(obj, verb) {
+  let head;
+  if (obj.clock_in) head = `${obj.employee_name ? `${obj.employee_name}: ` : ''}${fmtDateTime(obj.clock_in)} – ${obj.clock_out ? fmtDateTime(obj.clock_out) : 'open'}`;
+  else if (obj.first_name || obj.last_name) head = `${obj.first_name || ''} ${obj.last_name || ''}`.trim();
+  else if (obj.username) head = obj.username;
+  else if (obj.path || obj.error) head = obj.ok === false ? `Failed: ${obj.error || ''}` : obj.path || '';
+  const keys = Object.keys(obj).filter((k) => !HIDDEN_KEYS.has(k));
+  return h('div.small',
+    head ? h('div', h('span.k.muted', `${verb}: `), head) : null,
+    keys.length ? h('details', h('summary.muted', `${keys.length} fields`),
+      h('ul.diff', keys.map((k) => h('li', h('span.k', k.replace(/_/g, ' ')), ': ', show(obj[k]))))) : null);
 }
 
 const actionLabel = (a) => String(a || '').replace(/[._]/g, ' ');

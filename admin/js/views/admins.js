@@ -21,7 +21,7 @@ function passwordModal({ title, withUsername = false, submitLabel, onSave }) {
         if (pw.value !== pw2.value) return setError(err, 'Passwords do not match.');
         btn.disabled = true;
         try { await onSave({ username: username && username.value.trim(), password: pw.value }); close(true); }
-        catch (ex) { setError(err, ex.code === 'BAD_REQUEST' || ex.status === 409 ? (ex.body.message || 'That username is already taken.') : errorText(ex)); }
+        catch (ex) { setError(err, errorText(ex)); }
         finally { btn.disabled = false; }
       } },
     ],

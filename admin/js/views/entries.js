@@ -65,7 +65,7 @@ export async function render(root) {
     const total = entries.reduce((s, e) => s + (Number(e.hours) || 0), 0);
     const nFlag = entries.filter((e) => e.flagged).length;
     const nOpen = entries.filter((e) => !e.clock_out).length;
-    fill(summary, `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} · ${fmtHours(total)} hours (exact times, before rounding)`,
+    fill(summary, `${entries.length} entr${entries.length === 1 ? 'y' : 'ies'} · ${fmtHours(total)} hours${Number(settings.rounding_minutes) ? ` (rounded to ${settings.rounding_minutes} min)` : ''}`,
       nFlag ? [' · ', badge(`${nFlag} flagged`, 'orange')] : '', nOpen ? [' · ', badge(`${nOpen} open`, 'green')] : '');
     const showEmp = !empSel.value;
     const reload = (ok) => { if (ok) load(); };
