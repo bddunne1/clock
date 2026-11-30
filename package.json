@@ -14,7 +14,7 @@
     "test": "node --no-warnings=ExperimentalWarning --test \"server/test/**/*.test.js\" \"kiosk/test/*.test.mjs\"",
     "test:ui": "node kiosk/test/e2e-mock.cjs && node admin/test/smoke.mjs",
     "reset-admin": "node --no-warnings=ExperimentalWarning server/src/cli/reset-admin.js",
-    "test:real": "node kiosk/test/e2e-real.cjs /tmp/kiosk-real-shots && node admin/test/e2e-real.mjs",
+    "test:real": "node kiosk/test/e2e-real.cjs /tmp/kiosk-real-shots && node admin/test/e2e-real.mjs && node e2e/qa-xss.e2e.mjs",
     "test:all": "npm test && npm run test:ui && npm run test:real"
   },
   "dependencies": {

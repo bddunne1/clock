@@ -57,6 +57,9 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 - `entry.hours`, `hours_today`, punches.csv use the rounding setting (punches.csv shows rounded in/out times). Raw times are never changed.
 - Timesheets exclude open entries from totals (counted in `open_entries`) and clip hours to the requested range.
 - Changing `week_start_day` without an anchor moves the anchor back to the nearest matching weekday; an explicit mismatched anchor → 400 `INVALID_SETTING`.
-- Deactivating an employee (`active:false`) clears their PIN and badge (audited) so they can be reused; a pin/badge_id sent in the same request is ignored.
+- Deactivating an employee (`active:false`) clears their PIN and badge (audited) so they can be reused; a pin/badge_id sent in the same request is ignored. Setting pin/badge_id on an inactive employee (without re-activating in the same request) → 409 `EMPLOYEE_INACTIVE`.
 - `GET /api/admin/entries?flagged=1` with no from/to returns all flagged entries, newest first; ranged queries are oldest first.
-- Static guard: 404 for `/test/*`, `/admin/test/*`, any `CLAUDE.md`, and `/shared/*` other than `fonts/` and `*.css`.
+- Timesheet `flagged_entries`/`open_entries` count entries by clock-in local date within the range (same rule as `entries`).
+- punches.csv `Date` = local date of the (rounded) clock-in.
+- Changing `auto_clockout_time` never closes entries retroactively: it applies from the next occurrence of the new time.
+- Static guard: 404 for any path containing `:` or `~`, and for `/test/*`, `/admin/test/*`, any `CLAUDE.md`, and `/shared/*` other than `fonts/` and `*.css`.
