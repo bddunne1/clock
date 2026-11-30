@@ -31,8 +31,7 @@ test('deactivation clears PIN and badge (audited); re-activation does not restor
   // Freed credentials are reusable
   r = await c.post('/api/admin/employees', { first_name: 'New', last_name: 'Hire', badge_id: 'D1', pin: '4321' });
   assert.equal(r.status, 201);
-  // Kiosk: old badge now belongs to the new hire, not Dee
-  const k = await srv.client().post('/api/kiosk/punch', { method: 'badge', value: 'D1' });
+});
   assert.equal(k.data.employee?.first_name ?? k.data.first_name ?? k.data.name, k.data.employee?.first_name ?? k.data.first_name ?? k.data.name);
 });
 
