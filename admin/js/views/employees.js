@@ -6,11 +6,11 @@ import { employeeForm } from '../employee-form.js';
 
 export async function render(root) {
   const params = routeParams();
-  const q = h('input.search', { type: 'search', placeholder: 'Search name, code or badge…', value: params.q || '', 'aria-label': 'Search employees' });
+  const q = h('input.search', { type: 'search', placeholder: 'Search by name, code or badge', value: params.q || '', 'aria-label': 'Search employees' });
   const activeSel = select('active', [['1', 'Active'], ['0', 'Inactive'], ['all', 'All']], params.active || '1');
   const listBox = h('div');
-  const countEl = h('span.muted');
-  const addBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => openForm(null) }, '+ Add employee');
+  const countEl = h('span.muted.toolbar-count');
+  const addBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => openForm(null) }, 'Add employee');
 
   root.append(
     pageHead('Employees', addBtn),
@@ -26,18 +26,19 @@ export async function render(root) {
     countEl.textContent = `${employees.length} employee${employees.length === 1 ? '' : 's'}`;
     listBox.replaceChildren(table([
       { label: 'Name', cell: (e) => h('strong', `${e.last_name}, ${e.first_name}`) },
-      { label: 'Code', cell: (e) => e.employee_code || h('span.muted', '—') },
-      { label: 'Badge', cell: (e) => (e.badge_id ? h('span.mono', e.badge_id) : badge('No badge', 'warn')) },
-      { label: 'PIN', cell: (e) => (e.has_pin ? badge('Set', 'neutral') : h('span.muted', '—')) },
-      { label: 'Status', cell: (e) => (!e.active ? badge('Inactive', 'grey') : e.clocked_in ? badge('Clocked in', 'green') : badge('Out', 'neutral')) },
-      { label: 'Message', class: 'clip', cell: (e) => (e.message ? h('span.muted', { title: e.message }, e.message) : '') },
+      { label: 'Code', cell: (e) => e.employee_code || h('span.muted', 'None') },
+      { label: 'Badge', cell: (e) => (e.badge_id ? h('span.num-text', e.badge_id) : (e.active ? badge('No badge', 'flag') : h('span.muted', 'None'))) },
+      { label: 'PIN', cell: (e) => (e.has_pin ? 'Set' : h('span.muted', 'Not set')) },
+      { label: 'Status', cell: (e) => (!e.active ? badge('Inactive', 'muted') : e.clocked_in ? badge('Clocked in', 'in') : badge('Clocked out', 'out')) },
+      { label: 'Message', class: 'clip opt', cell: (e) => (e.message ? h('span.muted', { title: e.message }, e.message) : '') },
       { label: '', class: 'actions', cell: (e) => [
         h('button.btn.btn-small', { type: 'button', onclick: () => openForm(e) }, 'Edit'),
         h('a.btn.btn-small.btn-ghost', { href: `#/entries?employee_id=${e.id}` }, 'Time entries'),
         h('button.btn.btn-small.btn-ghost', { type: 'button', onclick: () => toggleActive(e) }, e.active ? 'Deactivate' : 'Reactivate'),
       ] },
     ], employees, {
-      empty: q.value ? 'No employees match your search.' : 'No employees yet. Click "Add employee" to create one.',
+      empty: q.value ? `No employees match "${q.value.trim()}". Check the spelling, or search by badge number.`
+        : activeSel.value === '0' ? 'No inactive employees.' : 'No employees yet. Add your first employee to give them a badge or PIN.',
       rowClass: (e) => (e.active ? '' : 'inactive'),
       onRowClick: (e) => openForm(e),
     }));

@@ -1,6 +1,6 @@
 // Timesheets: pay period → per employee per week regular/OT, daily breakdown, printable.
 import { get, exportUrl, errorText } from '../api.js';
-import { h, fill, pageHead, toast, select, badge } from '../ui.js';
+import { h, fill, pageHead, toast, select, badge, csvLink } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName, state } from '../state.js';
 import { fmtHours, fmtRange, fmtTime, fmtDate, fmtDateTime, parseDate, addDays, WEEKDAYS_SHORT, localDateOf } from '../time.js';
 
@@ -16,7 +16,7 @@ export async function render(root) {
   const initial = params.start ? `${params.start}|${params.end}` : cur ? `${cur.start}|${cur.end}` : 'custom';
   const opts = periods.map((p) => [`${p.start}|${p.end}`, `${p.label || fmtRange(p.start, p.end)}${p.current ? ' (current)' : ''}`]);
   if (params.start && !opts.some(([v]) => v === initial)) opts.unshift([initial, fmtRange(params.start, params.end)]);
-  opts.push(['custom', 'Custom range…']);
+  opts.push(['custom', 'Custom range']);
 
   const periodSel = select('period', opts, initial);
   const cStart = h('input', { type: 'date', value: params.start || '' });
@@ -25,19 +25,18 @@ export async function render(root) {
   const empSel = select('employee_id', [['', 'All employees'], ...employees.map((e) => [e.id, fullName(e) + (e.active ? '' : ' (inactive)')])], params.employee_id || '');
   const showDays = h('input', { type: 'checkbox', checked: params.days !== '0' });
   const showPunches = h('input', { type: 'checkbox', checked: params.punches === '1' });
-  const payrollLink = h('a.btn', { download: '' }, 'Payroll CSV');
-  const punchesLink = h('a.btn', { download: '' }, 'Punches CSV');
-  const printBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => window.print() }, 'Print');
+  const payrollLink = csvLink('Export payroll CSV', 'btn-ghost');
+  const punchesLink = csvLink('Export punches CSV', 'btn-ghost');
+  const printBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => window.print() }, 'Print timesheets');
   const out = h('div.timesheet');
 
   root.append(
     h('div.no-print', pageHead('Timesheets', payrollLink, punchesLink, printBtn),
-      h('div.card.filters', h('div.filter-row',
+      h('div.filters', h('div.filter-row',
         h('label.stacked', 'Pay period', periodSel), customBox,
         h('label.stacked', 'Employee', empSel),
         h('label.check', showDays, ' Daily breakdown'),
-        h('label.check', showPunches, ' Show punches'),
-        h('button.btn', { type: 'button', onclick: () => load() }, 'Show')))),
+        h('label.check', showPunches, ' Show punches')))),
     out);
 
   const range = () => {
@@ -79,8 +78,8 @@ function report(data, opt) {
 
   const warn = problems.length ? h('div.alert.alert-warn',
     h('strong', 'Review before running payroll: '),
-    problems.map((e, i) => [i ? '; ' : '', `${e.name} — ${[e.open_entries ? `${e.open_entries} open` : '', e.flagged_entries ? `${e.flagged_entries} flagged` : ''].filter(Boolean).join(', ')}`]),
-    ' ', h('a.no-print', { href: `#/entries?flagged=1&from=${data.start}&to=${data.end}` }, 'Review flagged entries →')) : null;
+    problems.map((e, i) => [i ? '; ' : '', `${e.name} (${[e.open_entries ? `${e.open_entries} still in` : '', e.flagged_entries ? `${e.flagged_entries} flagged` : ''].filter(Boolean).join(', ')})`]),
+    '. ', h('a.no-print', { href: `#/entries?flagged=1&from=${data.start}&to=${data.end}` }, 'Review flagged entries')) : null;
 
   const weekHdr = Array.from({ length: nWeeks }, (_, i) => h('th.num', { colspan: 2 }, `Week ${i + 1}`, h('div.small.muted', emps[0] && emps[0].weeks[i] ? `from ${fmtDate(emps[0].weeks[i].week_start, { weekday: false })}` : '')));
   const subHdr = Array.from({ length: nWeeks }, () => [h('th.num.sub', 'Reg'), h('th.num.sub', 'OT')]);
@@ -93,8 +92,8 @@ function report(data, opt) {
       h('td', e.employee_code || ''),
       Array.from({ length: nWeeks }, (_, i) => { const w = e.weeks[i]; return [h('td.num', w ? fmtHours(w.regular) : ''), h('td.num', { class: w && w.overtime > 0 ? 'ot' : '' }, w ? fmtHours(w.overtime) : '')]; }),
       h('td.num', fmtHours(e.regular)), h('td.num', { class: e.overtime > 0 ? 'ot' : '' }, fmtHours(e.overtime)), h('td.num.strong', fmtHours(e.total)),
-      h('td.no-print', e.open_entries ? badge(`${e.open_entries} open`, 'green') : null, e.flagged_entries ? badge(`${e.flagged_entries} flagged`, 'orange') : null)))
-      : h('tr.empty', h('td', { colspan: 6 + nWeeks * 2 }, 'No employees with hours in this period.'))),
+      h('td.no-print', e.open_entries ? badge(`${e.open_entries} still in`, 'in') : null, e.flagged_entries ? badge(`${e.flagged_entries} flagged`, 'flag') : null)))
+      : h('tr.empty', h('td', { colspan: 6 + nWeeks * 2 }, 'No hours recorded in this period. Pick another pay period or a custom range.'))),
     emps.length > 1 ? h('tfoot', h('tr', h('td', 'Total'), h('td', ''), Array.from({ length: nWeeks * 2 }, () => h('td', '')),
       h('td.num', fmtHours(sum('regular'))), h('td.num', fmtHours(sum('overtime'))), h('td.num.strong', fmtHours(sum('total'))), h('td.no-print', ''))) : null));
 
@@ -119,9 +118,9 @@ function employeeDetail(e, data, opt) {
       h('td', fmtDate(p.clock_in)), h('td', fmtTime(p.clock_in)),
       h('td', p.clock_out ? (localDateOf(p.clock_out) !== localDateOf(p.clock_in) ? fmtDateTime(p.clock_out) : fmtTime(p.clock_out)) : 'Still in'),
       h('td.num', fmtHours(p.hours)),
-      h('td.small', [p.auto_closed ? 'Auto clock-out' : '', p.flagged ? `Flagged: ${p.flag_reason || 'needs review'}` : '', p.in_source === 'admin' || p.out_source === 'admin' ? 'Edited by admin' : ''].filter(Boolean).join(' · '))))
+      h('td.small', [p.auto_closed ? 'Auto clock-out' : '', p.flagged ? `Flagged: ${p.flag_reason || 'needs review'}` : '', p.in_source === 'admin' || p.out_source === 'admin' ? 'Edited by admin' : ''].filter(Boolean).join('; '))))
       : h('tr.empty', h('td', { colspan: 5 }, 'No punches.')))) : null;
-  return h('section.card.ts-emp', { id: `emp-${e.employee_id}` },
+  return h('section.ts-emp', { id: `emp-${e.employee_id}` },
     h('div.ts-emp-head', h('h2', e.name), h('span.muted', e.employee_code ? `Code ${e.employee_code}` : ''), h('span.print-only.small', fmtRange(data.start, data.end))),
     opt.days ? weeks : null,
     punches,

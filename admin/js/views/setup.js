@@ -1,7 +1,7 @@
 // First-run setup: create the first admin (only works on the kiosk PC via localhost).
 import { get, post, errorText, ApiError } from '../api.js';
 import { state, navigate } from '../state.js';
-import { h, field, setError, busy } from '../ui.js';
+import { h, field, setError, busy, authFrame } from '../ui.js';
 
 export async function render(root) {
   let needs = true;
@@ -14,23 +14,20 @@ export async function render(root) {
   const err = h('div.alert.alert-error', { hidden: true, role: 'alert' });
   const submit = h('button.btn.btn-primary.btn-block', { type: 'submit' }, 'Create admin account');
 
-  const form = h('form.auth-card.card', { novalidate: true },
-    h('div.auth-logo', '⏱'),
-    h('h1', 'Welcome to PunchClock'),
-    h('p.muted', 'Create the first administrator account. You can add more admins later.'),
+  const form = h('form.auth-form', { novalidate: true },
+    h('h2', 'Create the first admin'),
     err,
     field('Username', username),
     field('Password (at least 8 characters)', password),
     field('Confirm password', confirm),
     submit,
-    h('p.muted.small', 'Setup can only be done on the kiosk PC itself (http://localhost:8080/admin/).'),
-    h('a.btn.btn-ghost.btn-block.kiosk-back', { href: '/' }, '← Back to kiosk'));
+    h('p.muted.small', 'Setup only works on the kiosk PC itself, at http://localhost:8080/admin/'));
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     setError(err, null);
     const u = username.value.trim();
-    if (!u) return setError(err, 'Please enter a username.');
+    if (!u) return setError(err, 'Enter a username.');
     if (password.value.length < 8) return setError(err, 'Password must be at least 8 characters.');
     if (password.value !== confirm.value) return setError(err, 'Passwords do not match.');
     busy(submit, async () => {
@@ -47,5 +44,9 @@ export async function render(root) {
     });
   });
 
-  root.append(h('div.auth-wrap', form));
+  root.append(authFrame({
+    title: 'Welcome to PunchClock',
+    lead: 'Create the manager account first. You can add more admins later in Admins.',
+    form,
+  }));
 }

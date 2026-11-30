@@ -11,9 +11,10 @@ let playwright;
 try { playwright = require('playwright'); } catch { playwright = require('/opt/node-tools/node_modules/playwright'); }
 
 const ADMIN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
+const SHARED_DIR = join(ADMIN_DIR, '..', 'shared');
 const OUT = process.argv[2] || join(ADMIN_DIR, 'test', 'screenshots');
 const ORIGIN = 'http://punchclock.test';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
+const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 const problems = [];
 const check = (cond, msg) => { if (!cond) problems.push(msg); console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); };
 
@@ -26,6 +27,11 @@ async function newPage(browser, mockOpts, viewport = { width: 1366, height: 900 
   await page.route(`${ORIGIN}/admin/**`, async (route) => {
     let p = new URL(route.request().url()).pathname.replace(/^\/admin\/?/, '') || 'index.html';
     try { route.fulfill({ status: 200, contentType: TYPES[extname(p)] || 'application/octet-stream', body: await readFile(join(ADMIN_DIR, p)) }); }
+    catch { route.fulfill({ status: 404, body: 'not found' }); }
+  });
+  await page.route(`${ORIGIN}/shared/**`, async (route) => {
+    const p = new URL(route.request().url()).pathname.replace(/^\/shared\//, '');
+    try { route.fulfill({ status: 200, contentType: TYPES[extname(p)] || 'application/octet-stream', body: await readFile(join(SHARED_DIR, p)) }); }
     catch { route.fulfill({ status: 404, body: 'not found' }); }
   });
   await page.route(`${ORIGIN}/api/**`, (route) => {
@@ -75,14 +81,16 @@ async function main() {
   check(page.url().includes('#/entries'), 'login returns to the originally requested view');
 
   await page.goto(`${ORIGIN}/admin/#/dashboard`); await settle(page);
-  check((await page.textContent('#view')).includes('Last backup FAILED'), 'dashboard shows failed backup');
-  check(await page.locator('section.card').first().locator('tbody tr').count() === 5, 'dashboard lists 5 clocked-in');
+  check((await page.textContent('#view')).includes('Last backup failed'), 'dashboard shows failed backup');
+  check(await page.locator('#who-in tbody tr').count() === 5, 'dashboard lists 5 clocked-in');
+  const nFlagged = mock.S.entries.filter((e) => e.flagged && !e.deleted).length;
+  check(nFlagged > 0 && await page.locator('#needs-review tbody tr.flagged').count() === Math.min(nFlagged, 10), 'dashboard lists flagged entries (flagged=1 without dates)');
   await shot(page, '03-dashboard');
 
   // Employees + badge capture
   await page.goto(`${ORIGIN}/admin/#/employees`); await settle(page);
   await shot(page, '04-employees');
-  await page.click('text=+ Add employee');
+  await page.click('.page-actions >> text=Add employee');
   await page.fill('input[name=first_name]', 'Nina'); await page.fill('input[name=last_name]', 'Patel');
   await page.click('text=Scan badge now');
   check(await page.evaluate(() => document.activeElement.classList.contains('scan-input')), 'scan box is focused');
@@ -121,7 +129,7 @@ async function main() {
   await shot(page, '08-reason-required-modal', { fullPage: false });
   await page.fill('.modal textarea[name=reason]', 'Duplicate entry'); await page.click('.modal-actions .btn-danger'); await settle(page);
   check(mock.S.calls.some((c) => c.method === 'DELETE' && c.body.reason === 'Duplicate entry'), 'DELETE sends reason');
-  await page.click('text=+ Add entry');
+  await page.click('.page-actions >> text=Add entry');
   await shot(page, '09-entry-add-modal', { fullPage: false });
   await page.keyboard.press('Escape');
 
@@ -146,7 +154,7 @@ async function main() {
   await page.fill('input[name=backup_keep]', '20'); await page.fill('input[name=company_name]', 'Acme Dental'); await page.click('text=Save settings'); await settle(page);
   check(mock.S.settings.backup_keep === 20 && (await page.textContent('#brand-name')) === 'Acme Dental', 'settings saved + brand updated');
   await page.goto(`${ORIGIN}/admin/#/admins`); await settle(page);
-  await page.click('text=+ Add admin');
+  await page.click('.page-actions >> text=Add admin');
   await shot(page, '16-admin-add-modal', { fullPage: false });
   await page.keyboard.press('Escape');
 
@@ -162,11 +170,33 @@ async function main() {
     check(sw <= 1024, `${hash} has no horizontal scroll at 1024 (scrollWidth ${sw})`);
   }
 
+  // CSV export: logged in → download; expired session → login page, nothing saved
+  await page.setViewportSize({ width: 1366, height: 900 });
+  await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
+  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('text=Export payroll CSV')]);
+  check(dl && /payroll\.csv/.test(dl.suggestedFilename() + dl.url()), 'Export payroll CSV downloads after session check');
+  check(mock.S.calls.filter((c) => c.path === '/api/admin/me').length > 0, 'CSV export checks GET /api/admin/me first');
+  mock.S.loggedIn = false;
+  let dl2 = null;
+  page.once('download', (x) => { dl2 = x; });
+  await page.click('text=Export punches CSV'); await settle(page);
+  check(page.url().includes('#/login') && !dl2, 'CSV export with expired session → #/login, no file saved');
+  mock.S.loggedIn = true;
+
   // Session expiry mid-use
   mock.S.loggedIn = false;
   await page.goto(`${ORIGIN}/admin/#/employees`); await page.click('text=Log out').catch(() => {});
   await page.evaluate(() => { location.hash = '#/audit'; }); await settle(page);
   check(page.url().includes('#/login'), 'expired session → #/login');
+
+  // Dashboard against an older backend that rejects flagged=1 without from/to (400) → 365-day fallback
+  {
+    const { page: p2, ctx, mock: m2 } = await newPage(browser, { flaggedNeedsRange: true });
+    await p2.goto(`${ORIGIN}/admin/#/dashboard`); await settle(p2);
+    const n2 = m2.S.entries.filter((e) => e.flagged).length;
+    check(n2 > 0 && await p2.locator('#needs-review tbody tr.flagged').count() === Math.min(n2, 10), 'flagged list falls back to a 365-day range on 400');
+    await ctx.close();
+  }
 
   await browser.close();
   console.log(problems.length ? `\n${problems.length} problem(s):\n- ${problems.join('\n- ')}` : '\nAll checks passed.');

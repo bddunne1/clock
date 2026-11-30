@@ -1,6 +1,6 @@
 // Admin users: list, add, change password, delete (not self / not last).
 import { get, post, patch, del, errorText } from '../api.js';
-import { h, table, pageHead, modal, field, setError, toast, confirmBox, badge } from '../ui.js';
+import { h, table, pageHead, modal, field, setError, toast, confirmBox } from '../ui.js';
 import { state } from '../state.js';
 import { fmtDateTime } from '../time.js';
 
@@ -34,14 +34,14 @@ export async function render(root) {
   root.append(
     pageHead('Admins',
       h('button.btn', { type: 'button', onclick: () => changePw({ id: me.id, username: me.username }) }, 'Change my password'),
-      h('button.btn.btn-primary', { type: 'button', onclick: add }, '+ Add admin')),
+      h('button.btn.btn-primary', { type: 'button', onclick: add }, 'Add admin')),
     h('p.muted', 'Admins can manage employees, edit time entries, run reports and change settings. Everyone has the same access.'),
     listBox);
 
   async function load() {
     const { admins } = await get('/admin/admins');
     listBox.replaceChildren(table([
-      { label: 'Username', cell: (a) => [h('strong', a.username), a.id === me.id ? [' ', badge('You', 'neutral')] : null] },
+      { label: 'Username', cell: (a) => [h('strong', a.username), a.id === me.id ? h('span.muted', ' (you)') : null] },
       { label: 'Created', cell: (a) => fmtDateTime(a.created_at) },
       { label: 'Last login', cell: (a) => (a.last_login_at ? fmtDateTime(a.last_login_at) : h('span.muted', 'Never')) },
       { label: '', class: 'actions', cell: (a) => [
@@ -68,7 +68,7 @@ export async function render(root) {
   }
 
   async function remove(a) {
-    const ok = await confirmBox({ title: 'Delete admin', message: `Delete admin "${a.username}"? They will no longer be able to log in.`, confirmLabel: 'Delete', danger: true });
+    const ok = await confirmBox({ title: 'Delete admin', message: `Delete admin "${a.username}"? They will no longer be able to log in.`, confirmLabel: 'Delete admin', danger: true });
     if (!ok) return;
     try { await del(`/admin/admins/${a.id}`); toast('Admin deleted.'); load(); } catch (ex) { toast(errorText(ex), 'error'); }
   }

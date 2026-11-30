@@ -43,7 +43,7 @@ h1, h2, p { margin: 0; font: inherit; }
   font-size: 7vh; font-weight: 700; color: var(--muted);
   margin: 2.4vh 0 0 2vh;
 }
-.date { margin-top: 3.6vh; font-size: 4.6vh; font-weight: 600; line-height: 1.2; }
+.date { margin-top: 3.4vh; font-family: var(--font-display); font-size: 6.2vh; font-weight: 700; line-height: 1.1; letter-spacing: .01em; }
 
 .badge-prompt {
   display: flex; align-items: center; gap: 2vh;
@@ -109,6 +109,7 @@ h1, h2, p { margin: 0; font: inherit; }
   display: flex; align-items: center; justify-content: center;
   cursor: pointer; transition: background-color 80ms, transform 80ms;
 }
+.keypad button[data-key]:not(.fn):not(.ok) { font-family: var(--font-display); font-size: 7.6vh; font-weight: 700; font-variant-numeric: tabular-nums; }
 .keypad button.pressed { background: var(--panel-2); transform: scale(.96); }
 .keypad button.fn { color: var(--muted); }
 .keypad button.fn svg { width: 5vh; height: 5vh; }

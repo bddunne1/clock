@@ -20,14 +20,14 @@ export function entrySummary(e) {
 export function editEntry({ entry = null, employees = [], employeeId = '', defaultDate = '' } = {}) {
   const isNew = !entry;
   const empSel = isNew
-    ? select('employee_id', [['', '— Choose employee —'], ...employees.filter((e) => e.active).map((e) => [e.id, fullName(e)])], employeeId)
+    ? select('employee_id', [['', 'Choose an employee'], ...employees.filter((e) => e.active).map((e) => [e.id, fullName(e)])], employeeId)
     : h('input', { value: entry.employee_name, readonly: true, class: 'readonly' });
   const dayStart = defaultDate ? `${defaultDate}T09:00` : '';
   const inInput = h('input', { type: 'datetime-local', name: 'clock_in', step: 60, required: true, value: isNew ? dayStart : toLocalInput(entry.clock_in) });
   const outInput = h('input', { type: 'datetime-local', name: 'clock_out', step: 60, value: isNew ? (defaultDate ? `${defaultDate}T17:00` : '') : toLocalInput(entry.clock_out) });
   const openBox = h('input', { type: 'checkbox', name: 'open', checked: !isNew && !entry.clock_out });
   const keepFlag = h('input', { type: 'checkbox', name: 'keep_flag' });
-  const reason = h('textarea', { name: 'reason', rows: 2, maxlength: 500, placeholder: isNew ? 'e.g. Forgot to clock in — confirmed with supervisor' : 'e.g. Missed clock-out, left at 5:00 PM per employee' });
+  const reason = h('textarea', { name: 'reason', rows: 2, maxlength: 500, placeholder: isNew ? 'For example: forgot to clock in, confirmed with supervisor' : 'For example: missed clock-out, left at 5:00 PM per employee' });
   const preview = h('div.hours-preview');
   const err = h('div.alert.alert-error', { hidden: true, role: 'alert' });
 
@@ -38,7 +38,7 @@ export function editEntry({ entry = null, employees = [], employeeId = '', defau
       const hrs = (new Date(b) - new Date(a)) / 3600000;
       preview.textContent = hrs > 0 ? `${fmtHours(hrs)} hours (exact, before rounding)` : 'Clock-out must be after clock-in';
       preview.classList.toggle('bad', hrs <= 0 || hrs > 16);
-      if (hrs > 16) preview.textContent += ' — unusually long shift, please double-check';
+      if (hrs > 16) preview.textContent += '. That is a very long shift; check the times.';
     } else preview.textContent = a && openBox.checked ? 'Open entry (employee still clocked in)' : '';
   };
   [inInput, outInput, openBox].forEach((el) => el.addEventListener('input', sync));
@@ -51,8 +51,8 @@ export function editEntry({ entry = null, employees = [], employeeId = '', defau
     h('label.check', openBox, ' Still clocked in (no clock-out yet)'),
     preview,
     !isNew && entry.flagged ? h('div.alert.alert-warn', h('strong', 'Flagged: '), entry.flag_reason || 'Needs review',
-      h('label.check', keepFlag, ' Keep flagged after saving (otherwise saving marks it reviewed)')) : null,
-    field('Reason for change (required, saved in audit log)', reason));
+      h('label.check', keepFlag, ' Keep it flagged after saving (otherwise saving marks it reviewed)')) : null,
+    field('Reason for change (saved in the audit log)', reason));
 
   const m = modal({
     title: isNew ? 'Add time entry' : 'Edit time entry',
@@ -69,7 +69,7 @@ export function editEntry({ entry = null, employees = [], employeeId = '', defau
         if (clockOut && new Date(clockOut) <= new Date(clockIn)) return setError(err, 'Clock-out must be after clock-in.');
         const soon = Date.now() + 60000;
         if (new Date(clockIn) > soon || (clockOut && new Date(clockOut) > soon)) return setError(err, 'Times cannot be in the future.');
-        if (!reason.value.trim()) { reason.focus(); return setError(err, 'Please enter a reason for this change.'); }
+        if (!reason.value.trim()) { reason.focus(); return setError(err, 'Enter a reason for this change. It is saved in the audit log.'); }
         btn.disabled = true;
         try {
           let saved;
@@ -104,6 +104,7 @@ export async function deleteEntry(entry) {
     message: 'This removes the entry from timesheets and exports. It stays in the audit log.',
     details: entrySummary(entry),
     confirmLabel: 'Delete entry',
+    placeholder: 'For example: duplicate entry, the employee punched twice',
     danger: true,
   });
   if (reason === null) return false;

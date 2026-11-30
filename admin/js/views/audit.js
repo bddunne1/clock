@@ -79,7 +79,7 @@ export async function render(root) {
   root.append(
     pageHead('Audit log'),
     h('div.toolbar', h('label.inline', 'Show ', entitySel), h('label.inline', 'ID ', entityId),
-      h('span.muted.small', 'Every change to entries, employees, settings and admins is recorded here.')),
+      h('span.muted.toolbar-count', 'Every change to entries, employees, settings and admins is recorded here.')),
     listBox, pager);
 
   async function load() {
@@ -94,13 +94,13 @@ export async function render(root) {
       { label: 'Who', cell: (i) => (i.admin_id == null ? h('span.muted', 'System') : i.admin_username || adminNames[i.admin_id] || `Admin #${i.admin_id}`) },
       { label: 'Action', cell: (i) => h('span.action', actionLabel(i.action)) },
       { label: 'Record', cell: (i) => h('span.nowrap', `${i.entity}${i.entity_id != null ? ` #${i.entity_id}` : ''}`) },
-      { label: 'Changes', cell: diff },
-      { label: 'Reason', cell: (i) => i.reason || h('span.muted', '—') },
-    ], items, { empty: 'No audit records.' }));
+      { label: 'Changes', class: 'text', cell: diff },
+      { label: 'Reason', class: 'text', cell: (i) => i.reason || h('span.muted', '—') },
+    ], items, { empty: 'No changes recorded for this filter yet.' }));
     const total = res.total ?? items.length;
-    const prev = h('button.btn.btn-small', { type: 'button', disabled: offset <= 0, onclick: () => { offset = Math.max(0, offset - LIMIT); load(); } }, '← Newer');
-    const next = h('button.btn.btn-small', { type: 'button', disabled: offset + LIMIT >= total, onclick: () => { offset += LIMIT; load(); } }, 'Older →');
-    pager.replaceChildren(prev, h('span.muted.small', total ? `${offset + 1}–${Math.min(offset + items.length, total)} of ${total}` : ''), next);
+    const prev = h('button.btn.btn-small', { type: 'button', disabled: offset <= 0, onclick: () => { offset = Math.max(0, offset - LIMIT); load(); } }, 'Newer');
+    const next = h('button.btn.btn-small', { type: 'button', disabled: offset + LIMIT >= total, onclick: () => { offset += LIMIT; load(); } }, 'Older');
+    pager.replaceChildren(prev, h('span.muted', total ? `${offset + 1}–${Math.min(offset + items.length, total)} of ${total}` : ''), next);
   }
 
   entitySel.addEventListener('change', () => { offset = 0; load(); });

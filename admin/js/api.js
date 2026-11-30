@@ -81,3 +81,18 @@ export const del = (path, body) => api('DELETE', path, body);
 
 /** URL (for <a href>) of a CSV export endpoint. */
 export const exportUrl = (name, params) => `/api/admin/export/${name}${qs(params)}`;
+
+/**
+ * Download a CSV export. Checks the session first: if it has expired, api() sends the user to
+ * #/login instead of the browser saving the JSON 401 body as a .csv file.
+ */
+export async function downloadCsv(url) {
+  await get('/admin/me');
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = '';
+  a.hidden = true;
+  document.body.append(a);
+  a.click();
+  a.remove();
+}

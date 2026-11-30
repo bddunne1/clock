@@ -11,7 +11,7 @@ const IDLE_MS = 150;
 function badgeField(initial) {
   let value = initial || '';
   const input = h('input', { name: 'badge_id', value, autocomplete: 'off', placeholder: 'No badge assigned', maxlength: 64 });
-  const capture = h('input.scan-input', { autocomplete: 'off', 'aria-label': 'Badge scan capture', placeholder: 'Waiting for badge scan…', hidden: true });
+  const capture = h('input.scan-input', { autocomplete: 'off', 'aria-label': 'Badge scan capture', placeholder: 'Waiting for a badge scan', hidden: true });
   const status = h('div.scan-status', { hidden: true });
   const scanBtn = h('button.btn.btn-small', { type: 'button' }, 'Scan badge now');
   const removeBtn = h('button.btn.btn-small.btn-ghost', { type: 'button' }, 'Remove badge');
@@ -50,7 +50,7 @@ function badgeField(initial) {
     h('label', { for: 'emp-badge' }, 'Badge ID'),
     h('div.input-row', Object.assign(input, { id: 'emp-badge' }), scanBtn, removeBtn),
     capture, status,
-    h('div.hint', 'Click "Scan badge now", then tap the badge on the USB reader. You can also type the number.'));
+    h('div.hint', 'Click Scan badge now, then hold the badge to the USB reader. You can also type the number.'));
   return { wrap, input, isScanning: () => !capture.hidden };
 }
 
@@ -65,7 +65,7 @@ export function employeeForm(emp = null) {
   const pin = h('input', { name: 'pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 6, pattern: '\\d{4,6}', placeholder: e.has_pin ? 'Leave blank to keep current PIN' : '4–6 digits' });
   const removePin = h('input', { type: 'checkbox', name: 'remove_pin' });
   const active = h('input', { type: 'checkbox', name: 'active', checked: !!e.active });
-  const message = h('textarea', { name: 'message', rows: 2, maxlength: 200, placeholder: 'Shown to this employee after they punch, e.g. "Happy birthday!"' }, e.message || '');
+  const message = h('textarea', { name: 'message', rows: 2, maxlength: 200, placeholder: 'Shown to this employee after they punch. For example: Happy birthday!' }, e.message || '');
   const err = h('div.alert.alert-error', { hidden: true, role: 'alert' });
   const fieldErr = {};
   const errNode = (k) => (fieldErr[k] = h('div.field-error', { hidden: true }));
@@ -94,7 +94,7 @@ export function employeeForm(emp = null) {
     body,
     actions: [
       { label: 'Cancel', class: 'btn-ghost', onClick: (close) => close(null) },
-      { label: isNew ? 'Add employee' : 'Save', class: 'btn-primary', submit: true, onClick: async (close, btn) => {
+      { label: isNew ? 'Add employee' : 'Save employee', class: 'btn-primary', submit: true, onClick: async (close, btn) => {
         if (badge.isScanning()) return; // Enter from the reader is handled by the capture box
         clearErrs();
         const data = {

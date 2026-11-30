@@ -4,28 +4,34 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>PunchClock Admin</title>
+  <link rel="preload" href="/shared/fonts/big-shoulders-display-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/shared/tokens.css">
   <link rel="stylesheet" href="admin.css">
 </head>
-<body>
+<body class="public">
   <div id="app" class="app">
-    <header class="topbar no-print" id="topbar" hidden>
-      <div class="brand"><span class="brand-mark" aria-hidden="true">⏱</span> <span id="brand-name">PunchClock</span> <span class="brand-sub">Admin</span></div>
+    <aside class="sidebar no-print" id="sidebar" hidden>
+      <div class="brand">
+        <span id="brand-name" class="brand-name">PunchClock</span>
+        <span class="brand-sub">Admin</span>
+      </div>
       <nav class="nav" id="nav" aria-label="Main">
         <a href="#/dashboard" data-route="dashboard">Dashboard</a>
         <a href="#/employees" data-route="employees">Employees</a>
         <a href="#/entries" data-route="entries">Time entries</a>
         <a href="#/timesheets" data-route="timesheets">Timesheets</a>
         <a href="#/exports" data-route="exports">Export</a>
+        <span class="nav-gap" aria-hidden="true"></span>
         <a href="#/settings" data-route="settings">Settings</a>
         <a href="#/audit" data-route="audit">Audit log</a>
         <a href="#/admins" data-route="admins">Admins</a>
       </nav>
-      <div class="user">
-        <a href="/" class="kiosk-link" title="Return to the punch clock screen">← <span class="kiosk-long">Back to </span>kiosk</a>
-        <span id="user-name"></span>
-        <button type="button" class="btn btn-small btn-ghost" id="logout-btn">Log out</button>
+      <div class="side-foot">
+        <div class="who">Signed in as <strong id="user-name"></strong></div>
+        <button type="button" class="link-btn" id="logout-btn">Log out</button>
+        <a href="/" class="kiosk-link" title="Return to the punch clock screen">Back to kiosk</a>
       </div>
-    </header>
+    </aside>
     <main id="view" class="view" tabindex="-1"></main>
   </div>
   <div id="toasts" class="toasts no-print" aria-live="polite"></div>

@@ -22,10 +22,10 @@ const FIELDS = {
 };
 
 const SECTIONS = [
-  ['General', ['company_name', 'announcement']],
-  ['Pay periods & overtime', ['week_start_day', 'pay_period_anchor', 'ot_weekly_threshold_hours', 'rounding_minutes']],
-  ['Time clock', ['auto_clockout_time', 'kiosk_confirm_seconds', 'min_punch_interval_seconds', 'kiosk_allowed_ips']],
-  ['Backup', ['backup_dir', 'backup_time', 'backup_keep']],
+  ['General', 'What people see on the kiosk and on printed timesheets.', ['company_name', 'announcement']],
+  ['Pay periods and overtime', 'How hours are grouped and counted for payroll.', ['week_start_day', 'pay_period_anchor', 'ot_weekly_threshold_hours', 'rounding_minutes']],
+  ['Time clock', 'How the punch screen behaves.', ['auto_clockout_time', 'kiosk_confirm_seconds', 'min_punch_interval_seconds', 'kiosk_allowed_ips']],
+  ['Backup', 'A copy of the database is saved every day.', ['backup_dir', 'backup_time', 'backup_keep']],
 ];
 
 function makeInput(key, def, value) {
@@ -34,7 +34,7 @@ function makeInput(key, def, value) {
     case 'textarea': return h('textarea', { name, rows: 2, maxlength: def.maxlength }, value ?? '');
     case 'weekday': return select(name, WEEKDAYS.map((d, i) => [i, d]), value);
     case 'rounding': return select(name, [[0, 'No rounding (exact)'], [5, 'Nearest 5 minutes'], [6, 'Nearest 6 minutes (1/10 hour)'], [15, 'Nearest 15 minutes']], value);
-    case 'iplist': return h('textarea.mono', { name, rows: 3 }, (Array.isArray(value) ? value : []).join('\n'));
+    case 'iplist': return h('textarea', { name, rows: 3 }, (Array.isArray(value) ? value : []).join('\n'));
     default: return h('input', { name, type: def.type, value: value ?? '', min: def.min, max: def.max, step: def.step, maxlength: def.maxlength, placeholder: def.placeholder });
   }
 }
@@ -58,19 +58,20 @@ export async function render(root) {
   const backupBox = h('div.backup-status');
 
   const form = h('form.settings-form', { novalidate: true }, formErr);
-  for (const [title, keys] of SECTIONS) {
-    const sec = h('section.card', h('h2', title));
+  for (const [title, note, keys] of SECTIONS) {
+    const body = h('div.form-section-body');
+    const sec = h('section.form-section', h('div.form-section-head', h('h2', title), h('p', note)), body);
     for (const k of keys) {
       const def = FIELDS[k];
       const el = inputs[k] = makeInput(k, def, settings[k]);
       el.addEventListener('input', () => { saveBtn.classList.add('pulse'); });
       errs[k] = h('div.field-error', { hidden: true });
-      sec.append(field(def.label, el, def.hint ? h('div.hint', def.hint) : null, k === 'pay_period_anchor' ? anchorWarn : null, errs[k]));
+      body.append(field(def.label, el, def.hint ? h('div.hint', def.hint) : null, k === 'pay_period_anchor' ? anchorWarn : null, errs[k]));
     }
-    if (title === 'Backup') sec.append(backupBox);
+    if (title === 'Backup') body.append(backupBox);
     form.append(sec);
   }
-  form.append(h('div.sticky-save', saveBtn, h('span.muted.small', 'Changes apply immediately after saving.')));
+  form.append(h('div.sticky-save', saveBtn, h('span.muted', 'Changes apply as soon as you save.')));
 
   const checkAnchor = () => {
     const a = inputs.pay_period_anchor.value;
@@ -128,9 +129,9 @@ export async function render(root) {
     }));
     backupBox.replaceChildren(
       h('dl.summary',
-        h('dt', 'Saving to'), h('dd.mono.wrap', st.backup_dir || '—'),
-        h('dt', 'Last backup'), h('dd', !lb || !lb.at ? 'Never' : lb.ok === false ? h('span.text-error', `FAILED ${fmtDateTime(lb.at)} — ${lb.error || 'unknown error'}`) : `${fmtDateTime(lb.at)} ✓`),
-        h('dt', 'Next scheduled'), h('dd', st.next_run ? fmtDateTime(st.next_run) : '—')),
+        h('dt', 'Saving to'), h('dd.wrap', st.backup_dir || 'Not set'),
+        h('dt', 'Last backup'), h('dd', !lb || !lb.at ? 'Never' : lb.ok === false ? h('span.text-error', `Failed ${fmtDateTime(lb.at)}: ${lb.error || 'unknown error'}`) : fmtDateTime(lb.at)),
+        h('dt', 'Next backup'), h('dd', st.next_run ? fmtDateTime(st.next_run) : 'Not scheduled')),
       h('div.btn-row', runBtn));
   }
 

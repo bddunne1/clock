@@ -1,7 +1,7 @@
 // Admin login.
 import { post, errorText } from '../api.js';
 import { state, navigate } from '../state.js';
-import { h, field, setError, busy } from '../ui.js';
+import { h, field, setError, busy, authFrame } from '../ui.js';
 
 export function render(root) {
   const username = h('input', { name: 'username', autocomplete: 'username', required: true, autofocus: true });
@@ -9,15 +9,12 @@ export function render(root) {
   const err = h('div.alert.alert-error', { hidden: true, role: 'alert' });
   const submit = h('button.btn.btn-primary.btn-block', { type: 'submit' }, 'Log in');
 
-  const form = h('form.auth-card.card', { novalidate: true },
-    h('div.auth-logo', '⏱'),
-    h('h1', 'PunchClock Admin'),
-    h('p.muted', 'Log in to manage employees, time entries and payroll.'),
+  const form = h('form.auth-form', { novalidate: true },
+    h('h2', 'Log in'),
     err,
     field('Username', username),
     field('Password', password),
-    submit,
-    h('a.btn.btn-ghost.btn-block.kiosk-back', { href: '/' }, '← Back to kiosk'));
+    submit);
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -38,5 +35,9 @@ export function render(root) {
     });
   });
 
-  root.append(h('div.auth-wrap', form));
+  root.append(authFrame({
+    title: 'PunchClock admin',
+    lead: 'Manage employees, fix time entries and export payroll.',
+    form,
+  }));
 }

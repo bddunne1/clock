@@ -17,7 +17,7 @@ const ROUTES = {
 };
 
 const root = document.getElementById('view');
-const topbar = document.getElementById('topbar');
+const sidebar = document.getElementById('sidebar');
 let cleanup = null;
 let renderSeq = 0;
 let setupChecked = false;
@@ -52,7 +52,7 @@ async function needsSetup() {
 }
 
 function showChrome(on) {
-  topbar.hidden = !on;
+  sidebar.hidden = !on;
   document.body.classList.toggle('public', !on);
   if (on) document.getElementById('user-name').textContent = state.admin ? state.admin.username : '';
 }
@@ -95,8 +95,8 @@ async function render() {
     if (seq !== renderSeq) return;
     if (e instanceof ApiError && e.status === 401) return; // api.js already redirected
     console.error(e);
-    root.replaceChildren(h('div.card.error-card',
-      h('h2', 'Could not load this page'),
+    root.replaceChildren(h('div.error-page',
+      h('h1', 'This page did not load'),
       h('p', e instanceof ApiError ? (e.body.message || e.code) : 'Cannot reach the PunchClock server. Check that it is running.'),
       h('button.btn.btn-primary', { type: 'button', onclick: () => render() }, 'Try again')));
   }

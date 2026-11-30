@@ -1,5 +1,6 @@
 // DOM helpers: element builder, table, modal, reason prompt, toast, form fields.
 // All data goes through textContent (never innerHTML) to stay XSS-safe.
+import { downloadCsv, errorText, ApiError } from './api.js';
 
 /** h('div.card#id', { onclick, class, ... }, ...children) */
 export function h(tag, attrs, ...children) {
@@ -103,20 +104,20 @@ export function modal({ title, body, actions = [], wide = false, onOpen }) {
  * Ask for a reason. Resolves to the trimmed reason string, or null if cancelled.
  * required=false allows empty (resolves to '').
  */
-export function askReason({ title, message, confirmLabel = 'Save', danger = false, required = true, details }) {
-  const input = h('textarea', { name: 'reason', rows: 3, maxlength: 500, autofocus: true, placeholder: required ? 'e.g. Forgot to clock out — confirmed with employee' : 'Optional' });
+export function askReason({ title, message, confirmLabel = 'Save', danger = false, required = true, details, placeholder }) {
+  const input = h('textarea', { name: 'reason', rows: 3, maxlength: 500, autofocus: true, placeholder: placeholder || (required ? 'For example: confirmed with the employee' : 'Optional') });
   const err = h('div.field-error', { hidden: true });
   const body = h('div',
     message ? h('p', message) : null,
     details || null,
-    field(required ? 'Reason (required, saved in audit log)' : 'Reason (optional)', input, err));
+    field(required ? 'Reason (saved in the audit log)' : 'Reason (optional)', input, err));
   const m = modal({
     title, body,
     actions: [
       { label: 'Cancel', class: 'btn-ghost', onClick: (close) => close(null) },
       { label: confirmLabel, class: danger ? 'btn-danger' : 'btn-primary', submit: true, onClick: (close) => {
         const v = input.value.trim();
-        if (required && !v) { err.textContent = 'Please enter a reason.'; err.hidden = false; input.focus(); return; }
+        if (required && !v) { err.textContent = 'Enter a reason. It is saved in the audit log.'; err.hidden = false; input.focus(); return; }
         close(v);
       } },
     ],
@@ -166,7 +167,8 @@ export async function busy(btn, fn) {
   try { return await fn(); } finally { btn.disabled = was; btn.classList.remove('is-busy'); }
 }
 
-export function badge(text, kind = 'neutral') {
+/** Status label: kind = 'in' (clocked in), 'out' (clocked out), 'flag' (needs review), 'alert', 'muted'. */
+export function badge(text, kind = 'muted') {
   return h('span.badge', { class: `badge-${kind}` }, text);
 }
 
@@ -174,4 +176,32 @@ export function pageHead(title, ...right) {
   return h('div.page-head', h('h1', title), h('div.page-actions', right));
 }
 
-export function loading() { return h('div.loading', 'Loading…'); }
+export function loading() { return h('div.loading', { role: 'status' }, 'Loading'); }
+
+/**
+ * Link to a CSV export. A plain click checks the session first (see downloadCsv) so an expired
+ * session goes to the login page rather than saving an error as a CSV file.
+ */
+export function csvLink(label, cls = '') {
+  const a = h('a.btn', { class: cls || undefined, download: '' }, label);
+  a.addEventListener('click', async (e) => {
+    if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    if (a.classList.contains('disabled') || a.classList.contains('is-busy')) return;
+    a.classList.add('is-busy');
+    try { await downloadCsv(a.href); } catch (ex) {
+      if (!(ex instanceof ApiError && ex.status === 401)) toast(errorText(ex), 'error');
+    } finally { a.classList.remove('is-busy'); }
+  });
+  return a;
+}
+
+/** Login/setup page: same split as the kiosk idle screen (ink left, panel right with the form). */
+export function authFrame({ title, lead, form }) {
+  return h('div.auth',
+    h('div.auth-intro',
+      h('div.auth-brand', 'PunchClock'),
+      h('div.auth-hero', h('h1', title), h('p', lead)),
+      h('a.kiosk-back', { href: '/' }, 'Back to kiosk')),
+    h('div.auth-panel', form));
+}
