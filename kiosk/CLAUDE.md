@@ -4,6 +4,7 @@
 Build the front-desk punch screen per `docs/SPEC.md` §Kiosk, calling `docs/API.md` §Kiosk endpoints only.
 
 ## Rules
+- Visual design: follow `docs/DESIGN.md` (v2 "Night shift"). Link `/shared/tokens.css` first; never redefine its values. Fonts are in `shared/fonts` (offline). `shared/` is orchestrator-owned: propose token changes in your report.
 - Only edit `kiosk/**`. Plain HTML/CSS/ES modules, no frameworks, no build step, no CDN (must work offline). Served at `/` by the backend.
 - Files: `index.html`, `kiosk.css`, `js/*.js` (split: `api.js`, `badge-reader.js`, `keypad.js`, `screens.js`, `main.js`), `sounds/` (generate tones with WebAudio instead of audio files).
 - `badge-reader.js` must be pure/testable: export a factory taking timing params; handles wedge with and without trailing Enter; ignores slow human typing.

@@ -64,6 +64,7 @@ export function createApp({
   app.use('/api', api, errorHandler);
 
   const staticOpts = { index: 'index.html', setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') };
+  app.use('/shared', express.static(path.join(ROOT, 'shared'), staticOpts));
   app.use('/admin', express.static(staticRoots.admin, staticOpts));
   app.use('/', express.static(staticRoots.kiosk, staticOpts));
   app.use(errorHandler);

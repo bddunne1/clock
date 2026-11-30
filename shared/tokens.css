@@ -1,0 +1,42 @@
+/* PunchClock design tokens (orchestrator-owned; see docs/DESIGN.md). Link before area CSS. */
+@font-face { font-family: "Big Shoulders"; src: url("/shared/fonts/big-shoulders-display-latin-500-normal.woff2") format("woff2"); font-weight: 500; font-display: block; }
+@font-face { font-family: "Big Shoulders"; src: url("/shared/fonts/big-shoulders-display-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: block; }
+@font-face { font-family: "Big Shoulders"; src: url("/shared/fonts/big-shoulders-display-latin-800-normal.woff2") format("woff2"); font-weight: 800; font-display: block; }
+@font-face { font-family: "Atkinson Next"; src: url("/shared/fonts/atkinson-hyperlegible-next-latin-400-normal.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Atkinson Next"; src: url("/shared/fonts/atkinson-hyperlegible-next-latin-600-normal.woff2") format("woff2"); font-weight: 600; font-display: swap; }
+@font-face { font-family: "Atkinson Next"; src: url("/shared/fonts/atkinson-hyperlegible-next-latin-700-normal.woff2") format("woff2"); font-weight: 700; font-display: swap; }
+
+:root {
+  color-scheme: dark;
+  /* color */
+  --ink: #0F1A2B;
+  --panel: #17243A;
+  --panel-2: #1D2C46;   /* hover/pressed on panel */
+  --rule: #2A3A57;
+  --text: #E8EDF5;
+  --muted: #93A3BF;
+  --in: #6FE3CF;
+  --out: #F3B65C;
+  --alert: #F27A6E;
+  --in-glow: rgba(111, 227, 207, 0.16);
+  --out-glow: rgba(243, 182, 92, 0.16);
+  --alert-glow: rgba(242, 122, 110, 0.16);
+  --focus: #6FE3CF;
+
+  /* type */
+  --font-display: "Big Shoulders", "Arial Narrow", sans-serif;
+  --font-body: "Atkinson Next", "Segoe UI", system-ui, sans-serif;
+  --fs-1: 14px; --fs-2: 16px; --fs-3: 20px; --fs-4: 25px; --fs-5: 31px; --fs-6: 39px; --fs-7: 49px;
+  --lh-body: 1.45;
+
+  /* shape and space */
+  --r-sm: 6px;
+  --r-key: 14px;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
+  --shadow-modal: 0 24px 64px rgba(4, 9, 18, 0.55);
+  --stamp-ms: 160ms;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root { --stamp-ms: 0ms; }
+}
