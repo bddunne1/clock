@@ -11,7 +11,7 @@ Updated: 2026-11-30 · Session 1 (P3 round 1 done)
 - [ ] P4 User review on Windows PC (RFID test, install, WinSW Ctrl+C shutdown), polish
 
 ## Now
-P3 round 1 DONE: QA found 8 bugs, all fixed (tests now regression guards). `npm run test:all` green (176 unit/API + UI mock + real e2e incl. qa-xss). Round 2 QA (regression + gaps) running.
+P3 round 1 DONE (8 bugs fixed). Round 2: QA found 10 more (server/test/qa2-*, e2e/qa2-ui); fixes running: backend (R2-1,3,4,6,7,8,9 + new rules) and admin-ui (R2-2,5,10 + settings counter). Product calls in DECISIONS.md (user may override). Next: re-run test:all; then P4 or a final QA pass.
 
 ## Tests
 `npm test` (176 server/kiosk/qa) · `npm run test:ui` (mock Playwright) · `npm run test:real` (real server e2e + qa-xss, ~5 min) · `npm run test:all` = all three. All green at end of session 1.
