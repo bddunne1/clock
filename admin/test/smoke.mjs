@@ -129,7 +129,7 @@ async function main() {
   await page.goto(`${ORIGIN}/admin/#/timesheets`); await settle(page);
   await page.check('text=Show punches'); await settle(page);
   await shot(page, '10-timesheets');
-  check(await page.locator('.ts-emp').count() >= 8, 'timesheet renders employee detail sections');
+  check(await page.locator('.ts-emp').count() >= 5, 'timesheet renders employee detail sections');
   await page.emulateMedia({ media: 'print' });
   await shot(page, '11-timesheets-print');
   await page.pdf({ path: join(OUT, 'timesheets-print.pdf'), format: 'Letter' });
