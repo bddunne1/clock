@@ -200,7 +200,6 @@ export function csvLink(label, cls = '') {
 export function authFrame({ title, lead, form }) {
   return h('div.auth',
     h('div.auth-intro',
-      h('div.auth-brand', 'PunchClock'),
       h('div.auth-hero', h('h1', title), h('p', lead)),
       h('a.kiosk-back', { href: '/' }, 'Back to kiosk')),
     h('div.auth-panel', form));

@@ -215,9 +215,8 @@ dl.summary dd { margin: 0; }
 /* Login and setup: the kiosk's split (ink left, panel right) */
 .auth { display: grid; grid-template-columns: 62fr 38fr; min-height: 100vh; }
 .auth-intro { display: flex; flex-direction: column; padding: var(--space-7) var(--space-8); }
-.auth-brand { color: var(--muted); font-weight: 600; }
 .auth-hero { margin: auto 0; }
-.auth-hero h1 { font-size: clamp(64px, 13vh, 132px); font-weight: 800; line-height: 0.92; max-width: 9ch; }
+.auth-hero h1 { font-size: clamp(64px, 13vh, 132px); font-weight: 800; line-height: 0.92; max-width: 11ch; }
 .auth-hero p { margin-top: var(--space-5); font-size: var(--fs-3); color: var(--muted); max-width: 34ch; }
 .kiosk-back { color: var(--muted); align-self: flex-start; }
 .auth-panel { --field-bg: var(--ink); background: var(--panel); border-left: 1px solid var(--rule); display: flex; align-items: center; padding: var(--space-7); }
