@@ -193,6 +193,10 @@ async function main() {
   await page.fill('input[name=backup_keep]', '20'); await page.fill('input[name=backup_dir]', 'backups'); await page.click('text=Save settings'); await settle(page);
   check(await page.isVisible('#err-backup_dir:has-text("full path")') && await page.evaluate(() => document.activeElement.name === 'backup_dir'), 'backup_dir 400 INVALID_SETTING shown inline on the field');
   await page.fill('input[name=backup_dir]', 'D:\\PunchClockBackups');
+  await page.evaluate(() => { const i = document.querySelector('input[name=ot_weekly_threshold_hours]'); i.value = '40.5'; i.dispatchEvent(new Event('input')); });
+  await page.click('text=Save settings'); await settle(page);
+  check(await page.isVisible('#err-ot_weekly_threshold_hours:has-text("whole number")') && await page.getAttribute('input[name=ot_weekly_threshold_hours]', 'step') === '1', 'OT threshold: step 1, 400 INVALID_SETTING shown inline');
+  await page.fill('input[name=ot_weekly_threshold_hours]', '40');
   check(!(await page.isVisible('#err-backup_dir')), 'field error clears when the field is edited');
   await page.fill('input[name=backup_keep]', '20'); await page.fill('input[name=company_name]', 'Acme Dental'); await page.click('text=Save settings'); await settle(page);
   check(mock.S.settings.backup_keep === 20 && (await page.textContent('#brand-name')) === 'Acme Dental', 'settings saved + brand updated');
@@ -206,10 +210,12 @@ async function main() {
 
   // 100-character names: no page-level horizontal scroll, tables fit (1366 then 1024)
   const LONG = 'Wolfeschlegelsteinhausenbergerdorffvoralternwarengewissenhaftschaferswessenschafewarenwohlgepflegerin'.slice(0, 100);
+  mock.S.audit.unshift({ id: 999, ts: new Date().toISOString(), admin_id: 7, admin_username: 'x'.repeat(64), action: 'employee.update', entity: 'employee', entity_id: 1,
+    before_json: JSON.stringify({ first_name: 'Maria', last_name: 'Garcia' }), after_json: JSON.stringify({ first_name: LONG, last_name: LONG }), reason: LONG });
   Object.assign(mock.S.employees[0], { first_name: LONG, last_name: 'Konstantinopoulou-Papadimitriou van der Westhuizen-Oyelaran y Montenegro de la Vega III'.slice(0, 100), employee_code: 'C'.repeat(50) });
   for (const vw of [1366, 1024]) {
     await page.setViewportSize({ width: vw, height: 768 });
-    for (const hash of ['dashboard', 'employees', 'entries', 'timesheets', 'exports']) {
+    for (const hash of ['dashboard', 'employees', 'entries', 'timesheets', 'exports', 'audit']) {
       await page.goto(`${ORIGIN}/admin/#/${hash}`); await settle(page);
       const r = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
         wide: [...document.querySelectorAll('table')].filter((t) => t.getBoundingClientRect().right > innerWidth + 1).length }));

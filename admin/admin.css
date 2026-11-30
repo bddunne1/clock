@@ -5,7 +5,8 @@ html, body { margin: 0; }
 body { background: var(--ink); color: var(--text); font: 400 var(--fs-2)/var(--lh-body) var(--font-body); min-width: 960px; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 h1, h2, h3, p { margin: 0; }
-h1, h2, h3, p, li, dd, .alert, .toast { overflow-wrap: break-word; }
+h1, h2, h3, p, li, .alert, .toast { overflow-wrap: break-word; }
+.table td.text li, .diff li { overflow-wrap: anywhere; }
 h1 { font: 700 var(--fs-6)/1 var(--font-display); letter-spacing: 0.01em; }
 h2 { font-size: var(--fs-3); font-weight: 600; line-height: 1.25; }
 a { color: var(--text); text-decoration: underline; text-decoration-color: var(--rule); text-decoration-thickness: 1px; text-underline-offset: 3px; }
