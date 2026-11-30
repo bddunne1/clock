@@ -2,22 +2,20 @@
 
 const $ = (id) => document.getElementById(id);
 
-const ICONS = {
-  in: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 7 9.6 8.4l2.6 2.6H2v2h10.2l-2.6 2.6L11 17l5-5-5-5zm9 12h-8v2h8a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2h-8v2h8v14z"/></svg>',
-  out: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m17 7-1.4 1.4 2.6 2.6H8v2h10.2l-2.6 2.6L17 17l5-5-5-5zM4 5h8V3H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8v-2H4V5z"/></svg>',
-  error: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2v2zm0-4h-2V7h2v6z"/></svg>',
-};
+const fmtHM = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
+const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
 
-const fmtHM = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit' });
-const fmtDate = new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' });
-const fmtTime = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' });
-
-export function formatTime(d) { return fmtTime.format(d); }
+// Split a time into "2:02" and "PM" (dayPeriod is empty in 24-hour locales).
+export function timeParts(d) {
+  const parts = fmtHM.formatToParts(d);
+  const get = (t) => (parts.find((p) => p.type === t) || {}).value || '';
+  return { hm: `${get('hour')}:${get('minute')}`, ap: get('dayPeriod') };
+}
 
 // ---- idle info ---------------------------------------------------------
 export function setStatus({ company_name, announcement }) {
   $('company').textContent = company_name || 'Time Clock';
-  document.title = (company_name || 'Time') + ' · Time Clock';
+  document.title = company_name ? `${company_name} time clock` : 'Time clock';
   const a = (announcement || '').trim();
   $('announcement-text').textContent = a;
   $('announcement').hidden = !a;
@@ -28,11 +26,9 @@ let clockTimer = null;
 export function startClock(now) {
   const tick = () => {
     const d = now();
-    const parts = fmtHM.formatToParts(d);
-    const get = (t) => (parts.find((p) => p.type === t) || {}).value || '';
-    $('clock-hm').textContent = `${get('hour')}:${get('minute')}`;
-    $('clock-s').textContent = get('second');
-    $('clock-ap').textContent = get('dayPeriod');
+    const { hm, ap } = timeParts(d);
+    $('clock-hm').textContent = hm;
+    $('clock-ap').textContent = ap;
     $('date').textContent = fmtDate.format(d);
     clockTimer = setTimeout(tick, 1000 - (d.getTime() % 1000) + 5);
   };
@@ -46,15 +42,15 @@ let countdownTimer = null;
 let resultDone = null;
 
 // kind: 'in' | 'out' | 'error'
-// opts: { title, name, time, detail, message, announcement, seconds, countdownTo, countdownText }
+// opts: { title, name, time (Date), detail, message, announcement, seconds, countdownTo, countdownText }
 export function showResult(kind, opts, onDone) {
   hideResult(false);
   const el = $('result');
+  void el.offsetWidth; // let display:none apply so the stamp animation replays
   el.className = 'result result-' + kind;
-  $('result-icon').innerHTML = ICONS[kind];
   $('result-title').textContent = opts.title || '';
   setText('result-name', opts.name);
-  setText('result-time', opts.time);
+  setTime(opts.time);
   setText('result-detail', opts.detail);
   setNote('result-message', opts.message);
   setNote('result-announcement', opts.announcement);
@@ -101,6 +97,21 @@ function setText(id, v) {
   el.hidden = !v;
 }
 
+function setTime(d) {
+  const el = $('result-time');
+  el.textContent = '';
+  el.hidden = !d;
+  if (!d) return;
+  const { hm, ap } = timeParts(d);
+  el.append(hm);
+  if (ap) {
+    const s = document.createElement('span');
+    s.className = 'ap';
+    s.textContent = ap;
+    el.append(s);
+  }
+}
+
 function setNote(id, v) {
   const el = $(id);
   const t = (v || '').trim();
@@ -116,10 +127,11 @@ export function showBusy(on) {
   else $('busy').hidden = true;
 }
 
-export function showOffline(on, { title, text } = {}) {
+export function showOffline(on, { title, text, alert = false } = {}) {
   if (on) {
+    $('offline').classList.toggle('offline-alert', alert);
     $('offline-title').textContent = title || 'Reconnecting…';
-    $('offline-text').textContent = text || "The time clock server is not responding. Punches can't be recorded right now.";
+    $('offline-text').textContent = text || "The time clock server isn’t responding. Punches can’t be recorded until it’s back.";
   }
   $('offline').hidden = !on;
 }

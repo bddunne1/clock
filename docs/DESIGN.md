@@ -27,6 +27,7 @@ State colors are only for meaning (in/out/flag/error), never decoration. Text on
 
 ## Type
 - **Big Shoulders Display** (500/700/800): the clock, the stamped punch time, the employee name on confirmation, admin page titles. Tall, condensed and industrial, from Chicago signage, so it fills the screen and reads from across a room. Always `font-variant-numeric: tabular-nums` for times.
+- Big Shoulders is also used for the kiosk keypad digits and the idle date (Atkinson's slashed zero looks odd at large sizes).
 - **Atkinson Hyperlegible Next** (400/600/700): everything else. Designed by the Braille Institute for legibility, which suits a kiosk read in passing and a table of hours read at payroll.
 - Scale (1.25 ratio): 14 · 16 · 20 · 25 · 31 · 39 · 49 px; kiosk display sizes in `vh` (clock ≈ 34vh, stamped time ≈ 26vh). Sentence case everywhere. No all-caps labels, no monospace, no eyebrow labels over headings.
 

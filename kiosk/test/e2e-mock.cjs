@@ -9,15 +9,17 @@ const assert = require('assert/strict');
 const { chromium } = require('playwright');
 
 const ROOT = path.resolve(__dirname, '..');
+const SHARED = path.resolve(ROOT, '..', 'shared'); // served at /shared like the real server
 const OUT = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'kiosk-shots'));
 fs.mkdirSync(OUT, { recursive: true });
 
-const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
 const server = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
   if (p.endsWith('/')) p += 'index.html';
-  const f = path.join(ROOT, path.normalize(p));
-  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  const [base, rel] = p.startsWith('/shared/') ? [SHARED, p.slice('/shared'.length)] : [ROOT, p];
+  const f = path.join(base, path.normalize(rel));
+  if (!f.startsWith(base) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
   fs.createReadStream(f).pipe(res);
 });
@@ -62,6 +64,8 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
     });
     await page.goto(base);
     await page.waitForFunction(() => document.getElementById('company').textContent.includes('Acme'));
+    await page.evaluate(() => document.fonts.ready);
+    assert.equal(await page.evaluate(() => document.fonts.check('800 40px "Big Shoulders"')), true, 'display font loaded from /shared');
     return page;
   }
   const shot = (page, name) => page.screenshot({ path: path.join(OUT, name + '.png') });
@@ -83,6 +87,17 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
       await shot(page, `${tag}-idle`);
     });
 
+    await check(`${tag} Clear button beside the dots`, async () => {
+      const clearVisible = () => page.locator('#pin-clear').evaluate((el) => getComputedStyle(el).visibility === 'visible');
+      assert.equal(await clearVisible(), false, 'Clear hidden with no PIN');
+      for (const k of ['7', '7']) await page.locator(`[data-key="${k}"]`).tap();
+      assert.equal(await clearVisible(), true);
+      const box = await page.locator('#pin-clear').boundingBox();
+      assert.ok(box.width >= 64 && box.height >= 64, 'Clear >= 64px: ' + JSON.stringify(box));
+      await page.locator('#pin-clear').tap();
+      assert.equal(await dots(page), 0);
+    });
+
     await check(`${tag} PIN entry via touch`, async () => {
       for (const k of ['1', '2', '3']) await page.locator(`[data-key="${k}"]`).tap();
       assert.equal(await dots(page), 3);
@@ -97,7 +112,7 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
       await page.locator('[data-key="ok"]').tap();
       await page.waitForSelector('#result.result-in');
       assert.deepEqual(mock.punches, [{ method: 'pin', value: '1234' }]);
-      assert.equal(await resultTitle(page), 'CLOCKED IN');
+      assert.equal(await resultTitle(page), 'Clocked in');
       assert.equal(await page.locator('#result-name').textContent(), 'Maria');
       assert.equal(await page.locator('#result-message').isVisible(), true);
       assert.equal(await dots(page), 0, 'PIN cleared after submit');
@@ -111,7 +126,7 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
       await page.keyboard.press('Enter');
       await page.waitForSelector('#result.result-out');
       assert.deepEqual(mock.punches, [{ method: 'badge', value: '0012345678' }]);
-      assert.equal(await resultTitle(page), 'CLOCKED OUT');
+      assert.equal(await resultTitle(page), 'Clocked out');
       assert.match(await page.locator('#result-detail').textContent(), /8\.25 hours today/);
       assert.equal(await page.locator('#result-message').isVisible(), false);
       await shot(page, `${tag}-clocked-out`);
@@ -142,13 +157,13 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
     });
 
     const errors = [
-      ['UNKNOWN_BADGE', err(404, 'UNKNOWN_BADGE'), 'badge', /Badge not recognized/],
-      ['WRONG_PIN', err(401, 'WRONG_PIN'), 'pin', /Wrong PIN/],
-      ['INACTIVE', err(403, 'INACTIVE'), 'badge', /Account inactive/],
-      ['TOO_SOON', err(409, 'TOO_SOON'), 'badge', /Already punched/],
+      ['UNKNOWN_BADGE', err(404, 'UNKNOWN_BADGE'), 'badge', /recognize that badge/],
+      ['WRONG_PIN', err(401, 'WRONG_PIN'), 'pin', /PIN didn[’']t match/],
+      ['INACTIVE', err(403, 'INACTIVE'), 'badge', /account is turned off/],
+      ['TOO_SOON', err(409, 'TOO_SOON', { retry_after: 42 }), 'badge', /just clocked in or out/],
       ['LOCKED_OUT', err(429, 'LOCKED_OUT', { retry_after: 30 }), 'pin', /Too many wrong PINs/],
-      ['BAD_REQUEST', err(400, 'BAD_REQUEST'), 'badge', /Something went wrong/],
-      ['SERVER_500', { status: 500, body: { error: 'INTERNAL', message: 'boom' } }, 'badge', /Something went wrong/],
+      ['BAD_REQUEST', err(400, 'BAD_REQUEST'), 'badge', /punch wasn[’']t recorded/],
+      ['SERVER_500', { status: 500, body: { error: 'INTERNAL', message: 'boom' } }, 'badge', /punch wasn[’']t recorded/],
     ];
     for (const [name, resp, how, re] of errors) {
       if (w !== 1920 && !['UNKNOWN_BADGE', 'LOCKED_OUT'].includes(name)) continue;
@@ -159,6 +174,8 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
         await page.waitForSelector('#result.result-error');
         assert.match(await resultTitle(page), re);
         if (name === 'LOCKED_OUT') assert.match(await page.locator('#result-detail').textContent(), /Try again in (30|29) seconds/);
+        if (name === 'TOO_SOON') assert.match(await page.locator('#result-detail').textContent(), /punch again in (42|41) seconds/);
+        if (name === 'UNKNOWN_BADGE') assert.match(await page.locator('#result-detail').textContent(), /Enter your PIN/);
         await shot(page, `${tag}-error-${name}`);
         await dismiss(page);
       });
@@ -168,7 +185,7 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
       mock.punch = 'abort'; mock.statusFail = true;
       await page.keyboard.type('12121212\n', { delay: 4 });
       await page.waitForSelector('#result.result-error');
-      assert.match(await resultTitle(page), /Can't reach/);
+      assert.match(await resultTitle(page), /Can[’']t reach/);
       await shot(page, `${tag}-error-NETWORK`);
       assert.equal(await page.locator('#offline').isVisible(), false, 'error stays readable first');
       await dismiss(page);
@@ -189,6 +206,7 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
       mock.status = { ...mock.status, announcement: '' };
       mock.statusFail = true; mock.punch = 'abort';
       await page.keyboard.type('56565656\n', { delay: 4 });
+      await page.waitForSelector('#result.result-error');
       await dismiss(page);                                     // forces a status check
       await page.waitForSelector('#offline', { state: 'visible' });
       mock.statusFail = false;

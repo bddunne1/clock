@@ -16,12 +16,13 @@ Build the front-desk punch screen per `docs/SPEC.md` §Kiosk, calling `docs/API.
 Done / screenshots checked / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of kiosk/)
-- P1 done, tested only against Playwright mocks (no real backend yet). Files: index.html, kiosk.css, js/{api,badge-reader,keypad,screens,sounds,main}.js. Tones live in js/sounds.js (WebAudio), no sounds/ dir.
-- badge-reader: createBadgeReader({onBadge,onKey,interKeyMs=50,idleMs=100,minLength=4,now,setTimer,clearTimer}); lone keys released after 50 ms; e.repeat keys dropped (held key != burst).
-- Tests: `node --test kiosk/test/*.test.mjs` (11 badge cases) · `node kiosk/test/e2e-mock.cjs [shotdir]` (static server + route mocks, 1920x1080 & 1366x768, screenshots).
-- kiosk/package.json exists only to mark js/ as ESM for node tests.
-- Flow: punch network error -> red error, then status re-check on dismiss -> opaque Reconnecting overlay (retry 3 s; FORBIDDEN_IP 15 s; ok 60 s). Input ignored while offline.
-- Clock = local time + (server_time - Date.now()) offset, re-synced every status poll.
-- Error texts are client-side per code (server `message` not shown). LOCKED_OUT shows live retry_after countdown.
-- Gear (bottom-left, 48 px, 22% opacity) is a plain link to /admin/; admin UI needs a way back to `/` in Edge kiosk mode.
-- P2 todo: run e2e against real backend; confirm Edge autoplay (consider `--autoplay-policy=no-user-gesture-required`); real RFID reader timing.
+- v2 "Night shift" done (DESIGN.md). index.html links /shared/tokens.css then kiosk.css; kiosk.css uses only token vars (no local palette). Files: index.html, kiosk.css, js/{api,badge-reader,keypad,screens,sounds,main}.js.
+- Idle: grid 62fr/38fr. Left: company, clock (Big Shoulders 34vh, no seconds) + AM/PM, date (no year), breathing badge ring (only ambient motion), announcement strip at bottom (rule above, 2-line clamp). Right panel: "Enter your PIN", dots + Clear (64px text button, hidden w/o PIN), keys 3x4 [back][0][Clock in/out], gear bottom-right (#admin-link, in panel).
+- Keypad root is `.pad` (so #pin-clear is handled); OK key = --in fill, outline when disabled.
+- Result frame: ink, 8px left state bar that drains (it is the auto-dismiss timer, #result-bar-fill), title / name / stamped time (26vh, .ap span, stamp anim via --stamp-ms) / detail / notes with rule. No icons, no footer. Errors: display-face heading in --alert + what-to-do line.
+- Error copy lives in main.js ERRORS (curly apostrophes); COUNTDOWNS use retry_after for TOO_SOON and LOCKED_OUT.
+- Offline: same frame, rule bar; FORBIDDEN_IP adds .offline-alert (red). Busy overlay = text only.
+- badge-reader: createBadgeReader({onBadge,onKey,interKeyMs=50,idleMs=100,minLength=4,now,setTimer,clearTimer}).
+- Tests: `node --test kiosk/test/*.test.mjs` (11) · `node kiosk/test/e2e-mock.cjs [shotdir]` (serves kiosk/ at / and repo shared/ at /shared, checks fonts load). kiosk/package.json removed (root has type:module).
+- Atkinson Next latin subset has slashed zero only (shows in date and 0 key); no alternate available.
+- P2 todo: e2e against real backend; Edge autoplay flag; real RFID timing.

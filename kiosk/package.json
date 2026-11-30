@@ -1,5 +1,0 @@
-{
-  "private": true,
-  "type": "module",
-  "description": "Kiosk static files (no build). This file only marks js/ as ES modules for node --test kiosk/test/*.test.mjs."
-}

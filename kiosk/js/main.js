@@ -18,27 +18,39 @@ const state = {
 
 const now = () => new Date(Date.now() + state.clockOffset);
 
-// ---- errors (plain English) -------------------------------------------
+// ---- errors: heading = what happened, detail = what to do ----------------
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+const AGAIN = 'Your punch wasn’t recorded. Try again.';
+
 const ERRORS = {
-  UNKNOWN_BADGE: ['Badge not recognized', "This badge isn't registered. Please see your manager."],
-  WRONG_PIN: ['Wrong PIN', "That PIN didn't match. Please try again."],
-  INACTIVE: ['Account inactive', 'Your account is not active. Please see your manager.'],
-  TOO_SOON: ['Already punched', 'Your last punch was just recorded. Please wait a minute before punching again.'],
-  LOCKED_OUT: ['Too many wrong PINs', 'PIN entry is locked. Please try again shortly, or use your badge.'],
-  FORBIDDEN_IP: ['Kiosk not allowed', "This computer isn't allowed to record punches. Please tell your manager."],
-  BAD_REQUEST: ['Something went wrong', 'Your punch was not recorded. Please try again.'],
-  SERVER_ERROR: ['Something went wrong', 'Your punch was not recorded. Please try again.'],
-  NETWORK: ["Can't reach the time clock", 'Your punch was NOT recorded. Please try again in a moment.'],
+  UNKNOWN_BADGE: ["We don’t recognize that badge", 'Enter your PIN, or ask a manager to set up your badge.'],
+  WRONG_PIN: ["That PIN didn’t match", 'Check the number and try again, or hold your badge to the reader.'],
+  INACTIVE: ['This account is turned off', 'Ask a manager to turn it back on before you clock in.'],
+  TOO_SOON: ['You just clocked in or out', 'Your last punch is saved. Wait a minute before you punch again.'],
+  LOCKED_OUT: ['Too many wrong PINs', 'PIN entry is paused for a moment. Use your badge, or wait and try again.'],
+  FORBIDDEN_IP: ["This computer can’t record punches", 'Ask a manager to allow it under Settings in Admin.'],
+  BAD_REQUEST: ['Your punch wasn’t recorded', 'Something went wrong. Try again.'],
+  SERVER_ERROR: ['Your punch wasn’t recorded', 'The time clock had a problem. Try again.'],
+  NETWORK: ["Can’t reach the time clock", AGAIN + ' If this keeps happening, tell a manager.'],
+};
+
+// Live countdowns built from the server's retry_after (seconds).
+const COUNTDOWNS = {
+  TOO_SOON: (s) => s > 0
+    ? `Your last punch is saved. You can punch again in ${plural(s, 'second')}.`
+    : 'You can punch again now.',
+  LOCKED_OUT: (s) => s > 0
+    ? `PIN entry is paused. Try again in ${plural(s, 'second')}, or use your badge.`
+    : 'You can enter your PIN again now.',
 };
 
 function showError(code, extra = {}, onDone) {
   const [title, detail] = ERRORS[code] || ERRORS.SERVER_ERROR;
   const opts = { title, detail, seconds: Math.max(4, state.confirmSeconds) };
-  if (code === 'LOCKED_OUT' && extra.retry_after > 0) {
-    opts.countdownTo = Date.now() + extra.retry_after * 1000;
-    opts.countdownText = (s) => s > 0
-      ? `PIN entry is locked. Try again in ${s} second${s === 1 ? '' : 's'}, or use your badge.`
-      : 'You can try your PIN again now.';
+  const retry = Number(extra.retry_after);
+  if (COUNTDOWNS[code] && retry > 0) {
+    opts.countdownTo = Date.now() + retry * 1000;
+    opts.countdownText = COUNTDOWNS[code];
   }
   sounds.buzz();
   screens.showResult('error', opts, onDone);
@@ -74,9 +86,9 @@ function showConfirm(d) {
   }
   (isIn ? sounds.chimeIn : sounds.chimeOut)();
   screens.showResult(isIn ? 'in' : 'out', {
-    title: isIn ? 'CLOCKED IN' : 'CLOCKED OUT',
+    title: isIn ? 'Clocked in' : 'Clocked out',
     name: d.employee && d.employee.first_name,
-    time: screens.formatTime(t),
+    time: t,
     detail,
     message: d.message,
     announcement: d.announcement,
@@ -94,8 +106,8 @@ async function checkStatus() {
     const s = await api.getStatus();
     if (s.error) {
       screens.showOffline(true, s.error === 'FORBIDDEN_IP'
-        ? { title: 'Kiosk not allowed', text: "This computer isn't allowed to record punches. Ask your manager to add it in Admin → Settings." }
-        : { title: 'Reconnecting…', text: s.message || 'The time clock server returned an error.' });
+        ? { title: ERRORS.FORBIDDEN_IP[0], text: ERRORS.FORBIDDEN_IP[1], alert: true }
+        : { title: 'Reconnecting…', text: s.message || "The time clock server returned an error. Punches can’t be recorded until it’s fixed." });
       next = s.error === 'FORBIDDEN_IP' ? 15000 : RETRY_MS;
     } else {
       applyStatus(s);
@@ -122,7 +134,7 @@ function applyStatus(s) {
 
 // ---- input ---------------------------------------------------------------
 const keypad = createKeypad({
-  root: document.getElementById('keypad'),
+  root: document.querySelector('.pad'), // keypad grid + the Clear button beside the dots
   display: document.getElementById('pin-display'),
   onSubmit: (pin) => doPunch('pin', pin),
   onPress: () => sounds.click(),
