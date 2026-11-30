@@ -24,5 +24,7 @@ Done / screenshots checked / contract proposals / open issues.
 - Offline: same frame, rule bar; FORBIDDEN_IP adds .offline-alert (red). Busy overlay = text only.
 - badge-reader: createBadgeReader({onBadge,onKey,interKeyMs=50,idleMs=100,minLength=4,now,setTimer,clearTimer}).
 - Tests: `node --test kiosk/test/*.test.mjs` (11) · `node kiosk/test/e2e-mock.cjs [shotdir]` (serves kiosk/ at / and repo shared/ at /shared, checks fonts load). kiosk/package.json removed (root has type:module).
+- Real-server e2e: `node kiosk/test/e2e-real.cjs [shotdir]` (14 checks, ~30 s). Spawns server on a random free port + temp PUNCHCLOCK_DATA_DIR, seeds via /api/setup + admin API (cookie), covers badge ±Enter, TOO_SOON countdown, interval 0 → OUT, PIN IN/OUT, unknown/inactive, wrong PIN ×5 → LOCKED_OUT, SIGKILL → Reconnecting → restart same port → recovers; checks /shared fonts, static guard, zero console errors. Passed with no kiosk changes needed (P2).
 - Keypad digits and idle date use --font-display 700 (Atkinson Next only has a slashed zero); Atkinson for everything else.
-- P2 todo: e2e against real backend; Edge autoplay flag; real RFID timing.
+- Inactive test employee is created with active:false (PATCH-deactivate clears badge → UNKNOWN_BADGE). Server death is only noticed on a punch or the 60 s poll.
+- Todo: Edge autoplay flag; real RFID timing.
