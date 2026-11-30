@@ -189,15 +189,6 @@ async function main() {
   await page.evaluate(() => { location.hash = '#/audit'; }); await settle(page);
   check(page.url().includes('#/login'), 'expired session → #/login');
 
-  // Dashboard against an older backend that rejects flagged=1 without from/to (400) → 365-day fallback
-  {
-    const { page: p2, ctx, mock: m2 } = await newPage(browser, { flaggedNeedsRange: true });
-    await p2.goto(`${ORIGIN}/admin/#/dashboard`); await settle(p2);
-    const n2 = m2.S.entries.filter((e) => e.flagged).length;
-    check(n2 > 0 && await p2.locator('#needs-review tbody tr.flagged').count() === Math.min(n2, 10), 'flagged list falls back to a 365-day range on 400');
-    await ctx.close();
-  }
-
   await browser.close();
   console.log(problems.length ? `\n${problems.length} problem(s):\n- ${problems.join('\n- ')}` : '\nAll checks passed.');
   process.exit(problems.length ? 1 : 0);

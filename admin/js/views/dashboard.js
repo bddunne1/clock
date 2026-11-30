@@ -1,21 +1,11 @@
 // Dashboard: who's in now (live), flagged entries needing review, backup status.
-import { get, post, errorText, ApiError } from '../api.js';
+import { get, post, errorText } from '../api.js';
 import { h, fill, table, toast, busy, pageHead } from '../ui.js';
 import { fmtTime, fmtDate, fmtDateTime, fmtDuration, fmtHours, dateStr, addDays, localDateOf } from '../time.js';
 import { editEntry, resolveEntry } from '../entry-actions.js';
 
 const REFRESH_MS = 30000;
 const SHOW_FLAGGED = 10;
-
-/** All flagged entries. Asks without dates first; older servers need a range (400) → last 365 days. */
-async function loadFlagged() {
-  try {
-    return await get('/admin/entries', { flagged: 1 });
-  } catch (ex) {
-    if (!(ex instanceof ApiError && ex.status === 400)) throw ex;
-    return get('/admin/entries', { flagged: 1, from: addDays(dateStr(), -365), to: dateStr() });
-  }
-}
 
 export async function render(root) {
   const inBox = h('section.dash-section#who-in');
@@ -33,7 +23,7 @@ export async function render(root) {
   async function load() {
     const [dash, flagged] = await Promise.all([
       get('/admin/dashboard'),
-      loadFlagged().catch(() => ({ entries: [] })),
+      get('/admin/entries', { flagged: 1 }).catch(() => ({ entries: [] })), // all flagged, no date range
     ]);
     const skew = dash.server_time ? Math.abs(new Date(dash.server_time).getTime() - Date.now()) : 0;
     fill(clockWarn, skew > 120000

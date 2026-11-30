@@ -1,13 +1,13 @@
 # HANDOFF (overwrite each time a session ends; ≤30 lines)
 
 ## Last session (1)
-- Interview → spec/contract/agents. P1: all four agents finished; everything committed on `claude/zealous-ptolemy-g7an5z`.
-- Admin UI was already smoke-tested against the real backend (14 checks pass). Kiosk only against mocks.
-- Tests: `npm test` (server, 85) · `node --test kiosk/test/*.test.mjs` · `node kiosk/test/e2e-mock.cjs` · `node admin/test/smoke.mjs`.
-- Run locally: `npm start` → http://localhost:8080/ (kiosk), /admin/ (first run = setup page).
+- Interview → spec/contract → P1 build (4 parallel agents) → UI v2 redesign with Anthropic frontend-design skill (user chose dark modern) → P2 fixes + real-server e2e. All committed on `claude/zealous-ptolemy-g7an5z`; `npm run test:all` green.
+- Agents are registered (`subagent_type`: backend, kiosk-ui, admin-ui, qa, deploy). Each reads its own area CLAUDE.md + Notes.
+- Lesson: agents share one working tree. Tell every agent "never git stash/checkout/reset" (a stash once briefly hid another agent's files). Commit per agent when its report arrives; checkpoint WIP when the stop hook asks.
+- Orchestrator owns docs/, shared/, memory/, root package.json script wiring.
 
-## To resume (P2)
+## To resume (P3)
 1. Read `memory/STATUS.md` only.
-2. Spawn backend + kiosk-ui + admin-ui + deploy in parallel on their P2 backlog lines (disjoint dirs). Give each its backlog lines verbatim.
-3. Then spawn qa (P3) with a fresh, unanchored brief: "verify against SPEC/API".
-4. Commit after each agent; keep STATUS current.
+2. Spawn `qa` (background). Brief: priorities in server/test/CLAUDE.md, run `npm run test:all`, write new tests in server/test/ and e2e/, report ranked bugs. Don't give it conclusions from earlier agents.
+3. Route each confirmed bug to the owning agent; re-run `npm run test:all`; commit.
+4. Then P4 needs the user at the Windows PC.

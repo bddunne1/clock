@@ -147,7 +147,8 @@ async function main() {
 
   await go('dashboard');
   const whoIn = await page.textContent('#who-in');
-  check(await page.locator('#who-in tbody tr').count() === 2 && /Alvarez|Ana/.test(whoIn) && /Brown|Ben/.test(whoIn), "Who's in now shows the 2 punched-in employees");
+  // Cara's open entry counts too until the auto clock-out closes it.
+  check(await page.locator('#who-in tbody tr').count() === 3 && ['Alvarez', 'Brown', 'Chen'].every((n) => whoIn.includes(n)), "Who's in now shows the 2 kiosk punches + the open entry");
   await shot('e2e-02-dashboard');
 
   // 5. Entries: add a missed entry, edit it, add + delete another (each with a reason)
@@ -211,7 +212,7 @@ async function main() {
   const periods = (await api('GET', '/admin/periods?count=2')).body.periods;
   const cur = periods.find((p) => p.current);
   await go('timesheets');
-  const anaRow = await page.textContent('.ts-summary tbody tr:has-text("Alvarez")');
+  const anaRow = (await page.locator('.ts-summary tbody tr:has-text("Alvarez") td').allTextContents()).join(' ');
   const expectA = yest >= cur.start ? '8.50' : '0.00';
   check(anaRow.trim().split(/\s+/).includes(expectA), `timesheet total for Alvarez is ${expectA} (row: ${anaRow.replace(/\s+/g, ' ').trim()})`);
   check((await view()).includes('still in'), 'timesheet notes open entries (still in)');
@@ -261,8 +262,9 @@ async function main() {
   check(/Last backup/.test(await page.textContent('.dash-aside')) && !/failed/i.test(await page.textContent('.dash-aside')), 'Back up now succeeds and the dashboard shows it');
 
   // 12. Log out (on localhost it returns to the kiosk screen), then the admin app asks for login
-  await page.click('#logout-btn'); await page.waitForLoadState('networkidle');
-  check(new URL(page.url()).pathname === '/', 'log out on the kiosk PC returns to the punch screen');
+  await page.click('#logout-btn');
+  await page.waitForURL((u) => new URL(u).pathname === '/', { timeout: 5000 }).catch(() => {});
+  check(new URL(page.url()).pathname === '/', `log out on the kiosk PC returns to the punch screen (${page.url()})`);
   await go('dashboard');
   check(page.url().includes('#/login'), 'after logout the admin app shows #/login');
 

@@ -9,7 +9,7 @@ const at = (day, hh, mm) => { const d = pd(day); d.setHours(hh, mm, 0, 0); retur
 const r2 = (n) => Math.round(n * 100) / 100;
 const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } });
 
-export function createMock({ needsSetup = false, loggedIn = true, today = ds(new Date()), flaggedNeedsRange = false } = {}) {
+export function createMock({ needsSetup = false, loggedIn = true, today = ds(new Date()) } = {}) {
   const S = {
     needsSetup, loggedIn, me: { id: 1, username: 'manager' },
     admins: [
@@ -156,7 +156,6 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path === '/api/admin/entries' && method === 'GET') {
       // Older backends require from/to even with flagged=1 (P2 backlog lifts this).
-      if (flaggedNeedsRange && (!q.from || !q.to)) return err(400, 'INVALID_RANGE', 'from and to are required');
       let l = live().filter((x) => (!q.from || localDate(x.clock_in) >= q.from) && (!q.to || localDate(x.clock_in) <= q.to));
       if (q.employee_id) l = l.filter((x) => x.employee_id === Number(q.employee_id));
       if (q.flagged === '1') l = l.filter((x) => x.flagged);

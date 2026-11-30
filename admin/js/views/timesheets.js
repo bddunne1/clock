@@ -79,7 +79,9 @@ function report(data, opt) {
   const warn = problems.length ? h('div.alert.alert-warn',
     h('strong', 'Review before running payroll: '),
     problems.map((e, i) => [i ? '; ' : '', `${e.name} (${[e.open_entries ? `${e.open_entries} still in` : '', e.flagged_entries ? `${e.flagged_entries} flagged` : ''].filter(Boolean).join(', ')})`]),
-    '. ', h('a.no-print', { href: `#/entries?flagged=1&from=${data.start}&to=${data.end}` }, 'Review flagged entries')) : null;
+    '. ', problems.some((e) => e.flagged_entries)
+      ? h('a.no-print', { href: `#/entries?flagged=1&from=${data.start}&to=${data.end}` }, 'Review flagged entries')
+      : h('a.no-print', { href: `#/entries?from=${data.start}&to=${data.end}` }, 'Review time entries')) : null;
 
   const weekHdr = Array.from({ length: nWeeks }, (_, i) => h('th.num', { colspan: 2 }, `Week ${i + 1}`, h('div.small.muted', emps[0] && emps[0].weeks[i] ? `from ${fmtDate(emps[0].weeks[i].week_start, { weekday: false })}` : '')));
   const subHdr = Array.from({ length: nWeeks }, () => [h('th.num.sub', 'Reg'), h('th.num.sub', 'OT')]);

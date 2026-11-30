@@ -25,11 +25,14 @@ Done / views checked / contract proposals / open issues.
 - badge kinds: in / out / flag / alert / muted (dot + text). State colors only for meaning; overtime is bold, not amber.
 - Table column classes: `num` (right, tabular), `text` (may wrap), `opt` (hidden under 1180 px: Source, Message), `actions`.
 - Dashboard: "Who's in now" elapsed in display face (--in), "Needs review" rows with --out left rule; flagged list asks
-  `entries?flagged=1` without dates, falls back to a 365-day range on 400. Backup status in the right column.
+  `entries?flagged=1` without dates (400 fallback removed in P2). Backup status in the right column.
 - CSV links (`csvLink`) call GET /api/admin/me before downloading; 401 → #/login, no JSON saved as CSV.
 - Login/setup reuse the kiosk split (ink left with big title, panel right with form). Print: white paper, forced black.
 - `--field-bg` var: inputs/alerts use --panel on pages, --ink inside modals and the auth panel.
-- Tests: `node admin/test/smoke.mjs [outDir]` (31 checks) serves admin/ and shared/ to Playwright with the stateful mock
-  (`test/mock-api.mjs`, option `flaggedNeedsRange` simulates the old 400). Screenshots default to `admin/test/screenshots/`.
+- Tests: `node admin/test/smoke.mjs [outDir]` (30 checks) serves admin/ and shared/ to Playwright with the stateful mock
+  (`test/mock-api.mjs`). Screenshots default to `admin/test/screenshots/`.
+- `node admin/test/e2e-real.mjs [outDir]` (~45 checks, ~1.5 min): real server on a random port + temp data dir; setup,
+  employees, kiosk punches, entries+audit, auto clock-out flag (waits for the minute tick), deactivate, timesheets/CSVs,
+  settings, admins, backup, logout, expired session. All green vs backend at P2. Logout on 127.0.0.1 goes to `/` (kiosk).
 - Use `fill(el, ...)`, not native `replaceChildren`, for lists that may contain null or arrays.
 - Ideas, not done: audit filter by date; employee CSV import.
