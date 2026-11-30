@@ -1,16 +1,15 @@
 # HANDOFF (overwrite each time a session ends; ≤30 lines)
 
-## Last session (1)
-- Interview → spec/contract → P1 build (4 parallel agents) → UI v2 redesign with Anthropic frontend-design skill (user chose dark modern) → P2 fixes + real-server e2e. All committed on `claude/zealous-ptolemy-g7an5z`; `npm run test:all` green.
-- Agents are registered (`subagent_type`: backend, kiosk-ui, admin-ui, qa, deploy). Each reads its own area CLAUDE.md + Notes.
-- Lesson: agents share one working tree. Tell every agent "never git stash/checkout/reset" (a stash once briefly hid another agent's files). Commit per agent when its report arrives; checkpoint WIP when the stop hook asks.
-- Orchestrator owns docs/, shared/, memory/, root package.json script wiring.
+## Last session (1): everything through P3
+- Interview → spec → P1 build → UI v2 (frontend-design skill, dark "Night shift") → P2 integration → P3 two QA rounds (18 bugs fixed). Branch `claude/zealous-ptolemy-g7an5z`, `npm run test:all` green.
+- Agents are registered (`subagent_type`: backend, kiosk-ui, admin-ui, qa, deploy). Each reads its area CLAUDE.md + Notes. Give them backlog lines verbatim and ask for ≤15-line reports.
+- Lessons:
+  - Agents share one tree: always say "never git stash/checkout/reset".
+  - Commit after each agent report; checkpoint WIP when the stop hook asks.
+  - Orchestrator owns docs/, shared/, memory/ and root package.json script wiring; it records product calls in DECISIONS.md.
+  - QA works best with an unanchored brief + `{ todo: 'BUG-n' }` failing tests; fixers remove the todo.
 
-## P3 status
-- Round 1: 8 backend bugs fixed (see git log 'fix QA bugs 1-8'). Round 2 QA launched at end of session 1; if no report in this session, re-spawn qa for round 2.
-
-## To resume (P3)
+## To resume
 1. Read `memory/STATUS.md` only.
-2. Spawn `qa` (background). Brief: priorities in server/test/CLAUDE.md, run `npm run test:all`, write new tests in server/test/ and e2e/, report ranked bugs. Don't give it conclusions from earlier agents.
-3. Route each confirmed bug to the owning agent; re-run `npm run test:all`; commit.
-4. Then P4 needs the user at the Windows PC.
+2. Spawn kiosk-ui + backend for the P3.5 leftovers (parallel), commit, run `npm run test:all`.
+3. P4 needs the user at the Windows PC: follow deploy/README.md together; collect the RFID Notepad output and tune kiosk/js/badge-reader.js timings via kiosk-ui; fix install issues via deploy.
