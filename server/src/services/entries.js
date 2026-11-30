@@ -25,7 +25,7 @@ export function serializeEntry(r, rounding = 0) {
 }
 
 /** Raw rows. Filters by clock_in local date (inclusive) unless overlap=true (any overlap with range). */
-export function queryEntryRows(db, { from, to, employeeId, flagged, overlap = false } = {}) {
+export function queryEntryRows(db, { from, to, employeeId, flagged, overlap = false, newestFirst = false } = {}) {
   const where = ['t.deleted_at IS NULL'];
   const params = [];
   const r = localRangeToIso(from, to);
@@ -38,7 +38,7 @@ export function queryEntryRows(db, { from, to, employeeId, flagged, overlap = fa
   }
   if (employeeId) { where.push('t.employee_id = ?'); params.push(employeeId); }
   if (flagged) where.push('t.flagged = 1');
-  return db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY t.clock_in, t.id`).all(...params);
+  return db.prepare(`${SELECT} WHERE ${where.join(' AND ')} ORDER BY ${newestFirst ? 't.clock_in DESC, t.id DESC' : 't.clock_in, t.id'}`).all(...params);
 }
 
 export function listEntries(db, query) {
@@ -46,8 +46,10 @@ export function listEntries(db, query) {
   if ((from && !isYmd(from)) || (to && !isYmd(to))) badRequest('from/to must be dates YYYY-MM-DD');
   const employeeId = query.employee_id ? Number(query.employee_id) : null;
   const rounding = loadSettings(db).rounding_minutes;
-  return queryEntryRows(db, { from, to, employeeId, flagged: query.flagged === '1' || query.flagged === 'true' })
-    .map((r) => serializeEntry(r, rounding));
+  const flagged = query.flagged === '1' || query.flagged === 'true';
+  // The review queue (flagged, no range) lists every flagged entry, newest first.
+  const newestFirst = flagged && !from && !to;
+  return queryEntryRows(db, { from, to, employeeId, flagged, newestFirst }).map((r) => serializeEntry(r, rounding));
 }
 
 function getRow(db, id) {

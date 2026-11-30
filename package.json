@@ -11,7 +11,8 @@
   "scripts": {
     "start": "node --no-warnings=ExperimentalWarning server/src/index.js",
     "dev": "node --no-warnings=ExperimentalWarning --watch-path=server/src server/src/index.js",
-    "test": "node --no-warnings=ExperimentalWarning --test \"server/test/**/*.test.js\"",
+    "test": "node --no-warnings=ExperimentalWarning --test \"server/test/**/*.test.js\" \"kiosk/test/*.test.mjs\"",
+    "test:ui": "node kiosk/test/e2e-mock.cjs && node admin/test/smoke.mjs",
     "reset-admin": "node --no-warnings=ExperimentalWarning server/src/cli/reset-admin.js"
   },
   "dependencies": {

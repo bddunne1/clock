@@ -111,6 +111,9 @@ export function updateEmployee(ctx, id, body, adminId) {
   const { db } = ctx;
   const before = getEmployee(db, id);
   const cols = normalize(ctx, body, true);
+  // Deactivation frees the PIN and badge for reuse (same transaction + audit row); re-activating
+  // does not restore them.
+  if (cols.active === 0) Object.assign(cols, { pin_hmac: null, badge_id: null });
   const ts = ctx.now().toISOString();
   return tx(db, () => {
     checkUnique(db, cols, id);

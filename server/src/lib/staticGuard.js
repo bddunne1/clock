@@ -1,0 +1,33 @@
+// Which static URL paths must never be served (pure; no HTTP imports).
+// Normalizes like Windows would resolve the path (case-insensitive, `\` = `/`, trailing dots/spaces
+// dropped) so `/Admin/TEST./x` or `/admin/%74est/x` cannot slip past.
+
+/** Split a URL path into normalized lowercase segments, or null if it cannot be decoded. */
+export function staticSegments(urlPath) {
+  let p;
+  try {
+    p = decodeURIComponent(urlPath);
+  } catch {
+    return null;
+  }
+  return p
+    .replace(/\\/g, '/')
+    .split('/')
+    .map((s) => s.replace(/[. ]+$/, '').toLowerCase())
+    .filter(Boolean);
+}
+
+/** True when the path is a test dir, an agent notes file, or a non-font/non-CSS file under /shared. */
+export function isBlockedStaticPath(urlPath) {
+  const segs = staticSegments(urlPath);
+  if (!segs) return true;
+  if (segs.at(-1) === 'claude.md') return true;
+  if (segs[0] === 'test') return true; // kiosk/test
+  if (segs[0] === 'admin' && segs[1] === 'test') return true; // admin/test
+  if (segs[0] === 'shared') {
+    const fonts = segs[1] === 'fonts' && segs.length > 2;
+    const css = segs.length > 1 && segs.at(-1).endsWith('.css');
+    return !(fonts || css);
+  }
+  return false;
+}

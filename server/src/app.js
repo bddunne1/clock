@@ -6,6 +6,7 @@ import path from 'node:path';
 import { openDb } from './db/index.js';
 import { newSecret } from './lib/auth.js';
 import { FailureLimiter } from './lib/rateLimit.js';
+import { isBlockedStaticPath } from './lib/staticGuard.js';
 import { initSettings } from './services/store.js';
 import { errorHandler, fail } from './services/http.js';
 import { kioskRouter } from './routes/kiosk.js';
@@ -64,6 +65,10 @@ export function createApp({
   app.use('/api', api, errorHandler);
 
   const staticOpts = { index: 'index.html', setHeaders: (res) => res.setHeader('Cache-Control', 'no-cache') };
+  app.use((req, res, next) => {
+    if (!isBlockedStaticPath(req.path)) return next();
+    res.status(404).type('text/plain').send('Not found');
+  });
   app.use('/shared', express.static(path.join(ROOT, 'shared'), staticOpts));
   app.use('/admin', express.static(staticRoots.admin, staticOpts));
   app.use('/', express.static(staticRoots.kiosk, staticOpts));

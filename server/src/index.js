@@ -19,23 +19,33 @@ server.on('error', (err) => {
   process.exit(1);
 });
 
-// Graceful shutdown (the Windows service wrapper sends Ctrl+C → SIGINT): stop jobs, stop HTTP,
-// close the DB (checkpoints the WAL), exit 0.
+// Graceful shutdown. The Windows service wrapper (WinSW) stops the app with Ctrl+C → SIGINT
+// (Ctrl+Break → SIGBREAK, console close → SIGHUP). Idempotent: repeat signals are ignored while
+// stopping. Stop jobs, stop HTTP (force-close after 3 s), close the DB (checkpoints the WAL), exit 0.
 let stopping = false;
+let finished = false;
+function finish(code = 0) {
+  if (finished) return;
+  finished = true;
+  try {
+    close();
+  } catch (err) {
+    console.error('[punchclock] error closing database:', err.message);
+    code = 1;
+  } finally {
+    process.exit(code);
+  }
+}
 function shutdown(signal) {
   if (stopping) return;
   stopping = true;
   console.log(`[punchclock] ${signal} received, shutting down`);
   stopScheduler();
-  const finish = () => {
-    close();
-    process.exit(0);
-  };
-  server.close(finish);
+  server.close(() => finish(0));
   server.closeIdleConnections?.();
   setTimeout(() => {
     server.closeAllConnections?.();
-    finish();
+    finish(0);
   }, 3000).unref();
 }
-for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK']) process.on(sig, () => shutdown(sig));
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGBREAK', 'SIGHUP']) process.on(sig, () => shutdown(sig));
