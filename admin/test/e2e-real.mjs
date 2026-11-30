@@ -134,24 +134,24 @@ async function main() {
   check(emp.Alvarez?.badge_id === '0001234567' && emp.Brown?.has_pin && emp.Chen?.has_pin && !emp.Chen.badge_id, 'employees saved with badge / PIN as entered');
   await shot('e2e-01-employees');
 
-  // 3. Kiosk punches from the test (localhost) → Who's in now
-  const p1 = await punch('badge', '0001234567'), p2 = await punch('pin', '4321');
-  check(p1.status === 200 && p1.body.action === 'IN' && p2.status === 200 && p2.body.action === 'IN', 'kiosk punches IN by badge and PIN');
-
-  // 4. Flag setup: open entry for Cara 60 min ago; auto clock-out 30 min after it → closed on the next minute tick
+  // 3. Flag setup. Changing auto_clockout_time is never retroactive (BUG-8): it applies from its next occurrence,
+  // so set it 2 min ahead. Every entry open at that cutoff gets closed, so the kiosk punches wait until after it
+  // (step 6). Near midnight, wait for the new day so neither the test cutoff nor the restored 23:59 lands mid-test.
+  const minsToMidnight = (() => { const n = new Date(); return 1440 - (n.getHours() * 60 + n.getMinutes()); })();
+  if (minsToMidnight <= 20) {
+    console.log(`(waiting ${minsToMidnight} min for midnight so the auto clock-out cutoff stays on one day)`);
+    const n = new Date(); await sleep(new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 5) - n);
+  }
   const flagIn = new Date(Date.now() - 60 * 60000);
   const created = await api('POST', '/admin/entries', { employee_id: emp.Chen.id, clock_in: flagIn.toISOString(), clock_out: null, reason: 'e2e: open entry to auto close' });
   check(created.status === 201, `open entry created via admin API (${created.status})`);
-  const setAuto = await api('PATCH', '/admin/settings', { auto_clockout_time: hm(new Date(flagIn.getTime() + 30 * 60000)) });
-  check(setAuto.status === 200, 'auto_clockout_time moved into the past');
-
+  const autoSetAt = Date.now();
+  const setAuto = await api('PATCH', '/admin/settings', { auto_clockout_time: hm(new Date(autoSetAt + 120000)) });
+  check(setAuto.status === 200, 'auto_clockout_time set 2 min ahead');
   await go('dashboard');
-  const whoIn = await page.textContent('#who-in');
-  // Cara's open entry counts too until the auto clock-out closes it.
-  check(await page.locator('#who-in tbody tr').count() === 3 && ['Alvarez', 'Brown', 'Chen'].every((n) => whoIn.includes(n)), "Who's in now shows the 2 kiosk punches + the open entry");
-  await shot('e2e-02-dashboard');
+  check(await page.locator('#who-in tbody tr').count() === 1 && (await page.textContent('#who-in')).includes('Chen'), "Who's in now shows the open entry until the cutoff");
 
-  // 5. Entries: add a missed entry, edit it, add + delete another (each with a reason)
+  // 4. Entries: add a missed entry, edit it, add + delete another (each with a reason)
   const today = new Date();
   const yest = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1));
   const A = emp.Alvarez.id;
@@ -182,15 +182,21 @@ async function main() {
     && /entry create/.test(audit) && /entry update/.test(audit) && /entry delete/.test(audit), 'audit log shows add, edit and delete with reasons');
   await shot('e2e-03-audit');
 
-  // 6. Needs review: wait for the auto clock-out tick, then Mark reviewed
+  // 5. Wait for the auto clock-out (cutoff ≤ 2 min after it was set + minute tick), restore 23:59,
+  // then kiosk punches → Who's in now, and Needs review → Mark reviewed
   let flagged = [];
-  for (let i = 0; i < 80 && !flagged.length; i++) {
+  while (!flagged.length && Date.now() - autoSetAt < 200000) {
     flagged = (await api('GET', '/admin/entries?flagged=1')).body?.entries || [];
-    if (!flagged.length) await sleep(1000);
+    if (!flagged.length) await sleep(2000);
   }
-  check(flagged.length === 1 && flagged[0].auto_closed && flagged[0].employee_id === emp.Chen.id, 'auto clock-out flagged the open entry');
-  await api('PATCH', '/admin/settings', { auto_clockout_time: '23:59' });
+  check(flagged.length === 1 && flagged[0].auto_closed && flagged[0].employee_id === emp.Chen.id, `auto clock-out flagged the open entry (after ${Math.round((Date.now() - autoSetAt) / 1000)} s)`);
+  check((await api('PATCH', '/admin/settings', { auto_clockout_time: '23:59' })).status === 200, 'auto_clockout_time restored to 23:59');
+  const p1 = await punch('badge', '0001234567'), p2 = await punch('pin', '4321');
+  check(p1.status === 200 && p1.body.action === 'IN' && p2.status === 200 && p2.body.action === 'IN', 'kiosk punches IN by badge and PIN');
   await go('dashboard');
+  const whoIn = await page.textContent('#who-in');
+  check(await page.locator('#who-in tbody tr').count() === 2 && ['Alvarez', 'Brown'].every((n) => whoIn.includes(n)) && !whoIn.includes('Chen'), "Who's in now shows the 2 kiosk punches (auto-closed entry gone)");
+  await shot('e2e-02-dashboard');
   check(await page.locator('#needs-review tbody tr.flagged').count() === 1 && /Chen|Cara/.test(await page.textContent('#needs-review')), 'Needs review lists the flagged entry');
   await shot('e2e-04-needs-review');
   await page.click('#needs-review >> text=Mark reviewed');
@@ -198,7 +204,7 @@ async function main() {
   await page.click('.modal-actions .btn-primary'); await settle();
   check(await page.locator('#needs-review tbody tr.flagged').count() === 0 && (await api('GET', '/admin/entries?flagged=1')).body.entries.length === 0, 'Mark reviewed clears the flag');
 
-  // 7. Deactivate Ben → PIN and badge cleared
+  // 6. Deactivate Ben → PIN and badge cleared
   await go('employees');
   await page.locator('#view tbody tr', { hasText: 'Brown' }).locator('text=Deactivate').click();
   await page.click('.modal-actions .btn-danger'); await settle();
@@ -208,7 +214,7 @@ async function main() {
   const ben = (await api('GET', `/admin/employees/${emp.Brown.id}`)).body.employee;
   check(!ben.active && !ben.badge_id && !ben.has_pin, 'API: deactivation cleared badge and PIN');
 
-  // 8. Timesheets (current period) + CSV downloads via the UI
+  // 7. Timesheets (current period) + CSV downloads via the UI
   const periods = (await api('GET', '/admin/periods?count=2')).body.periods;
   const cur = periods.find((p) => p.current);
   await go('timesheets');
@@ -223,7 +229,7 @@ async function main() {
   const punches = await download('.page-actions >> text=Export punches CSV');
   check(punches && punches.split(/\r?\n/)[0] === PUNCHES_HDR, 'punches.csv downloaded with the documented header');
 
-  // 9. Settings: rounding 15 + week starts Monday → timesheets reflect it
+  // 8. Settings: rounding 15 + week starts Monday → timesheets reflect it
   await go('settings');
   await page.selectOption('select[name=rounding_minutes]', '15');
   await page.selectOption('select[name=week_start_day]', '1');
@@ -240,7 +246,7 @@ async function main() {
   check(rep.employees.every((e) => e.entries.every((x) => x.hours === null || Math.abs(x.hours * 4 - Math.round(x.hours * 4)) < 1e-9)), 'entry hours are multiples of 0.25 after rounding');
   await shot('e2e-06-timesheets-rounded');
 
-  // 10. Admins: add + delete; deleting yourself → CANNOT_DELETE_SELF
+  // 9. Admins: add + delete; deleting yourself → CANNOT_DELETE_SELF
   await go('admins');
   await page.click('.page-actions >> text=Add admin');
   await page.fill('.modal input[name=username]', 'clerk');
@@ -256,19 +262,19 @@ async function main() {
   await page.click('.modal-actions .btn-danger'); await settle();
   check(!(await view()).includes('clerk'), 'admin deleted');
 
-  // 11. Back up now
+  // 10. Back up now
   await go('dashboard');
   await page.click('.dash-aside >> text=Back up now'); await settle();
   check(/Last backup/.test(await page.textContent('.dash-aside')) && !/failed/i.test(await page.textContent('.dash-aside')), 'Back up now succeeds and the dashboard shows it');
 
-  // 12. Log out (on localhost it returns to the kiosk screen), then the admin app asks for login
+  // 11. Log out (on localhost it returns to the kiosk screen), then the admin app asks for login
   await page.click('#logout-btn');
   await page.waitForURL((u) => new URL(u).pathname === '/', { timeout: 5000 }).catch(() => {});
   check(new URL(page.url()).pathname === '/', `log out on the kiosk PC returns to the punch screen (${page.url()})`);
   await go('dashboard');
   check(page.url().includes('#/login'), 'after logout the admin app shows #/login');
 
-  // 13. Expired session: log in, clear the cookie, CSV button → login, nothing saved
+  // 12. Expired session: log in, clear the cookie, CSV button → login, nothing saved
   await page.fill('input[name=username]', 'manager'); await page.fill('input[name=password]', 'password1');
   await page.click('button[type=submit]'); await settle();
   await go('timesheets');

@@ -32,8 +32,8 @@ Done / views checked / contract proposals / open issues.
   "Reactivate this employee to give them a badge or PIN." (`INACTIVE_MSG`); ticking Active unlocks (one PATCH with
   active:true + pin is allowed). Locked fields are left out of the payload. 409 EMPLOYEE_INACTIVE → same message.
 - Tests: `node admin/test/smoke.mjs [outDir]` (34 checks, stateful `test/mock-api.mjs`, shots → `admin/test/screenshots/`).
-- `node admin/test/e2e-real.mjs [outDir]` (~45 checks, ~1.5 min): real server on a random port + temp data dir; setup,
+- `node admin/test/e2e-real.mjs [outDir]` (~40 checks): real server on a random port + temp data dir; setup,
   employees, kiosk punches, entries+audit, auto clock-out flag (waits for the minute tick), deactivate, timesheets/CSVs,
-  settings, admins, backup, logout, expired session. All green vs backend at P2. Logout on 127.0.0.1 goes to `/` (kiosk).
-- Use `fill(el, ...)`, not native `replaceChildren`, for lists that may contain null or arrays.
-- Ideas, not done: audit filter by date; employee CSV import. e2e-real not re-run after P3 lock change.
+  settings, admins, backup, logout, expired session. Green at P3 (~3.5 min: auto clock-out cutoff set 2 min ahead
+  since BUG-8 made it non-retroactive; kiosk punches moved after the cutoff; waits for midnight if <20 min away). Logout on 127.0.0.1 goes to `/` (kiosk).
+- Use `fill(el, ...)` (not `replaceChildren`) for lists with null/arrays. Ideas: audit date filter; employee CSV import.
