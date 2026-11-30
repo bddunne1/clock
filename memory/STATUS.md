@@ -10,7 +10,7 @@ Updated: 2026-11-30 · Session 1
 - [ ] P4 User review on a Windows PC (RFID reader test, install), polish
 
 ## Now
-P1 starting.
+P1 running: backend, kiosk-ui, admin-ui, deploy agents in parallel (session 1).
 
 ## Open questions for user
 - RFID reader untested: user to scan a badge into Notepad and report the output (number + Enter? leading zeros?).
