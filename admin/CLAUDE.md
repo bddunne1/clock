@@ -17,16 +17,19 @@ Build the manager web app per `docs/SPEC.md` §Admin, using `docs/API.md` (all n
 Done / views checked / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of admin/)
-- P1 done: all views built and checked against the mock and against the real backend (session 1).
-- Layout: `js/router.js` (hash routes + auth/setup guard), `js/state.js` (shared state, route params, cached settings),
-  `js/api.js` (fetch, error-code → friendly text, 401 → #/login), `js/ui.js` (h(), fill(), table, modal, askReason, toast),
-  `js/time.js` (local formatting, datetime-local ↔ UTC ISO), `js/entry-actions.js` (add/edit/delete/resolve + reason),
-  `js/employee-form.js` (employee modal + "Scan badge now": Enter or 150 ms idle), `js/views/*.js` one per route.
-- Added route `#/exports` (payroll CSV per period, punches CSV per range). Backup status/run is on the dashboard + settings.
-- Edge kiosk mode has no back button: "← Back to kiosk" (href="/") in the header and on login/setup. Logout on localhost → "/".
-- Use `fill(el, ...)`, not native `replaceChildren`, for lists that may contain null or arrays (native prints "null").
-- Tests: `node admin/test/smoke.mjs [outDir]` runs Playwright against `test/mock-api.mjs` (stateful mock) and writes
-  screenshots plus a print PDF (default `admin/test/screenshots/`, gitignored). The mock's timesheet math is simplified.
-- Handles the P1 contract additions: CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED, no future times,
-  anchor follows week_start_day, deactivating clears badge+PIN, audit `before`/`after` objects + `admin_username`.
+- v2 "Night shift" redesign done (session 2): left sidebar (`aside#sidebar`, 3px --in bar on current page), tables with
+  row rules (no cards), page titles in Big Shoulders, everything else Atkinson. `index.html` links /shared/tokens.css first.
+- Layout: `js/router.js` (hash routes + auth/setup guard), `js/state.js`, `js/api.js` (fetch, friendly errors, 401 → #/login,
+  `downloadCsv`), `js/ui.js` (h(), fill(), table, modal, askReason, toast, `csvLink`, `authFrame`, `badge(text, kind)`),
+  `js/time.js`, `js/entry-actions.js`, `js/employee-form.js` ("Scan badge now": Enter or 150 ms idle), `js/views/*.js`.
+- badge kinds: in / out / flag / alert / muted (dot + text). State colors only for meaning; overtime is bold, not amber.
+- Table column classes: `num` (right, tabular), `text` (may wrap), `opt` (hidden under 1180 px: Source, Message), `actions`.
+- Dashboard: "Who's in now" elapsed in display face (--in), "Needs review" rows with --out left rule; flagged list asks
+  `entries?flagged=1` without dates, falls back to a 365-day range on 400. Backup status in the right column.
+- CSV links (`csvLink`) call GET /api/admin/me before downloading; 401 → #/login, no JSON saved as CSV.
+- Login/setup reuse the kiosk split (ink left with big title, panel right with form). Print: white paper, forced black.
+- `--field-bg` var: inputs/alerts use --panel on pages, --ink inside modals and the auth panel.
+- Tests: `node admin/test/smoke.mjs [outDir]` (31 checks) serves admin/ and shared/ to Playwright with the stateful mock
+  (`test/mock-api.mjs`, option `flaggedNeedsRange` simulates the old 400). Screenshots default to `admin/test/screenshots/`.
+- Use `fill(el, ...)`, not native `replaceChildren`, for lists that may contain null or arrays.
 - Ideas, not done: audit filter by date; employee CSV import.

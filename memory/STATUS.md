@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-11-30 · end of Session 1
+Updated: 2026-11-30 · Session 1 (UI v2 done)
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -10,12 +10,12 @@ Updated: 2026-11-30 · end of Session 1
 - [ ] P4 User review on Windows PC (RFID test, install), polish
 
 ## Now
-UI v2 redesign running (kiosk-ui + admin-ui, per docs/DESIGN.md). Then P2. Agents invokable by name: backend, kiosk-ui, admin-ui, qa, deploy.
+UI v2 "Night shift" redesign DONE for kiosk + admin (docs/DESIGN.md). Awaiting user feedback on look; then P2. Agents invokable by name: backend, kiosk-ui, admin-ui, qa, deploy.
 
 ## P2 backlog
 - backend: deactivation clears PIN+badge (audited) · audit_log FK ON DELETE SET NULL migration · allow `entries?flagged=1` without from/to · block static `/admin/test/` and `/kiosk/test/` · root `npm test` also runs kiosk+admin tests.
-- kiosk-ui: smoke test against real server; use `retry_after` from TOO_SOON; delete kiosk/package.json if redundant.
-- admin-ui: dashboard flagged list uses `flagged=1` w/o dates; CSV export: check session first (fetch HEAD/me) so expired session doesn't save JSON as CSV.
+- kiosk-ui: smoke test against real server.
+- admin-ui: smoke test against real server (UI already sends flagged=1 w/o dates, with 400 fallback).
 - deploy: README documents `npm run reset-admin -- <user> <pass>`.
 - Badge timing (50ms/100ms/4 chars) + leading zeros: wait for user's Notepad test.
 
