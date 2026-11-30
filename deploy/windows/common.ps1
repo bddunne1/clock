@@ -213,7 +213,7 @@ function Invoke-Robocopy([string]$Source, [string]$Destination, [string[]]$Extra
 # Copies the app (not node_modules, data, service or .git) from $SourceRoot to $InstallDir.
 function Copy-AppFiles([string]$SourceRoot, [string]$InstallDir) {
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    foreach ($d in @('server', 'kiosk', 'admin', 'deploy')) {
+    foreach ($d in @('server', 'kiosk', 'admin', 'shared', 'deploy')) {
         $src = Join-Path $SourceRoot $d
         $dst = Join-Path $InstallDir $d
         if (Test-Path -LiteralPath $src) {

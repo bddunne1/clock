@@ -45,7 +45,7 @@ It takes about 20 minutes. You need the Windows administrator password and an in
    - allows other office PCs to open the admin pages (port 8080, private networks only).
 4. When you see **"PunchClock is installed and running."** press any key to close the window.
 
-If it shows **ERROR**, read the message: it says what to do. See [Troubleshooting](#10-troubleshooting).
+If it shows **ERROR**, read the message: it says what to do. See [Troubleshooting](#11-troubleshooting).
 Running `install.cmd` again is safe; it repairs the installation and never deletes data.
 
 ## 4. Create the first admin account
@@ -113,7 +113,29 @@ Use this if data was deleted by mistake or the database is damaged. **Punches ma
      `& "C:\Program Files\PunchClock\deploy\windows\restore.ps1" -BackupFile "E:\PunchClock backups\FILE.db"`
 4. Type `YES` to confirm. PunchClock stops, the backup is put in place, and PunchClock starts again.
 
-## 9. Update to a new version
+## 9. Forgot the admin password
+
+This works **only on the kiosk PC**, signed in with the Windows administrator account. Staff punches keep working while you do it.
+
+1. Open `C:\Program Files\PunchClock\deploy\windows` and double-click **`reset-admin.cmd`**. Click **Yes**.
+2. It lists the existing admin accounts. Type the admin **username** and press Enter.
+   (If you type a name that does not exist, it asks first, then creates a new admin with that name.)
+3. Type the **new password** twice (at least 8 characters). Nothing appears on screen while you type; that is normal.
+4. When you see **"Done."**, open `http://localhost:8080/admin/` and sign in with the new password.
+   That admin is signed out on every other PC, and the reset is recorded in the audit log.
+
+Manual way (technical staff): open **Windows PowerShell as administrator** and run
+
+```powershell
+cd "C:\Program Files\PunchClock"
+$env:PUNCHCLOCK_DATA_DIR = 'C:\ProgramData\PunchClock'
+npm run reset-admin -- USERNAME NEWPASSWORD
+```
+
+(Use your own data folder if PunchClock was installed with `-DataDir`. Avoid this way for passwords that contain
+spaces or quotes; `reset-admin.cmd` handles those.)
+
+## 10. Update to a new version
 
 1. Unpack the new version to a **new** folder (see step 2), for example `C:\PunchClock-new`.
 2. Open its `deploy\windows` folder and double-click **`update.cmd`**. Click **Yes**.
@@ -124,7 +146,7 @@ Use this if data was deleted by mistake or the database is damaged. **Punches ma
 
 Do the update outside work hours: the kiosk cannot take punches for the minute or two it takes.
 
-## 10. Troubleshooting
+## 11. Troubleshooting
 
 | Problem | What to do |
 |---|---|
@@ -139,9 +161,10 @@ Do the update outside work hours: the kiosk cannot take punches for the minute o
 | "Node.js ... cannot be installed automatically" | Install Node.js **LTS** from https://nodejs.org (Windows Installer, 64-bit), then run `install.cmd` again. |
 | "running scripts is disabled on this system" | Use the `.cmd` files instead of the `.ps1` files. If your company blocks scripts by policy, ask IT. |
 | WinSW "security check" error | The service helper download did not match its expected fingerprint. Try again later; do not change the script unless you are technical (see comments in `common.ps1`). |
+| Forgot the admin password | See [step 9](#9-forgot-the-admin-password). |
 | Every install/update/restore writes a log | `C:\ProgramData\PunchClock\logs\install-*.log`, `update-*.log`, `restore-*.log`. Uninstall logs go to `%TEMP%`. |
 
-## 11. Uninstall
+## 12. Uninstall
 
 Double-click `C:\Program Files\PunchClock\deploy\windows\uninstall.cmd` and type `YES`.
 This removes the service, firewall rule, kiosk shortcuts and program files. **Your data is kept** in
@@ -154,6 +177,7 @@ This removes the service, firewall rule, kiosk shortcuts and program files. **Yo
 
 - Scripts (`deploy\windows`): `install.ps1 [-Port 8080] [-InstallDir ...] [-DataDir ...] [-FirewallProfile Private[,Domain]] [-NoFirewall]`,
   `update.ps1`, `restore.ps1 [-BackupFile path] [-BackupDir path] [-Yes]`, `uninstall.ps1 [-RemoveData] [-Yes]`,
+  `reset-admin.ps1 [-Username name]` (runs `node server\src\cli\reset-admin.js <user> <pass>` with `PUNCHCLOCK_DATA_DIR` from the install settings),
   `kiosk-autostart.ps1 [-DisableSleep] [-AllUsers] [-Remove] [-Port n]`, `kiosk-launch.ps1` (run by the shortcut).
   Each `.cmd` runs the matching `.ps1` with `-ExecutionPolicy Bypass` (and asks for elevation where needed).
 - Service: WinSW v2.12.0 (`WinSW.NET461.exe`, SHA256 pinned in `common.ps1`) at `C:\Program Files\PunchClock\service\PunchClock.exe`,

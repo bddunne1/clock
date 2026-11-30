@@ -15,7 +15,7 @@ Make the app installable and self-running on a Windows 10/11 PC per `docs/SPEC.m
 Done / what was validated vs not (no Windows here) / open issues.
 
 ## Notes (agent-maintained, ≤20 lines)
-- P1 done (session 1). Files: `windows/{install,update,restore,uninstall,kiosk-autostart,kiosk-launch}.ps1`, `common.ps1` (shared helpers + constants, dot-sourced), `PunchClock.xml` (WinSW template, `@NODE_EXE@ @APP_DIR@ @DATA_DIR@ @PORT@`), `.cmd` launchers (self-elevate; kiosk-autostart.cmd does not), `README.md`, `.gitattributes` (CRLF for cmd/ps1/xml).
+- P1 done; P2 done (reset-admin helper, shared/ copy). Files: `windows/{install,update,restore,uninstall,kiosk-autostart,kiosk-launch,reset-admin}.ps1`, `common.ps1` (shared helpers + constants, dot-sourced), `PunchClock.xml` (WinSW template, `@NODE_EXE@ @APP_DIR@ @DATA_DIR@ @PORT@`), `.cmd` launchers (self-elevate; kiosk-autostart.cmd does not), `README.md`, `.gitattributes` (CRLF for cmd/ps1/xml).
 - Scripts must stay PS 5.1-compatible and ASCII-only. Lint: pwsh 7.4.6 unpacked at /opt/pwsh (may vanish) via `[Parser]::ParseFile`; no PSScriptAnalyzer (gallery blocked).
 - WinSW v2.12.0 `WinSW.NET461.exe`, SHA256 `B5066B7B...FC4F` pinned in common.ps1 (computed from 2 github.com downloads; WinSW publishes no checksums). Empty/FILL constant -> script prints hash and stops. Offline: `windows\bin\WinSW.NET461.exe`.
 - Install state: `<install>\service\install-settings.json` {DataDir, Port, Firewall, FirewallProfile}; update/restore/kiosk-autostart read it.
@@ -24,4 +24,6 @@ Done / what was validated vs not (no Windows here) / open issues.
 - restore.ps1 lists *.db/*.sqlite in settings.backup_dir (read via node:sqlite), `<data>\backups`, safety-backups; checks header + PRAGMA quick_check + PunchClock tables.
 - Kiosk: shortcut runs kiosk-launch.ps1 -> waits /api/health (180 s) -> Edge `--kiosk ... --edge-kiosk-type=fullscreen --no-first-run --user-data-dir=%LOCALAPPDATA%\PunchClock\EdgeKiosk --autoplay-policy=no-user-gesture-required`.
 - update.ps1 keeps old files in `<ProgramFiles>\PunchClock-previous` and offers rollback (files + DB) if health fails.
-- Not validated on real Windows yet (P4). Open: network-share backups need a non-LocalSystem service account (README explains); no admin-password reset tool.
+- Copy-AppFiles (common.ps1) mirrors server, kiosk, admin, shared, deploy + package*.json; update rollback = Copy-AppFiles from PunchClock-previous (full mirror, so shared included).
+- reset-admin.ps1: lists admins (node:sqlite readOnly), username + masked password x2, runs CLI via ProcessStartInfo with CommandLineToArgvW quoting (PS 5.1 mangles `"` in native args); quoting round-trip tested with pwsh+node. README section 9.
+- Not validated on real Windows yet (P4). Open: network-share backups need a non-LocalSystem service account (README explains).
