@@ -10,13 +10,10 @@ Updated: 2026-11-30 · Session 1 (UI v2 done)
 - [ ] P4 User review on Windows PC (RFID test, install), polish
 
 ## Now
-P2 running: backend + deploy (step 1), then kiosk-ui + admin-ui real-server smoke (step 2). UI v2 done (docs/DESIGN.md).
+P2 step 1 DONE (backend 103 tests, deploy reset-admin + shared/ copy). Step 2 running: kiosk-ui + admin-ui real-server e2e (kiosk/test/e2e-real.cjs, admin/test/e2e-real.mjs).
 
 ## P2 backlog
-- backend: deactivation clears PIN+badge (audited) · audit_log FK ON DELETE SET NULL migration · allow `entries?flagged=1` without from/to · block static `/admin/test/` and `/kiosk/test/` · root `npm test` also runs kiosk+admin tests.
-- kiosk-ui: smoke test against real server.
-- admin-ui: smoke test against real server (UI already sends flagged=1 w/o dates, with 400 fallback).
-- deploy: README documents `npm run reset-admin -- <user> <pass>`.
+- After step 2: wire root `test:real` script (orchestrator).
 - Badge timing (50ms/100ms/4 chars) + leading zeros: wait for user's Notepad test.
 
 ## Open questions for user
