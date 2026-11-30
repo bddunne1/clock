@@ -10,7 +10,7 @@ Updated: 2026-11-30 · Session 1 (UI v2 done)
 - [ ] P4 User review on Windows PC (RFID test, install), polish
 
 ## Now
-UI v2 "Night shift" redesign DONE for kiosk + admin (docs/DESIGN.md). Awaiting user feedback on look; then P2. Agents invokable by name: backend, kiosk-ui, admin-ui, qa, deploy.
+P2 running: backend + deploy (step 1), then kiosk-ui + admin-ui real-server smoke (step 2). UI v2 done (docs/DESIGN.md).
 
 ## P2 backlog
 - backend: deactivation clears PIN+badge (audited) · audit_log FK ON DELETE SET NULL migration · allow `entries?flagged=1` without from/to · block static `/admin/test/` and `/kiosk/test/` · root `npm test` also runs kiosk+admin tests.
