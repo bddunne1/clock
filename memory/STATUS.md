@@ -1,27 +1,27 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-11-30 · Session 1
+Updated: 2026-11-30 · end of Session 1
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
-- [ ] P1 Build in parallel: backend · kiosk-ui · admin-ui · deploy
-- [ ] P2 Integrate: serve UIs from backend, wire real API, fix contract drift
-- [ ] P3 QA pass (unit/API/e2e) → bug-fix loop
-- [ ] P4 User review on a Windows PC (RFID reader test, install), polish
+- [x] P1 Build: backend (85 tests) · kiosk-ui · admin-ui · deploy (untested on Windows)
+- [ ] P2 Integrate + backlog fixes (below)
+- [ ] P3 QA agent pass (unit/API/e2e against real server) → bug-fix loop
+- [ ] P4 User review on Windows PC (RFID test, install), polish
 
 ## Now
-P1 running (session 1): kiosk-ui, deploy, backend DONE (85 tests pass). admin-ui still running.
+Start P2. Agents can be invoked by name (backend, kiosk-ui, admin-ui, qa, deploy) in a new session.
 
 ## P2 backlog
-- TOO_SOON response: add `retry_after` so kiosk can say exactly how long to wait (contract change).
-- Tune kiosk badge timing (50ms/100ms/4 chars) once user reports reader output.
-- Backend: deactivation must clear PIN+badge (audited); audit_log FK ON DELETE SET NULL migration. Root `npm test` should also run kiosk/admin tests.
-- Kiosk: use `retry_after` from TOO_SOON. Deploy README: document `npm run reset-admin -- <user> <pass>`.
-- Service runs as LocalSystem → network-share backups likely fail; README says use USB/OneDrive. Revisit if user wants a share.
-- Remove kiosk/package.json if root package.json already sets type:module.
+- backend: deactivation clears PIN+badge (audited) · audit_log FK ON DELETE SET NULL migration · allow `entries?flagged=1` without from/to · block static `/admin/test/` and `/kiosk/test/` · root `npm test` also runs kiosk+admin tests.
+- kiosk-ui: smoke test against real server; use `retry_after` from TOO_SOON; delete kiosk/package.json if redundant.
+- admin-ui: dashboard flagged list uses `flagged=1` w/o dates; CSV export: check session first (fetch HEAD/me) so expired session doesn't save JSON as CSV.
+- deploy: README documents `npm run reset-admin -- <user> <pass>`.
+- Badge timing (50ms/100ms/4 chars) + leading zeros: wait for user's Notepad test.
 
 ## Open questions for user
-- RFID reader untested: user to scan a badge into Notepad and report the output (number + Enter? leading zeros?).
+- RFID reader output in Notepad (number + Enter? leading zeros?).
+- Backups to network share needed? (service runs as LocalSystem → USB/OneDrive recommended.)
 
 ## Where things are
-Spec `docs/SPEC.md` · API `docs/API.md` · DB `docs/SCHEMA.md` · decisions `memory/DECISIONS.md` · last handoff `memory/HANDOFF.md`
+Spec `docs/SPEC.md` · API `docs/API.md` (incl. "Reporting semantics") · DB `docs/SCHEMA.md` · decisions `memory/DECISIONS.md` · handoff `memory/HANDOFF.md`
