@@ -4,13 +4,16 @@ import { h, field, select, toast, busy, setError, pageHead } from '../ui.js';
 import { state, setBrand } from '../state.js';
 import { WEEKDAYS, parseDate, fmtDateTime, weekStart } from '../time.js';
 
+const ANNOUNCE_MAX = 200; // server limit (docs/API.md)
+const PREVIEW_LINES = 3; // the kiosk shows at most this many lines
+
 // key → { label, type, hint, ...input attrs }
 const FIELDS = {
   company_name: { label: 'Company name', type: 'text', maxlength: 80, hint: 'Shown on the kiosk screen and printed timesheets.' },
-  announcement: { label: 'Announcement', type: 'textarea', maxlength: 300, hint: 'Shown on the kiosk idle screen and after every punch. Leave empty for none.' },
+  announcement: { label: 'Announcement', type: 'textarea', maxlength: ANNOUNCE_MAX, hint: 'Shown on the kiosk idle screen and after every punch. Leave empty for none.' },
   week_start_day: { label: 'Work week starts on', type: 'weekday', hint: 'Overtime is calculated per work week.' },
   pay_period_anchor: { label: 'Pay period start (any past period start date)', type: 'date', hint: 'Pay periods are 14 days, counted forward and back from this date. Must fall on the week start day.' },
-  ot_weekly_threshold_hours: { label: 'Overtime after (hours per week)', type: 'number', min: 1, max: 168, step: 0.5 },
+  ot_weekly_threshold_hours: { label: 'Overtime after (hours per week)', type: 'number', min: 1, max: 168, step: 1, hint: 'Whole hours, 1 to 168.' },
   rounding_minutes: { label: 'Rounding (reports & export only)', type: 'rounding', hint: 'Raw punch times are never changed. Each clock-in/out is rounded to the nearest interval.' },
   auto_clockout_time: { label: 'Auto clock-out time', type: 'time', hint: 'Anyone still clocked in at this time is clocked out and flagged for review.' },
   kiosk_confirm_seconds: { label: 'Confirmation screen (seconds)', type: 'number', min: 1, max: 30, step: 1 },
@@ -47,6 +50,29 @@ function readInput(def, el) {
   }
 }
 
+/** Live "n / 200" counter and a small preview of the kiosk announcement strip (clamped like the kiosk). */
+function announceExtras(input) {
+  const count = h('span.ann-count', { 'aria-live': 'polite' });
+  const text = h('div.ann-text');
+  const cut = h('div.ann-cut', { hidden: true }, `Too long for the kiosk: only the first ${PREVIEW_LINES} lines are shown.`);
+  const preview = h('div.ann-preview', { 'aria-hidden': 'true' }, text);
+  const wrap = h('div.ann-extras', h('div.ann-meta', h('span.hint', 'Kiosk preview'), count), preview, cut);
+  const update = () => {
+    const n = input.value.length;
+    count.textContent = `${n} / ${ANNOUNCE_MAX}`;
+    count.classList.toggle('near', n >= ANNOUNCE_MAX - 20 && n <= ANNOUNCE_MAX);
+    count.classList.toggle('over', n > ANNOUNCE_MAX);
+    text.textContent = input.value.trim() || 'No announcement. The strip is hidden on the kiosk.';
+    text.classList.toggle('empty', !input.value.trim());
+    preview.classList.toggle('empty', !input.value.trim());
+    cut.hidden = !(text.scrollHeight > text.clientHeight + 1);
+  };
+  input.addEventListener('input', update);
+  requestAnimationFrame(update); // after layout, so the line overflow check works
+  update();
+  return wrap;
+}
+
 export async function render(root) {
   const { settings } = await get('/admin/settings');
   state.settings = settings;
@@ -64,9 +90,14 @@ export async function render(root) {
     for (const k of keys) {
       const def = FIELDS[k];
       const el = inputs[k] = makeInput(k, def, settings[k]);
-      el.addEventListener('input', () => { saveBtn.classList.add('pulse'); });
-      errs[k] = h('div.field-error', { hidden: true });
-      body.append(field(def.label, el, def.hint ? h('div.hint', def.hint) : null, k === 'pay_period_anchor' ? anchorWarn : null, errs[k]));
+      errs[k] = h('div.field-error', { hidden: true, id: `err-${k}` });
+      el.setAttribute('aria-describedby', `err-${k}`);
+      el.addEventListener('input', () => {
+        saveBtn.classList.add('pulse');
+        if (!errs[k].hidden) { errs[k].hidden = true; el.removeAttribute('aria-invalid'); }
+      });
+      body.append(field(def.label, el, def.hint ? h('div.hint', def.hint) : null, k === 'announcement' ? announceExtras(el) : null,
+        k === 'pay_period_anchor' ? anchorWarn : null, errs[k]));
     }
     if (title === 'Backup') body.append(backupBox);
     form.append(sec);
@@ -112,7 +143,7 @@ export async function render(root) {
         loadBackup();
       } catch (ex) {
         const f = ex instanceof ApiError && ex.body.field;
-        if (f && errs[f]) { errs[f].textContent = errorText(ex); errs[f].hidden = false; inputs[f].focus(); }
+        if (f && errs[f]) { errs[f].textContent = errorText(ex); errs[f].hidden = false; inputs[f].setAttribute('aria-invalid', 'true'); inputs[f].focus(); }
         else setError(formErr, errorText(ex));
       }
     });

@@ -1,6 +1,6 @@
 // Audit log viewer: paged list with entity filter and a before → after diff per row.
 import { get, errorText } from '../api.js';
-import { h, table, pageHead, select, toast } from '../ui.js';
+import { h, table, pageHead, select, toast, nameCell } from '../ui.js';
 import { routeParams, setRouteParams } from '../state.js';
 import { fmtDateTime, toLocalInput } from '../time.js';
 
@@ -91,7 +91,7 @@ export async function render(root) {
     const items = res.items || [];
     listBox.replaceChildren(table([
       { label: 'When', cell: (i) => h('span.nowrap', fmtDateTime(i.ts)) },
-      { label: 'Who', cell: (i) => (i.admin_id == null ? h('span.muted', 'System') : i.admin_username || adminNames[i.admin_id] || `Admin #${i.admin_id}`) },
+      { label: 'Who', class: 'code', cell: (i) => (i.admin_id == null ? h('span.muted', 'System') : nameCell(i.admin_username || adminNames[i.admin_id] || `Admin #${i.admin_id}`, { lines: 1 })) },
       { label: 'Action', cell: (i) => h('span.action', actionLabel(i.action)) },
       { label: 'Record', cell: (i) => h('span.nowrap', `${i.entity}${i.entity_id != null ? ` #${i.entity_id}` : ''}`) },
       { label: 'Changes', class: 'text', cell: diff },

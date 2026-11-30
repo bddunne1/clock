@@ -59,8 +59,25 @@ export function table(columns, rows, { empty = 'Nothing to show.', rowClass, onR
   return h('div.table-wrap', t);
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+const openModals = []; // stack of backdrops; only the top one is live
+
+/** Focusable elements inside `root` that are actually rendered. */
+function focusables(root) {
+  return [...root.querySelectorAll(FOCUSABLE)].filter((el) => !el.closest('[inert]') && el.getClientRects().length);
+}
+
+/** While a modal is open the app shell (and any modal under it) is inert. */
+function syncInert() {
+  const app = document.getElementById('app');
+  const top = openModals[openModals.length - 1];
+  if (app) app.inert = !!top;
+  for (const b of openModals) b.inert = b !== top;
+}
+
 /**
  * Open a modal. body: node; actions: [{ label, class, onClick: (close) => any, submit? }].
+ * Focus is trapped inside (Tab/Shift+Tab cycle), the app shell is `inert`, Esc closes, focus returns.
  * Returns { el, close, done: Promise } — done resolves with the value passed to close().
  */
 export function modal({ title, body, actions = [], wide = false, onOpen }) {
@@ -70,16 +87,33 @@ export function modal({ title, body, actions = [], wide = false, onOpen }) {
   const footer = h('div.modal-actions');
   const form = h('form.modal-form', { novalidate: true }, h('div.modal-body', body), footer);
   const box = h('div.modal', { class: wide ? 'modal-wide' : undefined, role: 'dialog', 'aria-modal': 'true', 'aria-label': title },
-    h('div.modal-head', h('h2', title), h('button.modal-x', { type: 'button', 'aria-label': 'Close', onclick: () => close(null) }, '×')),
+    h('div.modal-head', h('h2', { title }, title), h('button.modal-x', { type: 'button', 'aria-label': 'Close', title: 'Close', onclick: () => close(null) }, '×')),
     form);
   const backdrop = h('div.modal-backdrop', box);
+  let closed = false;
   const close = (value) => {
+    if (closed) return;
+    closed = true;
     backdrop.remove();
+    openModals.splice(openModals.indexOf(backdrop), 1);
+    syncInert();
     document.removeEventListener('keydown', onKey);
-    if (prevFocus && prevFocus.focus) prevFocus.focus();
+    if (prevFocus && prevFocus.focus && prevFocus.isConnected) prevFocus.focus();
     resolve(value);
   };
-  const onKey = (e) => { if (e.key === 'Escape') close(null); };
+  const onKey = (e) => {
+    if (openModals[openModals.length - 1] !== backdrop) return; // a modal on top of this one handles keys
+    if (e.key === 'Escape') { e.preventDefault(); close(null); return; }
+    if (e.key !== 'Tab') return;
+    const list = focusables(box);
+    if (!list.length) { e.preventDefault(); return; }
+    const first = list[0];
+    const last = list[list.length - 1];
+    const active = document.activeElement;
+    if (!box.contains(active)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+    else if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+  };
   let submitting = false;
   form.addEventListener('submit', (e) => e.preventDefault());
   for (const a of actions) {
@@ -94,11 +128,16 @@ export function modal({ title, body, actions = [], wide = false, onOpen }) {
   }
   document.addEventListener('keydown', onKey);
   document.body.append(backdrop);
-  const first = box.querySelector('[autofocus], input:not([type=hidden]):not([readonly]), select, textarea');
-  (first || box.querySelector('.btn')).focus();
+  openModals.push(backdrop);
+  syncInert();
+  const first = box.querySelector('[autofocus], input:not([type=hidden]):not([readonly]):not([disabled]), select, textarea');
+  (first || box.querySelector('.btn') || box.querySelector('.modal-x')).focus();
   if (onOpen) onOpen(box);
   return { el: box, close, done };
 }
+
+/** Is any modal open? (the router does not move focus while one is) */
+export const modalOpen = () => openModals.length > 0;
 
 /**
  * Ask for a reason. Resolves to the trimmed reason string, or null if cancelled.
@@ -148,9 +187,22 @@ export function field(label, input, ...extra) {
   return h('div.field', h('label', { for: input.id }, label), input, ...extra);
 }
 
+/** Shorten text to n characters with an ellipsis (for option labels; keep the full text in a title). */
+export function clip(text, n = 40) {
+  const s = String(text ?? '');
+  return s.length > n ? `${s.slice(0, n - 1).trimEnd()}…` : s;
+}
+
+/** <select> from [value, label, fullText?]; labels over 48 chars are shortened, the full text goes in the option's title. */
 export function select(name, options, value) {
   return h('select', { name },
-    options.map(([v, label]) => h('option', { value: v, selected: String(v) === String(value) }, label)));
+    options.map(([v, label, full]) => h('option', { value: v, selected: String(v) === String(value),
+      title: full || (String(label).length > 48 ? label : undefined) }, clip(label, 48))));
+}
+
+/** Name (or other user text) in a table cell: wraps, at most `lines` lines, ellipsis + full text as tooltip. */
+export function nameCell(text, { lines = 2, tag = 'span', attrs = {} } = {}) {
+  return h(`${tag}.clamp`, { ...attrs, title: text, class: lines === 1 ? 'clamp-1' : undefined }, text);
 }
 
 /** Show an error message box inside `container` (or clear it with msg=null). */

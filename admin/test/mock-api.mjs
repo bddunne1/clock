@@ -196,6 +196,8 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     if (path === '/api/admin/settings' && method === 'GET') return { body: { settings: S.settings } };
     if (path === '/api/admin/settings' && method === 'PATCH') {
       if ('backup_keep' in body && !(body.backup_keep >= 1)) return err(400, 'INVALID_SETTING', 'Backups to keep must be at least 1.', { field: 'backup_keep' });
+      if ('announcement' in body && String(body.announcement).length > 200) return err(400, 'INVALID_SETTING', 'Announcement must be 200 characters or fewer.', { field: 'announcement' });
+      if (body.backup_dir && !/^([A-Za-z]:\\|\\\\|\/)/.test(body.backup_dir)) return err(400, 'INVALID_SETTING', 'Backup folder must be a full path, like D:\\PunchClockBackups.', { field: 'backup_dir' });
       const before = { ...S.settings }; Object.assign(S.settings, body); audit('settings.update', 'settings', null, before, S.settings);
       return { body: { settings: S.settings } };
     }

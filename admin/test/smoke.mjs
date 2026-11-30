@@ -73,6 +73,7 @@ async function main() {
   const { page, mock } = await newPage(browser, { loggedIn: false });
   await page.goto(`${ORIGIN}/admin/#/entries`); await settle(page);
   check(page.url().includes('#/login'), 'unauthenticated → #/login');
+  check(await page.evaluate(() => document.activeElement?.name === 'username'), 'login: username field has focus (router does not steal it)');
   await page.fill('input[name=username]', 'manager'); await page.fill('input[name=password]', 'wrong');
   await page.click('button[type=submit]'); await settle(page);
   check((await page.textContent('.alert-error')).includes('Wrong username'), 'bad login shows error');
@@ -91,6 +92,13 @@ async function main() {
   await page.goto(`${ORIGIN}/admin/#/employees`); await settle(page);
   await shot(page, '04-employees');
   await page.click('.page-actions >> text=Add employee');
+  {
+    const inModal = () => page.evaluate(() => !!document.activeElement.closest('.modal'));
+    let trapped = true;
+    for (let i = 0; i < 30 && trapped; i++) { await page.keyboard.press('Tab'); trapped = await inModal(); }
+    for (let i = 0; i < 30 && trapped; i++) { await page.keyboard.press('Shift+Tab'); trapped = await inModal(); }
+    check(trapped && await page.evaluate(() => document.getElementById('app').inert), 'modal traps Tab/Shift+Tab focus and makes the app shell inert');
+  }
   await page.fill('input[name=first_name]', 'Nina'); await page.fill('input[name=last_name]', 'Patel');
   await page.click('text=Scan badge now');
   check(await page.evaluate(() => document.activeElement.classList.contains('scan-input')), 'scan box is focused');
@@ -175,6 +183,17 @@ async function main() {
   await page.goto(`${ORIGIN}/admin/#/settings`); await settle(page);
   await page.fill('input[name=backup_keep]', '0'); await page.click('text=Save settings'); await settle(page);
   check(await page.isVisible('.field-error:has-text("at least 1")'), 'INVALID_SETTING shown on the field');
+  check((await page.textContent('.ann-count')) === `${mock.S.settings.announcement.length} / 200`
+    && (await page.textContent('.ann-text')) === mock.S.settings.announcement, 'announcement counter + kiosk preview show the saved text');
+  await page.fill('textarea[name=announcement]', 'Parking lot closed Monday. '.repeat(10));
+  const ann = await page.evaluate(() => ({ len: document.querySelector('textarea[name=announcement]').value.length, count: document.querySelector('.ann-count').textContent, cut: !document.querySelector('.ann-cut').hidden }));
+  check(ann.len === 200 && ann.count === '200 / 200' && ann.cut, `announcement capped at 200 with live counter and "cut off" note (${JSON.stringify(ann)})`);
+  await shot(page, '21-settings-announcement', { fullPage: false });
+  await page.fill('textarea[name=announcement]', 'Staff meeting Friday 8:30 AM in the break room.');
+  await page.fill('input[name=backup_keep]', '20'); await page.fill('input[name=backup_dir]', 'backups'); await page.click('text=Save settings'); await settle(page);
+  check(await page.isVisible('#err-backup_dir:has-text("full path")') && await page.evaluate(() => document.activeElement.name === 'backup_dir'), 'backup_dir 400 INVALID_SETTING shown inline on the field');
+  await page.fill('input[name=backup_dir]', 'D:\\PunchClockBackups');
+  check(!(await page.isVisible('#err-backup_dir')), 'field error clears when the field is edited');
   await page.fill('input[name=backup_keep]', '20'); await page.fill('input[name=company_name]', 'Acme Dental'); await page.click('text=Save settings'); await settle(page);
   check(mock.S.settings.backup_keep === 20 && (await page.textContent('#brand-name')) === 'Acme Dental', 'settings saved + brand updated');
   await page.goto(`${ORIGIN}/admin/#/admins`); await settle(page);
@@ -184,6 +203,26 @@ async function main() {
 
   await page.waitForTimeout(3500);
   check(await page.locator('#toasts .toast').count() === 0, 'toasts auto-dismiss');
+
+  // 100-character names: no page-level horizontal scroll, tables fit (1366 then 1024)
+  const LONG = 'Wolfeschlegelsteinhausenbergerdorffvoralternwarengewissenhaftschaferswessenschafewarenwohlgepflegerin'.slice(0, 100);
+  Object.assign(mock.S.employees[0], { first_name: LONG, last_name: 'Konstantinopoulou-Papadimitriou van der Westhuizen-Oyelaran y Montenegro de la Vega III'.slice(0, 100), employee_code: 'C'.repeat(50) });
+  for (const vw of [1366, 1024]) {
+    await page.setViewportSize({ width: vw, height: 768 });
+    for (const hash of ['dashboard', 'employees', 'entries', 'timesheets', 'exports']) {
+      await page.goto(`${ORIGIN}/admin/#/${hash}`); await settle(page);
+      const r = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        wide: [...document.querySelectorAll('table')].filter((t) => t.getBoundingClientRect().right > innerWidth + 1).length }));
+      check(r.sw <= r.cw && !r.wide, `${hash} @${vw}: 100-char names cause no horizontal scroll (${JSON.stringify(r)})`);
+      if (hash === 'employees') await shot(page, `22-employees-long-${vw}`, { fullPage: false });
+    }
+  }
+  await page.goto(`${ORIGIN}/admin/#/employees`); await settle(page);
+  await page.locator('tr', { hasText: LONG.slice(0, 20) }).first().locator('button', { hasText: 'Edit' }).click();
+  await page.waitForSelector('.modal-x');
+  const head = await page.evaluate(() => { const x = document.querySelector('.modal-x').getBoundingClientRect(); const m = document.querySelector('.modal').getBoundingClientRect(); return x.right <= m.right && x.right <= innerWidth && document.querySelector('.modal').scrollWidth <= document.querySelector('.modal').clientWidth + 1; });
+  check(head, 'long-name edit modal: title wraps, × stays visible');
+  await page.keyboard.press('Escape');
 
   // 1024 wide
   await page.setViewportSize({ width: 1024, height: 768 });

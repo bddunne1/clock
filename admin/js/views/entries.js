@@ -1,6 +1,6 @@
 // Time entries: filter by employee + date range, add/edit/delete (reason required), resolve flags.
 import { get, exportUrl, errorText } from '../api.js';
-import { h, fill, table, badge, pageHead, toast, select, csvLink } from '../ui.js';
+import { h, fill, table, badge, pageHead, toast, select, csvLink, nameCell, clip } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName } from '../state.js';
 import { fmtTime, fmtDate, fmtHours, dateStr, addDays, weekStart, localDateOf, fmtDateTime } from '../time.js';
 import { editEntry, deleteEntry, resolveEntry } from '../entry-actions.js';
@@ -25,7 +25,7 @@ export async function render(root) {
   const prev = cur ? periods[periods.indexOf(cur) + 1] : null;
   const today = dateStr();
 
-  const empSel = select('employee_id', [['', 'All employees'], ...employees.map((e) => [e.id, fullName(e) + (e.active ? '' : ' (inactive)')])], params.employee_id || '');
+  const empSel = select('employee_id', [['', 'All employees'], ...employees.map((e) => [e.id, clip(fullName(e)) + (e.active ? '' : ' (inactive)'), fullName(e)])], params.employee_id || '');
   const from = h('input', { type: 'date', name: 'from', value: params.from || (cur ? cur.start : addDays(today, -13)) });
   const to = h('input', { type: 'date', name: 'to', value: params.to || (cur ? cur.end : today) });
   const flagged = h('input', { type: 'checkbox', name: 'flagged', checked: params.flagged === '1' });
@@ -80,7 +80,7 @@ export async function render(root) {
     const reload = (ok) => { if (ok) load(); };
     fill(listBox, table([
       { label: 'Date', cell: (e) => fmtDate(e.clock_in) },
-      showEmp ? { label: 'Employee', cell: (e) => e.employee_name } : null,
+      showEmp ? { label: 'Employee', class: 'name', cell: (e) => nameCell(e.employee_name) } : null,
       { label: 'Clock in', class: 'num', cell: (e) => fmtTime(e.clock_in) },
       { label: 'Clock out', class: 'num', cell: (e) => (!e.clock_out ? badge('Still in', 'in')
         : localDateOf(e.clock_out) !== localDateOf(e.clock_in) ? fmtDateTime(e.clock_out) : fmtTime(e.clock_out)) },

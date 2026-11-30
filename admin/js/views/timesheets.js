@@ -1,6 +1,6 @@
 // Timesheets: pay period → per employee per week regular/OT, daily breakdown, printable.
 import { get, exportUrl, errorText } from '../api.js';
-import { h, fill, pageHead, toast, select, badge, csvLink } from '../ui.js';
+import { h, fill, pageHead, toast, select, badge, csvLink, nameCell, clip } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName, state } from '../state.js';
 import { fmtHours, fmtRange, fmtTime, fmtDate, fmtDateTime, parseDate, addDays, WEEKDAYS_SHORT, localDateOf } from '../time.js';
 
@@ -22,7 +22,7 @@ export async function render(root) {
   const cStart = h('input', { type: 'date', value: params.start || '' });
   const cEnd = h('input', { type: 'date', value: params.end || '' });
   const customBox = h('span.custom-range', { hidden: initial !== 'custom' }, h('label.stacked', 'From', cStart), h('label.stacked', 'To', cEnd));
-  const empSel = select('employee_id', [['', 'All employees'], ...employees.map((e) => [e.id, fullName(e) + (e.active ? '' : ' (inactive)')])], params.employee_id || '');
+  const empSel = select('employee_id', [['', 'All employees'], ...employees.map((e) => [e.id, clip(fullName(e)) + (e.active ? '' : ' (inactive)'), fullName(e)])], params.employee_id || '');
   const showDays = h('input', { type: 'checkbox', checked: params.days !== '0' });
   const showPunches = h('input', { type: 'checkbox', checked: params.punches === '1' });
   const payrollLink = csvLink('Export payroll CSV', 'btn-ghost');
@@ -78,7 +78,7 @@ function report(data, opt) {
 
   const warn = problems.length ? h('div.alert.alert-warn',
     h('strong', 'Review before running payroll: '),
-    problems.map((e, i) => [i ? '; ' : '', `${e.name} (${[e.open_entries ? `${e.open_entries} still in` : '', e.flagged_entries ? `${e.flagged_entries} flagged` : ''].filter(Boolean).join(', ')})`]),
+    problems.map((e, i) => [i ? '; ' : '', `${clip(e.name)} (${[e.open_entries ? `${e.open_entries} still in` : '', e.flagged_entries ? `${e.flagged_entries} flagged` : ''].filter(Boolean).join(', ')})`]),
     '. ', problems.some((e) => e.flagged_entries)
       ? h('a.no-print', { href: `#/entries?flagged=1&from=${data.start}&to=${data.end}` }, 'Review flagged entries')
       : h('a.no-print', { href: `#/entries?from=${data.start}&to=${data.end}` }, 'Review time entries')) : null;
@@ -90,8 +90,8 @@ function report(data, opt) {
       h('tr', h('th', { rowspan: 2 }, 'Employee'), h('th', { rowspan: 2 }, 'Code'), weekHdr, h('th.num', { rowspan: 2 }, 'Regular'), h('th.num', { rowspan: 2 }, 'Overtime'), h('th.num', { rowspan: 2 }, 'Total'), h('th.no-print', { rowspan: 2 }, '')),
       h('tr', subHdr)),
     h('tbody', emps.length ? emps.map((e) => h('tr',
-      h('td', h('a', { href: `#emp-${e.employee_id}`, onclick: (ev) => { ev.preventDefault(); document.getElementById(`emp-${e.employee_id}`)?.scrollIntoView({ behavior: 'smooth' }); } }, e.name)),
-      h('td', e.employee_code || ''),
+      h('td.name', nameCell(e.name, { tag: 'a', attrs: { href: `#emp-${e.employee_id}`, onclick: (ev) => { ev.preventDefault(); document.getElementById(`emp-${e.employee_id}`)?.scrollIntoView({ behavior: 'smooth' }); } } })),
+      h('td.code', e.employee_code ? nameCell(e.employee_code, { lines: 1 }) : ''),
       Array.from({ length: nWeeks }, (_, i) => { const w = e.weeks[i]; return [h('td.num', w ? fmtHours(w.regular) : ''), h('td.num', { class: w && w.overtime > 0 ? 'ot' : '' }, w ? fmtHours(w.overtime) : '')]; }),
       h('td.num', fmtHours(e.regular)), h('td.num', { class: e.overtime > 0 ? 'ot' : '' }, fmtHours(e.overtime)), h('td.num.strong', fmtHours(e.total)),
       h('td.no-print', e.open_entries ? badge(`${e.open_entries} still in`, 'in') : null, e.flagged_entries ? badge(`${e.flagged_entries} flagged`, 'flag') : null)))

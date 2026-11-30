@@ -1,6 +1,6 @@
 // Exports: payroll CSV for a pay period; detailed punches CSV for a date range.
 import { get, exportUrl } from '../api.js';
-import { h, pageHead, select, csvLink } from '../ui.js';
+import { h, pageHead, select, csvLink, clip } from '../ui.js';
 import { loadEmployees, fullName } from '../state.js';
 import { fmtRange, dateStr, addDays } from '../time.js';
 
@@ -28,7 +28,7 @@ export async function render(root) {
   const today = dateStr();
   const from = h('input', { type: 'date', value: cur ? cur.start : addDays(today, -13) });
   const to = h('input', { type: 'date', value: cur ? cur.end : today });
-  const empSel = select('employee_id', [['', 'All employees'], ...employees.map((e) => [e.id, fullName(e) + (e.active ? '' : ' (inactive)')])], '');
+  const empSel = select('employee_id', [['', 'All employees'], ...employees.map((e) => [e.id, clip(fullName(e)) + (e.active ? '' : ' (inactive)'), fullName(e)])], '');
   const punchesLink = csvLink('Export punches CSV', 'btn-primary');
   const rangeErr = h('div.field-error', { hidden: true }, '"From" must be on or before "To".');
   const syncPunches = () => {

@@ -1,6 +1,6 @@
 // Time-entry mutations shared by dashboard + entries views. Every change asks for a reason.
 import { post, patch, del, errorText } from './api.js';
-import { h, modal, askReason, field, setError, toast, select } from './ui.js';
+import { h, modal, askReason, field, setError, toast, select, clip } from './ui.js';
 import { toLocalInput, fromLocalInput, fmtDateTime, fmtHours } from './time.js';
 import { fullName } from './state.js';
 
@@ -20,7 +20,7 @@ export function entrySummary(e) {
 export function editEntry({ entry = null, employees = [], employeeId = '', defaultDate = '' } = {}) {
   const isNew = !entry;
   const empSel = isNew
-    ? select('employee_id', [['', 'Choose an employee'], ...employees.filter((e) => e.active).map((e) => [e.id, fullName(e)])], employeeId)
+    ? select('employee_id', [['', 'Choose an employee'], ...employees.filter((e) => e.active).map((e) => [e.id, clip(fullName(e)), fullName(e)])], employeeId)
     : h('input', { value: entry.employee_name, readonly: true, class: 'readonly' });
   const dayStart = defaultDate ? `${defaultDate}T09:00` : '';
   const inInput = h('input', { type: 'datetime-local', name: 'clock_in', step: 60, required: true, value: isNew ? dayStart : toLocalInput(entry.clock_in) });

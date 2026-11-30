@@ -17,23 +17,23 @@ Build the manager web app per `docs/SPEC.md` §Admin, using `docs/API.md` (all n
 Done / views checked / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of admin/)
-- v2 "Night shift" redesign done (session 2): left sidebar (`aside#sidebar`, 3px --in bar on current page), tables with
-  row rules (no cards), page titles in Big Shoulders, everything else Atkinson. `index.html` links /shared/tokens.css first.
-- Layout: `js/router.js` (hash routes + auth/setup guard), `js/state.js`, `js/api.js` (fetch, friendly errors, 401 → #/login,
-  `downloadCsv`), `js/ui.js` (h(), fill(), table, modal, askReason, toast, `csvLink`, `authFrame`, `badge(text, kind)`),
-  `js/time.js`, `js/entry-actions.js`, `js/employee-form.js` ("Scan badge now": Enter or 150 ms idle), `js/views/*.js`.
-- badge kinds: in / out / flag / alert / muted (dot + text). State colors only for meaning; overtime is bold, not amber.
-- Table column classes: `num` (right, tabular), `text` (may wrap), `opt` (hidden under 1180 px: Source, Message), `actions`.
-- Dashboard: "Who's in now" elapsed in display face (--in), "Needs review" rows with --out left rule; flagged list asks
-  `entries?flagged=1` without dates (400 fallback removed in P2). Backup status in the right column.
-- CSV links (`csvLink`) call GET /api/admin/me before downloading; 401 → #/login, no JSON saved as CSV.
-- Login/setup reuse the kiosk split. Print: white paper, forced black. `--field-bg`: --panel on pages, --ink in modals.
-- Employee form (P3): inactive employee + Active unticked → badge/PIN/scan/remove disabled, `.lock-hint` line
-  "Reactivate this employee to give them a badge or PIN." (`INACTIVE_MSG`); ticking Active unlocks (one PATCH with
-  active:true + pin is allowed). Locked fields are left out of the payload. 409 EMPLOYEE_INACTIVE → same message.
-- Tests: `node admin/test/smoke.mjs [outDir]` (34 checks, stateful `test/mock-api.mjs`, shots → `admin/test/screenshots/`).
-- `node admin/test/e2e-real.mjs [outDir]` (~40 checks): real server on a random port + temp data dir; setup,
-  employees, kiosk punches, entries+audit, auto clock-out flag (waits for the minute tick), deactivate, timesheets/CSVs,
-  settings, admins, backup, logout, expired session. Green at P3 (~3.5 min: auto clock-out cutoff set 2 min ahead
-  since BUG-8 made it non-retroactive; kiosk punches moved after the cutoff; waits for midnight if <20 min away). Logout on 127.0.0.1 goes to `/` (kiosk).
-- Use `fill(el, ...)` (not `replaceChildren`) for lists with null/arrays. Ideas: audit date filter; employee CSV import.
+- v2 "Night shift" design: sidebar (`aside#sidebar` inside `#app`, 3px --in bar), tables with row rules, titles in Big Shoulders.
+- Layout: `js/router.js` (hash routes + auth/setup guard; `placeFocus()` after render: [autofocus] field or #view, never
+  while a modal is open or when the view already focused something), `js/state.js`, `js/api.js` (friendly errors, 401 →
+  #/login, `downloadCsv`), `js/ui.js`, `js/time.js`, `js/entry-actions.js`, `js/employee-form.js` (scan: Enter/150 ms idle).
+- ui.js: h(), fill(), table, modal (stack; focus trap Tab/Shift+Tab; `#app.inert` + lower modals inert; Esc only closes the
+  top one; focus returns), `modalOpen()`, askReason, toast, `csvLink`, `authFrame`, `badge(text, kind)`,
+  `clip(text, 40)`, `select()` (labels >48 chars clipped; 3rd tuple item = full-text option title), `nameCell(text, {lines, tag, attrs})`.
+- Long user text (P3 R2): name/code/message cells use `nameCell` → `.clamp` (wraps anywhere, 2 lines or `.clamp-1`, ellipsis,
+  title tooltip, 12ch–34ch; print unclamps). Employee selects use `clip(fullName(e))`. Modal title clamps at 3 lines, × is flex:none.
+  `td.text` wraps anywhere. Verified no page/table h-scroll at 1366 and 1024 with 100-char names.
+- Table column classes: `num`, `text` (wraps), `opt` (hidden <1180 px), `actions`, `name`, `code`, `msg`.
+- Settings: announcement maxlength 200 (server limit) + live `n / 200` counter + "Kiosk preview" (3-line clamp, 30em ≈ kiosk
+  line length at 1366×768) + "Too long for the kiosk" note. Field errors (400 INVALID_SETTING with `field`, e.g. backup_dir)
+  show inline `#err-<key>` + aria-invalid + focus; cleared on input.
+- Dashboard: flagged list asks `entries?flagged=1` without dates. CSV links check GET /api/admin/me first (401 → #/login).
+- Employee form: inactive + Active unticked → badge/PIN locked with `.lock-hint` (`INACTIVE_MSG`); 409 EMPLOYEE_INACTIVE same msg.
+- Tests: `node admin/test/smoke.mjs [outDir]` (~48 checks incl. focus trap/inert, login focus, counter/preview, backup_dir
+  inline error, long names @1366/1024; mock `test/mock-api.mjs`). `node admin/test/e2e-real.mjs [outDir]` (~40 checks, real
+  server, ~3.5 min, waits for a minute tick; waits for midnight if <20 min away). QA: `TZ=America/Chicago node e2e/qa2-ui.e2e.mjs`.
+- Ideas: audit date filter; employee CSV import.

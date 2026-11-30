@@ -1,6 +1,6 @@
 // Dashboard: who's in now (live), flagged entries needing review, backup status.
 import { get, post, errorText } from '../api.js';
-import { h, fill, table, toast, busy, pageHead } from '../ui.js';
+import { h, fill, table, toast, busy, pageHead, nameCell } from '../ui.js';
 import { fmtTime, fmtDate, fmtDateTime, fmtDuration, fmtHours, dateStr, addDays, localDateOf } from '../time.js';
 import { editEntry, resolveEntry } from '../entry-actions.js';
 
@@ -48,7 +48,7 @@ export async function render(root) {
     fill(inBox,
       sectionHead("Who's in now", list.length, 'in', h('a.section-link', { href: '#/employees' }, 'All employees')),
       table([
-        { label: 'Employee', cell: (r) => h('a.emp-link', { href: `#/entries?employee_id=${r.employee_id}` }, r.name) },
+        { label: 'Employee', class: 'name', cell: (r) => nameCell(r.name, { tag: 'a.emp-link', attrs: { href: `#/entries?employee_id=${r.employee_id}` } }) },
         { label: 'Clocked in', cell: (r) => (localDateOf(r.clock_in) === today ? fmtTime(r.clock_in) : fmtDateTime(r.clock_in)) },
         { label: 'On the clock', class: 'num', cell: (r) => h('span.elapsed', fmtDuration(r.clock_in)) },
       ], [...list].sort((a, b) => a.clock_in.localeCompare(b.clock_in)), {
@@ -62,7 +62,7 @@ export async function render(root) {
       sectionHead('Needs review', count, 'flag', count ? h('a.section-link', { href: flaggedLink }, 'Open in time entries') : null),
       count ? h('p.section-note', 'Auto clock-outs and missed punches. Fix the times, or mark the entry reviewed if the times are right.') : null,
       table([
-        { label: 'Employee', cell: (r) => h('strong', r.employee_name) },
+        { label: 'Employee', class: 'name', cell: (r) => nameCell(r.employee_name, { tag: 'strong' }) },
         { label: 'When', cell: (r) => [fmtDate(r.clock_in), h('div.muted.small', `${fmtTime(r.clock_in)} to ${r.clock_out ? fmtTime(r.clock_out) : 'no clock-out'}`)] },
         { label: 'Hours', class: 'num', cell: (r) => fmtHours(r.hours) },
         { label: 'Why', class: 'text', cell: (r) => h('span.flag-text', r.flag_reason || (r.auto_closed ? 'Auto clock-out' : 'Needs review')) },

@@ -1,7 +1,7 @@
 // Hash router + auth guard. Each view module exports render(root, params) → optional cleanup fn.
 import { get, post, ApiError } from './api.js';
 import { state, loadSettings, navigate } from './state.js';
-import { h, toast, loading } from './ui.js';
+import { h, toast, loading, modalOpen } from './ui.js';
 
 const ROUTES = {
   setup: { load: () => import('./views/setup.js'), public: true },
@@ -64,6 +64,19 @@ function markNav(name) {
   }
 }
 
+/**
+ * After a render: focus the view's [autofocus] field (login/setup username) or else the view itself,
+ * so screen readers start at the new page. Never steal focus from an open modal or from a control
+ * the view already focused.
+ */
+function placeFocus() {
+  if (modalOpen()) return;
+  const active = document.activeElement;
+  if (active && active !== root && root.contains(active)) return;
+  const auto = root.querySelector('[autofocus]');
+  (auto || root).focus({ preventScroll: true });
+}
+
 async function render() {
   const seq = ++renderSeq;
   let { name, params } = parseHash();
@@ -90,7 +103,7 @@ async function render() {
     if (seq !== renderSeq) return;
     root.replaceChildren();
     cleanup = await mod.render(root, params);
-    root.focus({ preventScroll: true });
+    if (seq === renderSeq) placeFocus();
   } catch (e) {
     if (seq !== renderSeq) return;
     if (e instanceof ApiError && e.status === 401) return; // api.js already redirected
