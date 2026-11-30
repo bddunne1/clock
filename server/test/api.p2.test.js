@@ -32,8 +32,6 @@ test('deactivation clears PIN and badge (audited); re-activation does not restor
   r = await c.post('/api/admin/employees', { first_name: 'New', last_name: 'Hire', badge_id: 'D1', pin: '4321' });
   assert.equal(r.status, 201);
 });
-  assert.equal(k.data.employee?.first_name ?? k.data.first_name ?? k.data.name, k.data.employee?.first_name ?? k.data.first_name ?? k.data.name);
-});
 
 test('entries?flagged=1 without a range: all flagged, non-deleted, newest first', async () => {
   const emp = (await c.post('/api/admin/employees', { first_name: 'Flo', last_name: 'Flag' })).data.employee;

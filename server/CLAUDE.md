@@ -20,11 +20,14 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- P1 done: all docs/API.md endpoints + SPEC business rules implemented; 85 tests pass (`npm test`).
-- Layout: `src/app.js` createApp({dataDir, now, clientIp, staticRoots, dbFile}) → {app, ctx, close}; `index.js` (start + graceful SIGINT/SIGTERM/SIGBREAK); `quiet.js` silences node:sqlite ExperimentalWarning (import first, then dynamic-import sqlite users).
-- `lib/` pure: time (local dates, DST-safe day math, rounding), hours (split/OT/summarize), settings (defaults+validatePatch), auth, ip, csv, rateLimit.
+- P1 done; P2 backlog done: 103 tests pass (`npm test` = server tests + `kiosk/test/*.test.mjs`); `npm run test:ui` = kiosk e2e-mock + admin smoke (Playwright, mocks).
+- Layout: `src/app.js` createApp({dataDir, now, clientIp, staticRoots, dbFile}) → {app, ctx, close}; `index.js` start + idempotent graceful shutdown on SIGINT (WinSW Ctrl+C)/SIGTERM/SIGBREAK/SIGHUP, 3 s force-close; `quiet.js` silences node:sqlite ExperimentalWarning.
+- `lib/` pure: time, hours, settings, auth, ip, csv, rateLimit, staticGuard (blocks /test/*, /admin/test/*, any CLAUDE.md, /shared except fonts/ and *.css; Windows-style normalization: case, %-encoding, `\`, trailing dots/spaces).
 - `services/` DB logic (employees, entries, punch, reports, admins, sessions, store=settings+audit); `routes/` thin (kiosk, setup, admin → adminData/adminReports/adminSystem).
-- `jobs/` autoClockout (idempotent, every minute + startup), backup (VACUUM INTO, prune, catch-up if missed), scheduler tick.
-- `cli/reset-admin.js` (npm run reset-admin -- user pass): creates/resets admin, revokes sessions, audit admin.reset_cli.
-- Tests: `test/helpers/tz.js` (import first; forces America/Chicago), `helpers/server.js` (temp dir, fake clock, X-Test-IP header). Sessions expire after 12 h of fake time — re-login after big clock jumps.
-- Choices beyond contract: booleans in JSON; entry.hours + punches.csv use rounding; open entries excluded from totals; timesheet clips to range; week_start_day change auto-moves anchor; audit_log.admin_id ON DELETE SET NULL; extra errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).
+- Deactivation (`active:false`) forces pin_hmac+badge_id NULL in the same UPDATE/audit row (ignores pin/badge sent with it); re-activation leaves them empty.
+- `GET entries?flagged=1` with no from/to → all flagged non-deleted, newest first; any range → oldest first (from/to always optional).
+- Migrations: 001_init, 002_audit_admin_fk (rebuilds audit_log with admin_id ON DELETE SET NULL, keeps ids/rows; defensive, 001 already had it). Test: `db.migrate.test.js`.
+- `jobs/` autoClockout (idempotent, every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler tick.
+- `cli/reset-admin.js` (npm run reset-admin -- user pass).
+- Tests: `test/helpers/tz.js` (import first), `helpers/server.js` (temp dir, fake clock, X-Test-IP). Sessions expire after 12 h fake time. P2 tests: api.p2, api.static, db.migrate.
+- Choices beyond contract: booleans in JSON; entry.hours + punches.csv use rounding; open entries excluded from totals; timesheet clips to range; week_start_day change auto-moves anchor; extra errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).
