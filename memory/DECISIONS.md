@@ -1,0 +1,17 @@
+# Decisions (append-only, one line each, newest last)
+
+2026-11-30 interview:
+- Identify: RFID badge (primary) + PIN (fallback). Reader untested → assume USB keyboard-wedge; support with/without trailing Enter (idle-timeout terminator).
+- Platform: Windows PC kiosk. Data: local only (SQLite on kiosk PC).
+- Size: 15–50 employees.
+- Punch types: IN / OUT only (toggle based on current state).
+- After punch: big confirmation (name, IN/OUT, time) + sound + manager message (global announcement and/or per-employee note).
+- Admin: manage employees (badge/PIN), edit punches w/ audit log, timesheet reports, payroll CSV export.
+- Payroll: ADP/Paychex/Gusto → generic CSV (per employee: regular hrs, OT hrs per period) + detailed punch CSV.
+- Pay period: biweekly; OT > 40 hrs per work week. Week start day: configurable setting. Period anchor date: setting.
+- Admin access: separate username+password login (hidden admin button on kiosk; also reachable at /admin from office PCs on LAN).
+- Rounding: store exact; rounding mode is a setting (none/5/6/15 min), applied only in reports/export.
+- Missed clock-out: auto-close at configurable time (default 23:59) AND flag for manager review.
+- Backups: nightly copy of DB to configurable folder (network share/OneDrive/USB), keep N copies.
+- Stack: Node + Express + node:sqlite + vanilla JS, Edge kiosk mode, Windows service (orchestrator choice, user approved "you decide").
+- Timezone: use kiosk PC local time zone; store timestamps as UTC ISO strings.

@@ -1,0 +1,54 @@
+# HTTP API Contract — orchestrator-owned
+
+JSON in/out. Errors: `{ "error": "CODE", "message": "human text" }` with matching HTTP status. Times = UTC ISO strings; dates = `YYYY-MM-DD` (local). Hours = decimal numbers rounded to 2 places.
+
+## Kiosk (no login; IP-restricted to `kiosk_allowed_ips`, else 403 `FORBIDDEN_IP`)
+- `GET /api/kiosk/status` → `{ company_name, announcement, server_time, confirm_seconds }`
+- `POST /api/kiosk/punch` `{ method: "badge"|"pin", value: string }`
+  - 200 → `{ action: "IN"|"OUT", time, entry_id, employee: { id, first_name, last_name }, message|null, announcement|null, hours_today }`
+  - 404 `UNKNOWN_BADGE` | 401 `WRONG_PIN` | 403 `INACTIVE` | 409 `TOO_SOON` | 429 `LOCKED_OUT` (`retry_after` seconds) | 400 `BAD_REQUEST`
+
+## Setup (localhost only, only while no admins exist)
+- `GET /api/setup/status` → `{ needs_setup: bool }`
+- `POST /api/setup` `{ username, password }` (password ≥ 8) → 201 + logs in (sets cookie). 409 `ALREADY_SETUP`.
+
+## Admin auth (cookie `pc_session`, httpOnly, SameSite=Strict)
+- `POST /api/admin/login` `{ username, password }` → `{ admin: { id, username } }` | 401 `BAD_LOGIN` | 429 `RATE_LIMITED`
+- `POST /api/admin/logout` → 204
+- `GET /api/admin/me` → `{ admin }` | 401 `UNAUTHENTICATED` (all `/api/admin/*` return this when not logged in)
+
+## Dashboard
+- `GET /api/admin/dashboard` → `{ clocked_in: [{ employee_id, name, clock_in, entry_id }], flagged_count, last_backup, server_time }`
+
+## Employees
+Employee object: `{ id, employee_code, first_name, last_name, badge_id, has_pin, active, message, clocked_in, created_at, updated_at }`
+- `GET /api/admin/employees?active=1|0|all&q=` → `{ employees: [...] }` (sorted last, first)
+- `POST /api/admin/employees` `{ first_name, last_name, employee_code?, badge_id?, pin?, message?, active? }` → 201 `{ employee }`
+- `GET /api/admin/employees/:id` → `{ employee }`
+- `PATCH /api/admin/employees/:id` any of the above fields; `pin: null` removes PIN, `badge_id: null` removes badge → `{ employee }`
+- Errors: 409 `DUPLICATE_BADGE` | `DUPLICATE_PIN` | `DUPLICATE_CODE`; 400 `INVALID_PIN` (must be 4–6 digits). No DELETE (deactivate via `active:false`).
+
+## Time entries
+Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_source, out_source, auto_closed, flagged, flag_reason, hours|null }`
+- `GET /api/admin/entries?from=YYYY-MM-DD&to=YYYY-MM-DD&employee_id=&flagged=1` → `{ entries }` (to inclusive; by clock_in local date; excludes deleted)
+- `POST /api/admin/entries` `{ employee_id, clock_in, clock_out|null, reason }` → 201 `{ entry }`
+- `PATCH /api/admin/entries/:id` `{ clock_in?, clock_out?, reason }` → `{ entry }` (editing clears flag unless `keep_flag:true`)
+- `DELETE /api/admin/entries/:id` `{ reason }` → 204 (soft delete)
+- `POST /api/admin/entries/:id/resolve` `{ reason? }` → `{ entry }` (clears flag)
+- Errors: 400 `REASON_REQUIRED` | `INVALID_RANGE` (out ≤ in) | 409 `OVERLAP` (overlaps another entry for same employee) | `ALREADY_OPEN`
+
+## Pay periods & reports
+- `GET /api/admin/periods?count=8` → `{ periods: [{ start, end, label, current }] }` (newest first; end inclusive)
+- `GET /api/admin/reports/timesheet?start=YYYY-MM-DD&end=YYYY-MM-DD&employee_id=` → 
+  `{ start, end, rounding_minutes, ot_threshold, employees: [{ employee_id, employee_code, name, weeks: [{ week_start, regular, overtime, total, days: [{ date, hours }] }], regular, overtime, total, entries: [entry...] , open_entries: n, flagged_entries: n }] }`
+- `GET /api/admin/export/payroll.csv?start&end` → CSV columns: `Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Total Hours`
+- `GET /api/admin/export/punches.csv?start&end&employee_id=` → `Employee Code,Last Name,First Name,Date,Clock In,Clock Out,Hours,In Source,Out Source,Auto Closed,Flagged` (local times `YYYY-MM-DD HH:mm`)
+
+## Settings / audit / admins / backup
+- `GET /api/admin/settings` → `{ settings: {key: value...} }`; `PATCH /api/admin/settings` partial → `{ settings }` (400 `INVALID_SETTING` with `field`)
+- `GET /api/admin/audit?limit=50&offset=0&entity=&entity_id=` → `{ items: [...], total }`
+- `GET /api/admin/admins` → `{ admins: [{ id, username, created_at, last_login_at }] }`; `POST /api/admin/admins` `{ username, password }`; `PATCH /api/admin/admins/:id` `{ password }`; `DELETE /api/admin/admins/:id` (cannot delete self or last admin → 409 `LAST_ADMIN`)
+- `POST /api/admin/backup/run` → `{ last_backup }`; `GET /api/admin/backup/status` → `{ last_backup, backup_dir, next_run }`
+
+## Health
+- `GET /api/health` → `{ ok: true, version }` (no auth)

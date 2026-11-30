@@ -1,0 +1,66 @@
+# DB Schema (SQLite via node:sqlite) — orchestrator-owned
+
+Migrations: `server/src/db/migrations/NNN_name.sql`, applied in order, tracked in `schema_migrations(version)`. `PRAGMA foreign_keys=ON; journal_mode=WAL`.
+
+```sql
+CREATE TABLE employees (
+  id INTEGER PRIMARY KEY,
+  employee_code TEXT UNIQUE,          -- payroll ID used in export
+  first_name TEXT NOT NULL,
+  last_name TEXT NOT NULL,
+  badge_id TEXT UNIQUE,               -- raw string from reader, trimmed
+  pin_hmac TEXT UNIQUE,               -- HMAC-SHA256 hex of PIN
+  active INTEGER NOT NULL DEFAULT 1,
+  message TEXT,                       -- personal note shown after punch
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE time_entries (           -- one row = one shift; open while clock_out IS NULL
+  id INTEGER PRIMARY KEY,
+  employee_id INTEGER NOT NULL REFERENCES employees(id),
+  clock_in TEXT NOT NULL,             -- UTC ISO
+  clock_out TEXT,
+  in_source TEXT NOT NULL,            -- badge|pin|admin
+  out_source TEXT,                    -- badge|pin|admin|auto
+  auto_closed INTEGER NOT NULL DEFAULT 0,
+  flagged INTEGER NOT NULL DEFAULT 0,
+  flag_reason TEXT,
+  deleted_at TEXT,                    -- soft delete
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_entries_emp_in ON time_entries(employee_id, clock_in);
+CREATE UNIQUE INDEX idx_one_open_entry ON time_entries(employee_id) WHERE clock_out IS NULL AND deleted_at IS NULL;
+
+CREATE TABLE admins (
+  id INTEGER PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  password_hash TEXT NOT NULL,        -- scrypt$N$r$p$salt$hash
+  created_at TEXT NOT NULL,
+  last_login_at TEXT
+);
+
+CREATE TABLE sessions (
+  token_hash TEXT PRIMARY KEY,        -- sha256 of cookie token
+  admin_id INTEGER NOT NULL REFERENCES admins(id) ON DELETE CASCADE,
+  expires_at TEXT NOT NULL
+);
+
+CREATE TABLE audit_log (
+  id INTEGER PRIMARY KEY,
+  ts TEXT NOT NULL,
+  admin_id INTEGER REFERENCES admins(id),   -- NULL = system (auto clock-out, backup)
+  action TEXT NOT NULL,               -- e.g. entry.update, employee.create, settings.update
+  entity TEXT NOT NULL,
+  entity_id INTEGER,
+  before_json TEXT,
+  after_json TEXT,
+  reason TEXT
+);
+
+CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- value is JSON
+```
+
+## Settings keys & defaults
+company_name "PunchClock" · announcement "" · week_start_day 0 · pay_period_anchor (most recent week_start_day on first run, YYYY-MM-DD) · ot_weekly_threshold_hours 40 · rounding_minutes 0 · auto_clockout_time "23:59" · min_punch_interval_seconds 60 · kiosk_confirm_seconds 4 · kiosk_allowed_ips ["127.0.0.1","::1"] · backup_dir "" (empty = `<data>/backups`) · backup_time "02:00" · backup_keep 30 · last_backup {at, ok, path, error}
