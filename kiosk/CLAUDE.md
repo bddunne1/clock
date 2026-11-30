@@ -24,5 +24,5 @@ Done / screenshots checked / contract proposals / open issues.
 - Offline: same frame, rule bar; FORBIDDEN_IP adds .offline-alert (red). Busy overlay = text only.
 - badge-reader: createBadgeReader({onBadge,onKey,interKeyMs=50,idleMs=100,minLength=4,now,setTimer,clearTimer}).
 - Tests: `node --test kiosk/test/*.test.mjs` (11) · `node kiosk/test/e2e-mock.cjs [shotdir]` (serves kiosk/ at / and repo shared/ at /shared, checks fonts load). kiosk/package.json removed (root has type:module).
-- Atkinson Next latin subset has slashed zero only (shows in date and 0 key); no alternate available.
+- Keypad digits and idle date use --font-display 700 (Atkinson Next only has a slashed zero); Atkinson for everything else.
 - P2 todo: e2e against real backend; Edge autoplay flag; real RFID timing.
