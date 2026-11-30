@@ -20,14 +20,17 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- P1 done; P2 backlog done: 103 tests pass (`npm test` = server tests + `kiosk/test/*.test.mjs`); `npm run test:ui` = kiosk e2e-mock + admin smoke (Playwright, mocks).
+- P3 bug-fix done (BUG-1..8): `npm test` 176 pass / 0 todo. qa-* `todo` markers removed (regression guards). Extra guards: `test/api.p3.test.js`.
 - Layout: `src/app.js` createApp({dataDir, now, clientIp, staticRoots, dbFile}) → {app, ctx, close}; `index.js` start + idempotent graceful shutdown on SIGINT (WinSW Ctrl+C)/SIGTERM/SIGBREAK/SIGHUP, 3 s force-close; `quiet.js` silences node:sqlite ExperimentalWarning.
-- `lib/` pure: time, hours, settings, auth, ip, csv, rateLimit, staticGuard (blocks /test/*, /admin/test/*, any CLAUDE.md, /shared except fonts/ and *.css; Windows-style normalization: case, %-encoding, `\`, trailing dots/spaces).
+- `lib/` pure: time, hours, settings, auth, ip, csv, rateLimit, staticGuard (404 for any `:`/`~` raw or decoded, /test/*, /admin/test/*, any CLAUDE.md, /shared except fonts/ and *.css; Windows-style normalization).
+- Login limit: `FailureLimiter.reserve()` takes a slot synchronously before scrypt (blocked → 429), success `release()`s it; failures keep it. PIN limiter: success never resets failures.
 - `services/` DB logic (employees, entries, punch, reports, admins, sessions, store=settings+audit); `routes/` thin (kiosk, setup, admin → adminData/adminReports/adminSystem).
-- Deactivation (`active:false`) forces pin_hmac+badge_id NULL in the same UPDATE/audit row (ignores pin/badge sent with it); re-activation leaves them empty.
-- `GET entries?flagged=1` with no from/to → all flagged non-deleted, newest first; any range → oldest first (from/to always optional).
-- Migrations: 001_init, 002_audit_admin_fk (rebuilds audit_log with admin_id ON DELETE SET NULL, keeps ids/rows; defensive, 001 already had it). Test: `db.migrate.test.js`.
-- `jobs/` autoClockout (idempotent, every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler tick.
-- `cli/reset-admin.js` (npm run reset-admin -- user pass).
-- Tests: `test/helpers/tz.js` (import first), `helpers/server.js` (temp dir, fake clock, X-Test-IP). Sessions expire after 12 h fake time. P2 tests: api.p2, api.static, db.migrate.
-- Choices beyond contract: booleans in JSON; entry.hours + punches.csv use rounding; open entries excluded from totals; timesheet clips to range; week_start_day change auto-moves anchor; extra errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).
+- Employees: `active:false` forces pin_hmac+badge_id NULL; PATCH pin/badge on inactive (no active:true in same body) → 409 EMPLOYEE_INACTIVE. POST with active:false still keeps pin/badge (kiosk e2e-real relies on it).
+- Entries: times compared via Date.parse; years outside 2000–2100 → 400 INVALID_RANGE; unparseable → BAD_REQUEST+field.
+- Reports: timesheet flagged/open_entries count by clock-in date in range (= `entries`); punches.csv Date = date of rounded clock-in.
+- Auto clock-out: settings PATCH of auto_clockout_time stores internal key `_auto_clockout_changed_at`; cutoff = first hm after max(clock_in, change) (future-dated change ignored). '_'-keys hidden from loadSettings/API (`getInternal`).
+- `GET entries?flagged=1` with no from/to → all flagged non-deleted, newest first; any range → oldest first.
+- Migrations: 001_init, 002_audit_admin_fk. `jobs/` autoClockout (every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler tick. `cli/reset-admin.js`.
+- Tests: `test/helpers/tz.js` (import first), `helpers/server.js` (temp dir, fake clock, X-Test-IP). Sessions expire after 12 h fake time.
+- Choices beyond contract: booleans in JSON; entry.hours + punches.csv use rounding; timesheet clips to range; extra errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).
+- Known: admin/test/e2e-real.mjs step 4 moves auto_clockout_time into the past expecting a close (now non-retroactive) → admin-ui must set a near-future time instead.

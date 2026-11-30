@@ -60,6 +60,7 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 - Deactivating an employee (`active:false`) clears their PIN and badge (audited) so they can be reused; a pin/badge_id sent in the same request is ignored. Setting pin/badge_id on an inactive employee (without re-activating in the same request) → 409 `EMPLOYEE_INACTIVE` (PATCH only; POST with `active:false` may include credentials, which tests use to exercise the kiosk `INACTIVE` path).
 - `GET /api/admin/entries?flagged=1` with no from/to returns all flagged entries, newest first; ranged queries are oldest first.
 - Timesheet `flagged_entries`/`open_entries` count entries by clock-in local date within the range (same rule as `entries`).
+- Entry times must parse and fall in years 2000–2100 (else 400 `INVALID_RANGE`).
 - punches.csv `Date` = local date of the (rounded) clock-in.
 - Changing `auto_clockout_time` never closes entries retroactively: it applies from the next occurrence of the new time.
 - Static guard: 404 for any path containing `:` or `~`, and for `/test/*`, `/admin/test/*`, any `CLAUDE.md`, and `/shared/*` other than `fonts/` and `*.css`.
