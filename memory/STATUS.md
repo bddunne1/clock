@@ -10,7 +10,7 @@ Updated: 2026-11-30 · end of Session 1
 - [ ] P4 User review on Windows PC (RFID test, install), polish
 
 ## Now
-Start P2. Agents can be invoked by name (backend, kiosk-ui, admin-ui, qa, deploy) in a new session.
+UI v2 redesign running (kiosk-ui + admin-ui, per docs/DESIGN.md). Then P2. Agents invokable by name: backend, kiosk-ui, admin-ui, qa, deploy.
 
 ## P2 backlog
 - backend: deactivation clears PIN+badge (audited) · audit_log FK ON DELETE SET NULL migration · allow `entries?flagged=1` without from/to · block static `/admin/test/` and `/kiosk/test/` · root `npm test` also runs kiosk+admin tests.
