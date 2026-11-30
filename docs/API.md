@@ -64,3 +64,10 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 - punches.csv `Date` = local date of the (rounded) clock-in.
 - Changing `auto_clockout_time` never closes entries retroactively: it applies from the next occurrence of the new time.
 - Static guard: 404 for any path containing `:` or `~`, and for `/test/*`, `/admin/test/*`, any `CLAUDE.md`, and `/shared/*` other than `fonts/` and `*.css`.
+
+## QA round 2 rules (agreed)
+- Kiosk: an unknown badge value of 4–6 digits is retried as a PIN (WRONG_PIN on failure, counts toward lockout). 127.0.0.1/::1 are always allowed.
+- Settings: `announcement` ≤ 200 chars. Numeric settings must be JSON numbers or digit-only strings, within their documented range (`rounding_minutes` ∈ {0,5,6,15}, `ot_weekly_threshold_hours` integer 1–168, etc.). `backup_dir` must be "" or an absolute, existing, writable directory outside the app folders → else 400 `INVALID_SETTING`.
+- Entry times must be full ISO-8601 with a date and time (e.g. `2026-11-30T14:00:00.000Z` or with an offset); anything else → 400.
+- Auto clock-out: an open entry closes at the earliest cutoff after clock-in under either the old or new setting, and in any case within 24 h of clock-in. On DST days, the cutoff is the first wall-clock occurrence after clock-in.
+- Admin login: success clears that IP's failure count.

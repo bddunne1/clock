@@ -18,3 +18,12 @@
 2026-11-30 P1 review: accepted backend contract proposals 1-6 (see API.md 'Reporting semantics'). PIN/badge reuse: deactivation clears PIN+badge instead of partial unique index. Debounce after auto clock-out: accepted as-is (edge case).
 2026-11-30 UI v2: user rejected v1 look; chose dark modern. Design contract docs/DESIGN.md + shared/tokens.css (Big Shoulders + Atkinson Hyperlegible Next, ink/teal-in/amber-out). /shared static mount added.
 2026-11-30 Lunch: no special lunch punch; staff clock out/in for lunch (works as separate entries). No break reporting for now (user declined).
+2026-11-30 QA round 2 product calls (orchestrator defaults; user may override):
+- Successful admin login clears that IP's earlier failures (parallel-attempt reservation stays).
+- Concurrent admin edits: last write wins; audit log is the record. No locking.
+- Kiosk INACTIVE error effectively unreachable (deactivation clears creds); keep the code path.
+- Unknown "badge" that is 4–6 digits → server retries it as a PIN (fast typists); a wrong PIN counts toward lockout.
+- 127.0.0.1/::1 always allowed for kiosk endpoints regardless of kiosk_allowed_ips.
+- Announcement max 200 chars; admin settings shows a live preview/counter; kiosk shows up to 3 lines.
+- backup_dir validated on save: absolute path, exists, writable (test file), not inside the app install or web folders → else 400.
+- Auto clock-out: an entry open when the cutoff setting changes closes at whichever cutoff comes first (old or new) after its clock-in; never later than 24 h after clock-in as a safety net.
