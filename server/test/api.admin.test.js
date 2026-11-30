@@ -61,6 +61,8 @@ test('employees: list sort/filter, patch, remove pin/badge, deactivate', async (
   r = await c.post('/api/admin/employees', { first_name: 'New', last_name: 'Hire', badge_id: 'B1', pin: '1234' });
   assert.equal(r.status, 201);
   r = await c.patch(`/api/admin/employees/${zoe.id}`, { badge_id: 'B1' });
+  assert.equal(r.data.error, 'EMPLOYEE_INACTIVE'); // inactive: no PIN/badge unless re-activated in the same request
+  r = await c.patch(`/api/admin/employees/${zoe.id}`, { badge_id: 'B1', active: true });
   assert.equal(r.data.error, 'DUPLICATE_BADGE');
   assert.equal((await c.get('/api/admin/employees/9999')).status, 404);
 
