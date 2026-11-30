@@ -42,6 +42,29 @@ export class FailureLimiter {
     return 0;
   }
 
+  /**
+   * Reserve an attempt slot synchronously (counts like a failure) before async work, so parallel
+   * requests can't all pass blockedFor(). Returns a token for release(), or 0 if blocked.
+   * Only for limiters without lockMs.
+   */
+  reserve(key) {
+    if (this.blockedFor(key)) return 0;
+    const t = this.now().getTime();
+    const list = this.#recent(key, t);
+    list.push(t);
+    this.fails.set(key, list);
+    return t || 1;
+  }
+
+  /** Give back a reserved slot (the attempt succeeded). */
+  release(key, token) {
+    const list = this.fails.get(key);
+    if (!list) return;
+    const i = list.indexOf(token);
+    if (i >= 0) list.splice(i, 1);
+    if (!list.length) this.fails.delete(key);
+  }
+
   reset(key) {
     this.fails.delete(key);
     this.locks.delete(key);

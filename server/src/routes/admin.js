@@ -15,17 +15,16 @@ export function adminRouter(ctx) {
 
   r.post('/login', async (req, res) => {
     const ip = ctx.clientIp(req);
-    const wait = ctx.loginLimiter.blockedFor(ip);
-    if (wait) fail(429, 'RATE_LIMITED', `Too many login attempts. Try again in ${wait} seconds.`, { retry_after: wait });
+    // Reserve the attempt before the async password check so parallel requests can't bypass the limit.
+    const slot = ctx.loginLimiter.reserve(ip);
+    const wait = slot ? 0 : ctx.loginLimiter.blockedFor(ip);
+    if (!slot) fail(429, 'RATE_LIMITED', `Too many login attempts. Try again in ${wait} seconds.`, { retry_after: wait });
     const username = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
     const password = typeof req.body?.password === 'string' ? req.body.password : '';
     const row = username ? ctx.db.prepare('SELECT * FROM admins WHERE username = ?').get(username) : null;
     const ok = await verifyPassword(password, row?.password_hash || DUMMY_HASH);
-    if (!row || !ok) {
-      ctx.loginLimiter.fail(ip);
-      fail(401, 'BAD_LOGIN', 'Wrong username or password');
-    }
-    ctx.loginLimiter.reset(ip);
+    if (!row || !ok) fail(401, 'BAD_LOGIN', 'Wrong username or password'); // reserved slot stays as the failure
+    ctx.loginLimiter.release(ip, slot);
     startSession(ctx, res, row.id);
     res.json({ admin: { id: row.id, username: row.username } });
   });

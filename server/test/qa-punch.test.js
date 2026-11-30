@@ -100,7 +100,7 @@ describe('punch flow', () => {
     srv.advance(120_000);
   });
 
-  test('BUG-2: a correct PIN between wrong PINs must not reset the 5-in-60s lockout count', { todo: 'BUG-2' }, async () => {
+  test('BUG-2: a correct PIN between wrong PINs must not reset the 5-in-60s lockout count', async () => {
     // Attacker with their own PIN interleaves it (even a TOO_SOON response resets the limiter) → unlimited guessing.
     srv.setTime(local(2026, 11, 30, 16, 0));
     for (let i = 0; i < 4; i++) assert.equal((await punch('9999', 'pin')).data.error, 'WRONG_PIN');

@@ -29,8 +29,9 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     ['Robert', 'Brown', 'E1004', '0004512348'], ['Patricia', "O'Neil", 'E1005', '0004512349'], ['Michael', 'Davis', 'E1006', '0004512350'],
     ['Jennifer', 'Miller', 'E1007', '0004512351'], ['David', 'Wilson', null, '0004512352'], ['Susan', 'Moore', 'E1009', '0004512353'],
     ['Thomas', 'Taylor', 'E1010', '0004512354']];
-  names.forEach(([f, l, c, b], i) => S.employees.push({ id: i + 1, employee_code: c, first_name: f, last_name: l, badge_id: b,
-    has_pin: i % 3 !== 2, active: i !== 9, message: i === 0 ? 'Happy birthday, Maria!' : null, created_at: '2026-11-01T15:00:00.000Z', updated_at: '2026-11-01T15:00:00.000Z' }));
+  // Employee 10 is inactive: like the real backend, deactivation has cleared their badge and PIN.
+  names.forEach(([f, l, c, b], i) => S.employees.push({ id: i + 1, employee_code: c, first_name: f, last_name: l, badge_id: i === 9 ? null : b,
+    has_pin: i % 3 !== 2 && i !== 9, active: i !== 9, message: i === 0 ? 'Happy birthday, Maria!' : null, created_at: '2026-11-01T15:00:00.000Z', updated_at: '2026-11-01T15:00:00.000Z' }));
 
   // 3 weeks of history for employees 1–8, weekdays 8:00–16:30 with variation.
   let eid = 1;
@@ -146,11 +147,15 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
       const e = S.employees.find((x) => x.id === Number(m[1]));
       if (!e) return err(404, 'NOT_FOUND', 'No such employee');
       if (method === 'GET') return { body: { employee: outEmp(e) } };
+      const setsCred = (body.pin != null) || (body.badge_id != null);
+      if (!e.active && body.active !== true && setsCred) return err(409, 'EMPLOYEE_INACTIVE', 'Employee is inactive');
+      if (e.active && body.active === false) { body = { ...body, badge_id: null }; delete body.pin; }
       if (body.badge_id && S.employees.some((x) => x.badge_id === body.badge_id && x.id !== e.id)) return err(409, 'DUPLICATE_BADGE', 'dup');
       if (body.pin === '1234') return err(409, 'DUPLICATE_PIN', 'dup');
       const before = { ...e };
       Object.assign(e, body, { updated_at: new Date().toISOString() });
       if ('pin' in body) { e.has_pin = body.pin !== null; delete e.pin; }
+      if (before.active && body.active === false) e.has_pin = false;
       audit('employee.update', 'employee', e.id, before, e);
       return { body: { employee: outEmp(e) } };
     }

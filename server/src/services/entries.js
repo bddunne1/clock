@@ -65,9 +65,12 @@ export function getEntry(db, id) {
 /** Validate a proposed interval for employeeId (excluding entry selfId). */
 function checkInterval(ctx, employeeId, clockIn, clockOut, selfId = 0) {
   const { db } = ctx;
-  if (clockOut && clockOut <= clockIn) fail(400, 'INVALID_RANGE', 'Clock-out must be after clock-in');
-  const limit = new Date(ctx.now().getTime() + 60_000).toISOString();
-  if (clockIn > limit || (clockOut && clockOut > limit)) fail(400, 'INVALID_RANGE', 'Times cannot be in the future');
+  // Compare numerically: ISO strings with expanded years ('+010000-…') don't sort lexically.
+  const inMs = Date.parse(clockIn);
+  const outMs = clockOut ? Date.parse(clockOut) : null;
+  if (clockOut && outMs <= inMs) fail(400, 'INVALID_RANGE', 'Clock-out must be after clock-in');
+  const limit = ctx.now().getTime() + 60_000;
+  if (inMs > limit || (clockOut && outMs > limit)) fail(400, 'INVALID_RANGE', 'Times cannot be in the future');
   if (!clockOut) {
     const open = db.prepare(`SELECT id FROM time_entries WHERE employee_id = ? AND clock_out IS NULL
       AND deleted_at IS NULL AND id != ?`).get(employeeId, selfId);
@@ -86,6 +89,9 @@ function parseTime(v, field, { nullable = false } = {}) {
   }
   const iso = toIso(v);
   if (!iso) badRequest(`${field} must be a valid date/time`, { field });
+  // Keeps stored ISO strings 4-digit-year so SQL (lexical) range/overlap queries stay correct.
+  const year = new Date(iso).getUTCFullYear();
+  if (year < 2000 || year > 2100) fail(400, 'INVALID_RANGE', `${field} must be between the years 2000 and 2100`, { field });
   return iso;
 }
 

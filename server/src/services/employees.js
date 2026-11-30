@@ -95,6 +95,8 @@ export function createEmployee(ctx, body, adminId) {
   const { db } = ctx;
   const ts = ctx.now().toISOString();
   return tx(db, () => {
+    // Inactive employees hold no PIN/badge (same rule as deactivation: values sent with it are ignored).
+    if (cols.active === 0) Object.assign(cols, { pin_hmac: null, badge_id: null });
     checkUnique(db, cols);
     const row = { employee_code: null, badge_id: null, pin_hmac: null, message: null, active: 1, ...cols };
     const { lastInsertRowid } = db
@@ -114,6 +116,9 @@ export function updateEmployee(ctx, id, body, adminId) {
   // Deactivation frees the PIN and badge for reuse (same transaction + audit row); re-activating
   // does not restore them.
   if (cols.active === 0) Object.assign(cols, { pin_hmac: null, badge_id: null });
+  else if (!before.active && cols.active !== 1 && (cols.pin_hmac != null || cols.badge_id != null)) {
+    fail(409, 'EMPLOYEE_INACTIVE', 'Re-activate this employee before giving them a PIN or badge');
+  }
   const ts = ctx.now().toISOString();
   return tx(db, () => {
     checkUnique(db, cols, id);

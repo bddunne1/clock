@@ -19,6 +19,7 @@ const FRIENDLY = {
   DUPLICATE_PIN: 'That PIN is already used by another active employee.',
   DUPLICATE_CODE: 'That employee code is already used by another employee.',
   INVALID_PIN: 'PIN must be 4–6 digits.',
+  EMPLOYEE_INACTIVE: 'Reactivate this employee to give them a badge or PIN.',
   REASON_REQUIRED: 'A reason is required for this change.',
   INVALID_RANGE: 'Clock-out must be after clock-in, and times cannot be in the future.',
   OVERLAP: 'This overlaps another time entry for the same employee.',

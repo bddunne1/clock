@@ -68,8 +68,9 @@ export function timesheet(ctx, query) {
       overtime: sum.overtime,
       total: sum.total,
       entries: inRange.map((r) => serializeEntry(r, s.rounding_minutes)),
-      open_entries: sum.open_entries,
-      flagged_entries: list.filter((r) => r.flagged).length,
+      // Counted by clock-in local date within the range, like `entries` (API "Reporting semantics").
+      open_entries: inRange.filter((r) => !r.clock_out).length,
+      flagged_entries: inRange.filter((r) => r.flagged).length,
     };
   });
   return { start, end, rounding_minutes: s.rounding_minutes, ot_threshold: s.ot_weekly_threshold_hours, employees };
@@ -100,7 +101,7 @@ export function punchesCsv(ctx, query) {
     const inAt = iv ? iv.start : roundToMinutes(new Date(r.clock_in), rounding);
     const hours = entryHours(r, rounding);
     return [
-      text(r.employee_code), text(r.last_name), text(r.first_name), ymd(new Date(r.clock_in)),
+      text(r.employee_code), text(r.last_name), text(r.first_name), ymd(inAt), // Date = local date of the rounded clock-in
       formatLocal(inAt), iv ? formatLocal(iv.end) : '', hours === null ? '' : hours.toFixed(2),
       r.in_source, r.out_source || '', yn(r.auto_closed), yn(r.flagged),
     ];

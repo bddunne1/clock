@@ -21,7 +21,7 @@ test('deactivated employee frees PIN + badge for reuse; INACTIVE never leaks a P
   assert.equal((await admin.post('/api/admin/employees', { first_name: 'New', last_name: 'Hire', pin: '5050', badge_id: 'OT' })).status, 201);
 });
 
-test('BUG-3: an inactive employee can be given a PIN later, which then blocks active employees from that PIN', { todo: 'BUG-3' }, async () => {
+test('BUG-3: an inactive employee can be given a PIN later, which then blocks active employees from that PIN', async () => {
   // SPEC: "PIN must be unique across active employees"; API semantics: inactive employees hold no PIN/badge.
   const a = (await admin.post('/api/admin/employees', { first_name: 'Gone', last_name: 'Away', active: false })).data.employee;
   await admin.patch(`/api/admin/employees/${a.id}`, { pin: '6161', badge_id: 'GA' });
@@ -29,7 +29,7 @@ test('BUG-3: an inactive employee can be given a PIN later, which then blocks ac
   assert.equal(r.status, 201, JSON.stringify(r.data));
 });
 
-test('BUG-7: timesheet flagged_entries must agree with the entries it lists (and the review link)', { todo: 'BUG-7' }, async () => {
+test('BUG-7: timesheet flagged_entries must agree with the entries it lists (and the review link)', async () => {
   // An overnight entry that starts the day before the period is counted as flagged in the period but
   // is not in `entries`, and the "Review flagged entries" link (entries by clock_in date) shows nothing.
   const e = (await admin.post('/api/admin/employees', { first_name: 'Nite', last_name: 'Owl' })).data.employee;
@@ -49,7 +49,7 @@ test('BUG-7: timesheet flagged_entries must agree with the entries it lists (and
   assert.equal(t.flagged_entries, t.entries.filter((x) => x.flagged).length);
 });
 
-test('BUG-8: moving auto_clockout_time to an already-passed time must not retro-close people working now', { todo: 'BUG-8' }, async () => {
+test('BUG-8: moving auto_clockout_time to an already-passed time must not retro-close people working now', async () => {
   const c = srv.client();
   srv.setTime(local(2026, 12, 1, 9, 0));
   await c.post('/api/admin/login', { username: 'boss', password: 'password123' });

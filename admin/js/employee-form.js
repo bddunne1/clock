@@ -1,8 +1,9 @@
 // Add/edit employee modal, including the "Scan badge now" wedge-reader capture.
 import { post, patch, errorText, ApiError } from './api.js';
-import { h, modal, field, setError, toast } from './ui.js';
+import { h, fill, modal, field, setError, toast } from './ui.js';
 
 const IDLE_MS = 150;
+export const INACTIVE_MSG = 'Reactivate this employee to give them a badge or PIN.';
 
 /**
  * Badge field: plain text input (manual entry allowed) + "Scan badge now" capture box.
@@ -51,7 +52,12 @@ function badgeField(initial) {
     h('div.input-row', Object.assign(input, { id: 'emp-badge' }), scanBtn, removeBtn),
     capture, status,
     h('div.hint', 'Click Scan badge now, then hold the badge to the USB reader. You can also type the number.'));
-  return { wrap, input, isScanning: () => !capture.hidden };
+  const setLocked = (locked) => {
+    if (locked && !capture.hidden) { stop(); status.hidden = true; }
+    for (const el of [input, scanBtn, removeBtn]) el.disabled = locked;
+    wrap.classList.toggle('locked', locked);
+  };
+  return { wrap, input, setLocked, isScanning: () => !capture.hidden };
 }
 
 /** Resolves with the saved employee, or null if cancelled. */
@@ -72,12 +78,29 @@ export function employeeForm(emp = null) {
 
   removePin.addEventListener('change', () => { pin.disabled = removePin.checked; if (removePin.checked) pin.value = ''; });
 
+  // The server refuses a PIN/badge on an inactive employee (409 EMPLOYEE_INACTIVE) unless the same
+  // request re-activates them, so lock both fields while the Active box is off.
+  const lockHint = h('div.hint.lock-hint', { hidden: true }, INACTIVE_MSG);
+  const pinWrap = h('div.field');
+  const isLocked = () => !active.checked && (isNew || !e.active);
+  const syncLock = () => {
+    const locked = isLocked();
+    lockHint.hidden = !locked;
+    badge.setLocked(locked);
+    removePin.disabled = locked;
+    pin.disabled = locked || removePin.checked;
+    pinWrap.classList.toggle('locked', locked);
+    if (locked) fieldErr.pin.hidden = fieldErr.badge_id.hidden = true;
+  };
+  active.addEventListener('change', syncLock);
+
   const body = h('div.emp-form',
     err,
     h('div.row2', field('First name', first, errNode('first_name')), field('Last name', last, errNode('last_name'))),
     field('Employee code', code, errNode('employee_code')),
+    lockHint,
     badge.wrap, errNode('badge_id'),
-    h('div.field',
+    fill(pinWrap,
       h('label', { for: 'emp-pin' }, `PIN ${e.has_pin ? '(currently set)' : '(not set)'}`),
       Object.assign(pin, { id: 'emp-pin' }),
       e.has_pin ? h('label.check', removePin, ' Remove PIN (employee must use badge)') : null,
@@ -85,6 +108,7 @@ export function employeeForm(emp = null) {
       h('div.hint', 'Backup for a forgotten badge. Must be unique among active employees. PINs cannot be viewed, only reset.')),
     field('Personal message', message),
     h('label.check', active, ' Active (can punch in/out; inactive employees are hidden from lists)'));
+  syncLock();
 
   const showFieldErr = (k, msg) => { if (fieldErr[k]) { fieldErr[k].textContent = msg; fieldErr[k].hidden = false; } else setError(err, msg); };
   const clearErrs = () => { setError(err, null); Object.values(fieldErr).forEach((n) => { n.hidden = true; }); };
@@ -107,9 +131,11 @@ export function employeeForm(emp = null) {
         };
         if (!data.first_name) return showFieldErr('first_name', 'Required.');
         if (!data.last_name) return showFieldErr('last_name', 'Required.');
-        if (pin.value && !/^\d{4,6}$/.test(pin.value)) return showFieldErr('pin', 'PIN must be 4–6 digits.');
-        if (pin.value) data.pin = pin.value;
-        if (removePin.checked) data.pin = null;
+        const locked = isLocked();
+        if (locked) delete data.badge_id;
+        if (!locked && pin.value && !/^\d{4,6}$/.test(pin.value)) return showFieldErr('pin', 'PIN must be 4–6 digits.');
+        if (!locked && pin.value) data.pin = pin.value;
+        if (!locked && removePin.checked) data.pin = null;
         let payload = data;
         if (!isNew) {
           payload = {};
@@ -128,7 +154,8 @@ export function employeeForm(emp = null) {
           close(res.employee || true);
         } catch (ex) {
           const map = { DUPLICATE_BADGE: 'badge_id', DUPLICATE_PIN: 'pin', INVALID_PIN: 'pin', DUPLICATE_CODE: 'employee_code' };
-          if (ex instanceof ApiError && map[ex.code]) showFieldErr(map[ex.code], errorText(ex));
+          if (ex instanceof ApiError && ex.code === 'EMPLOYEE_INACTIVE') setError(err, INACTIVE_MSG);
+          else if (ex instanceof ApiError && map[ex.code]) showFieldErr(map[ex.code], errorText(ex));
           else setError(err, errorText(ex));
         } finally { btn.disabled = false; }
       } },

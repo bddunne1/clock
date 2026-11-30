@@ -5,6 +5,7 @@ import { loadSettings, saveSettings, audit } from '../services/store.js';
 import { fail, parseId } from '../services/http.js';
 import { createAdminRow, listAdmins, setAdminPassword, deleteAdmin, validateCredentials } from '../services/admins.js';
 import { runBackup, nextBackupRun, backupDirFor } from '../jobs/backup.js';
+import { noteAutoClockoutChange } from '../jobs/autoClockout.js';
 
 export function systemRouter(ctx) {
   const r = Router();
@@ -34,6 +35,7 @@ export function systemRouter(ctx) {
     );
     if (Object.keys(changed).length) {
       saveSettings(db, changed);
+      if ('auto_clockout_time' in changed) noteAutoClockoutChange(db, ctx.now());
       const before = Object.fromEntries(Object.keys(changed).map((k) => [k, current[k]]));
       audit(db, { ts: ctx.now().toISOString(), adminId: req.admin.id, action: 'settings.update', entity: 'settings', before, after: changed });
     }

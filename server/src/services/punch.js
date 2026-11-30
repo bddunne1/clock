@@ -24,7 +24,7 @@ function identify(ctx, method, value, ip) {
     if (locked) fail(429, 'LOCKED_OUT', `Too many wrong PINs. Try again in ${locked} seconds.`, { retry_after: locked });
     fail(401, 'WRONG_PIN', 'Wrong PIN. Please try again.');
   }
-  ctx.pinLimiter.reset(ip);
+  // A correct PIN does not erase earlier failures (else an own PIN could be interleaved to guess freely).
   return emp;
 }
 

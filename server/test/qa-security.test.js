@@ -174,7 +174,7 @@ describe('setup + sessions + login rate limit', () => {
     assert.equal((await c.post('/api/admin/login', { username: 'boss', password: 'password123' }, h)).status, 200);
   });
 
-  test('BUG-1: parallel wrong-password logins must not bypass the 5/min limit', { todo: 'BUG-1' }, async () => {
+  test('BUG-1: parallel wrong-password logins must not bypass the 5/min limit', async () => {
     // blockedFor() is checked before the async scrypt verify; all parallel requests pass the check
     // before any failure is recorded, so N parallel guesses all get evaluated.
     srv.setTime(local(2026, 12, 2, 9, 0));
@@ -221,7 +221,7 @@ describe('static files: traversal and leaks', () => {
     }
   });
 
-  test('BUG-5: static guard must also cover Windows NTFS aliases (ADS ::$DATA, 8.3 short names)', { todo: 'BUG-5' }, () => {
+  test('BUG-5: static guard must also cover Windows NTFS aliases (ADS ::$DATA, 8.3 short names)', () => {
     // On the Windows kiosk, express.static on NTFS resolves these to the guarded files/dirs; the guard
     // compares literal segment names. deploy copies CLAUDE.md and test/ dirs to the install dir.
     for (const p of ['/CLAUDE.md::$DATA', '/admin/test::$INDEX_ALLOCATION/smoke.mjs', '/CLAUDE~1.MD', '/admin/TEST~1/smoke.mjs']) {

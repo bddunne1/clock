@@ -50,7 +50,7 @@ describe('overlap detection', () => {
     assert.equal((await add(iso(2026, 12, 3, 9, 0), iso(2026, 12, 3, 10, 0), { reason: '   ' })).data.error, 'REASON_REQUIRED');
   });
 
-  test('BUG-4: far-future times with expanded years (+010000) must be rejected as future', { todo: 'BUG-4' }, async () => {
+  test('BUG-4: far-future times with expanded years (+010000) must be rejected as future', async () => {
     // ISO strings are compared lexically; "+010000-…" sorts before "2026-…", so the future check is skipped.
     const r = await add('+010000-01-01T09:00:00.000Z', '+010000-01-01T17:00:00.000Z');
     assert.equal(r.status, 400);
@@ -189,7 +189,7 @@ describe('CSV exports', () => {
     await admin.patch('/api/admin/settings', { rounding_minutes: 0 });
   });
 
-  test('BUG-6: punches.csv Date column should match the (rounded) Clock In date', { todo: 'BUG-6' }, async () => {
+  test('BUG-6: punches.csv Date column should match the (rounded) Clock In date', async () => {
     // Raw 23:53 rounds to 00:00 next day; Date column still says the previous day, while the timesheet
     // counts the hours on the next day.
     await admin.post('/api/admin/entries', { employee_id: weird.id, clock_in: iso(2026, 11, 28, 23, 53), clock_out: iso(2026, 11, 29, 2, 0), reason: 'x' });

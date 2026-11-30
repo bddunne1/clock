@@ -109,6 +109,30 @@ async function main() {
   await page.click('.modal-actions .btn-primary'); await settle(page);
   check(!(await page.isVisible('.modal')) && mock.S.employees.some((e) => e.badge_id === '0007776665'), 'employee created with badge');
 
+  // Inactive employee: badge/PIN locked until Active is ticked in the same edit (409 EMPLOYEE_INACTIVE otherwise)
+  await page.goto(`${ORIGIN}/admin/#/employees?active=0`); await settle(page);
+  await page.locator('tbody tr:has-text("Taylor")').locator('text=Edit').click(); await settle(page);
+  const locked = await page.evaluate(() => ['#emp-pin', '#emp-badge'].every((s) => document.querySelector(s).disabled)
+    && [...document.querySelectorAll('.modal .input-row button')].every((b) => b.disabled));
+  check(locked && await page.isVisible('.modal .lock-hint:has-text("Reactivate this employee to give them a badge or PIN.")'), 'inactive employee: PIN and badge disabled with helper line');
+  await shot(page, '20-employee-inactive-modal', { fullPage: false });
+  await page.check('.modal input[name=active]');
+  check(!(await page.isDisabled('#emp-pin')) && !(await page.isDisabled('#emp-badge')) && !(await page.isVisible('.modal .lock-hint')), 'ticking Active enables PIN and badge');
+  await page.fill('input[name=pin]', '5678');
+  await page.click('.modal-actions .btn-primary'); await settle(page);
+  const taylor = mock.S.employees.find((e) => e.last_name === 'Taylor');
+  const reactCall = mock.S.calls.filter((c) => c.method === 'PATCH' && c.path === `/api/admin/employees/${taylor.id}`).pop();
+  check(!(await page.isVisible('.modal')) && reactCall?.body.active === true && reactCall.body.pin === '5678' && taylor.active && taylor.has_pin, 're-activate + set PIN in one request');
+  // Stale form: employee deactivated elsewhere while the edit was open → server 409 mapped to the same message
+  await page.goto(`${ORIGIN}/admin/#/employees`); await settle(page);
+  await page.locator('tbody tr:has-text("Smith")').locator('text=Edit').click(); await settle(page);
+  const smith = mock.S.employees.find((e) => e.last_name === 'Smith');
+  Object.assign(smith, { active: false, badge_id: null, has_pin: false });
+  await page.fill('input[name=pin]', '2468');
+  await page.click('.modal-actions .btn-primary'); await settle(page);
+  check((await page.textContent('.modal .alert-error')).includes('Reactivate this employee to give them a badge or PIN.') && !smith.has_pin, 'EMPLOYEE_INACTIVE (409) shown as the reactivate message');
+  await page.keyboard.press('Escape');
+
   // Entries: edit flagged, reason modal on delete
   const today = new Date(); const from = new Date(today); from.setDate(from.getDate() - 30);
   const d = (x) => x.toLocaleDateString('sv-SE');
