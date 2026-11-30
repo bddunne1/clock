@@ -210,24 +210,72 @@ function Invoke-Robocopy([string]$Source, [string]$Destination, [string[]]$Extra
     if ($LASTEXITCODE -ge 8) { throw "Copying '$Source' to '$Destination' failed (robocopy exit code $LASTEXITCODE)." }
 }
 
-# Copies the app (not node_modules, data, service or .git) from $SourceRoot to $InstallDir.
+# Runtime manifest: only these folders/files go to the program folder. Development files
+# (tests, screenshots, docs, agent notes) must not be there: the web server serves the kiosk,
+# admin and shared folders, and Windows path aliases could expose extra files inside them.
+# deploy\windows is kept because the maintenance scripts (restore, reset-admin, uninstall,
+# kiosk-autostart, kiosk-launch) run from the installed copy.
+$AppCopyDirs    = @('server\src', 'kiosk', 'admin', 'shared', 'deploy\windows')
+$AppCopyFiles   = @('package.json', 'package-lock.json')
+# Never copied, and deleted from the program folder if an older install left them behind.
+$DevDirNames    = @('test', 'tests', 'screenshots', 'node_modules', '.git', '.claude', 'docs', 'memory', 'e2e')
+$DevFileNames   = @('CLAUDE.md', '.gitignore', '.gitattributes')
+# Top-level items of the program folder that are development-only.
+$DevTopLevel    = @('docs', 'memory', 'e2e', '.claude', '.git', '.github', 'test', 'tests', 'screenshots',
+                    'CLAUDE.md', 'README.md', '.gitignore', '.gitattributes')
+# Inside these folders only the listed children belong to the app; anything else is removed.
+$AppKeepChildren = @{ 'server' = @('src'); 'deploy' = @('windows') }
+
+# Deletes development files from a program folder (also cleans up older installs that copied them).
+# Never touches node_modules at the top level, the service folder, or files outside the app folders.
+function Remove-DevFiles([string]$InstallDir) {
+    if (-not (Test-Path -LiteralPath $InstallDir)) { return }
+    foreach ($n in $DevTopLevel) {
+        $p = Join-Path $InstallDir $n
+        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
+    }
+    foreach ($parent in $AppKeepChildren.Keys) {
+        $pdir = Join-Path $InstallDir $parent
+        if (-not (Test-Path -LiteralPath $pdir)) { continue }
+        $keep = $AppKeepChildren[$parent]
+        foreach ($item in @(Get-ChildItem -LiteralPath $pdir -Force)) {
+            if ($keep -notcontains $item.Name) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
+        }
+    }
+    foreach ($d in $AppCopyDirs) {
+        $root = Join-Path $InstallDir $d
+        if (-not (Test-Path -LiteralPath $root)) { continue }
+        foreach ($dir in @(Get-ChildItem -LiteralPath $root -Recurse -Force -Directory | Where-Object { $DevDirNames -contains $_.Name })) {
+            if (Test-Path -LiteralPath $dir.FullName) { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
+        }
+        foreach ($file in @(Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Object { $DevFileNames -contains $_.Name })) {
+            Remove-Item -LiteralPath $file.FullName -Force
+        }
+    }
+}
+
+# Copies only the runtime files (see $AppCopyDirs / $AppCopyFiles) from $SourceRoot to $InstallDir,
+# then removes development files that an older install may have left. node_modules (npm ci) and
+# service\ (WinSW + settings) in $InstallDir are left alone.
 function Copy-AppFiles([string]$SourceRoot, [string]$InstallDir) {
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    foreach ($d in @('server', 'kiosk', 'admin', 'shared', 'deploy')) {
+    $exclude = @('/XD') + $DevDirNames + @('/XF') + $DevFileNames
+    foreach ($d in $AppCopyDirs) {
         $src = Join-Path $SourceRoot $d
         $dst = Join-Path $InstallDir $d
         if (Test-Path -LiteralPath $src) {
-            Invoke-Robocopy $src $dst @('/XD', 'node_modules', '.git')
+            Invoke-Robocopy $src $dst $exclude
         } elseif (Test-Path -LiteralPath $dst) {
             Remove-Item -LiteralPath $dst -Recurse -Force
         }
     }
-    foreach ($f in @('package.json', 'package-lock.json')) {
+    foreach ($f in $AppCopyFiles) {
         $src = Join-Path $SourceRoot $f
         $dst = Join-Path $InstallDir $f
         if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination $dst -Force }
         elseif (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Force }
     }
+    Remove-DevFiles $InstallDir
 }
 
 # Runs "npm ci --omit=dev" (or "npm install" when there is no package-lock.json) in $InstallDir.

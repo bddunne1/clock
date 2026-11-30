@@ -56,6 +56,7 @@ try {
 
     Write-Step 'Step 3 of 5: Replacing program files'
     Invoke-Robocopy $InstallDir $previousDir @('/XD', 'node_modules', (Join-Path $InstallDir 'service'))
+    Remove-DevFiles $previousDir
     Write-Ok "Current version kept in $previousDir"
     $filesReplaced = $true
     Copy-AppFiles $sourceRoot $InstallDir
