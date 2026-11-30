@@ -1,0 +1,152 @@
+/* PunchClock kiosk. Landscape touch screen, sized in vh so 1366x768 and 1920x1080 scale alike. */
+:root {
+  --bg: #0b1220;
+  --panel: #131c2e;
+  --key: #1f2b42;
+  --key-press: #34476b;
+  --key-border: #2e3d5a;
+  --text: #f8fafc;
+  --muted: #a9b6cc;
+  --accent: #7dd3fc;
+  --ok: #2563eb;
+  --ok-press: #1d4ed8;
+  --in: #15803d;
+  --out: #c2410c;
+  --err: #b91c1c;
+  --notice-bg: #fcd34d;
+  --notice-text: #1c1402;
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; -webkit-user-select: none; user-select: none; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; height: 100%; overflow: hidden;
+  background: var(--bg); color: var(--text);
+  touch-action: none; overscroll-behavior: none;
+  -webkit-touch-callout: none;
+}
+[hidden] { display: none !important; }
+svg { fill: currentColor; }
+
+/* ---- idle layout ---------------------------------------------------- */
+.idle {
+  height: 100vh;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) min(40vw, 72vh);
+  gap: 4vw;
+  padding: 4vh 4vw;
+}
+
+.info { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.company { margin: 0 0 1vh; font-size: 5vh; font-weight: 600; color: var(--muted); letter-spacing: .01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clock { display: flex; align-items: center; font-variant-numeric: tabular-nums; line-height: .95; }
+.clock-hm { font-size: 22vh; font-weight: 700; letter-spacing: -.02em; }
+.clock-side { display: flex; flex-direction: column; justify-content: center; margin-left: 1.6vh; gap: .6vh; }
+.clock-s { font-size: 6.5vh; font-weight: 600; color: var(--muted); }
+.clock-ap { font-size: 6.5vh; font-weight: 600; }
+.date { font-size: 4.6vh; margin-top: 1.4vh; color: var(--text); }
+
+.announcement {
+  display: flex; align-items: flex-start; gap: 1.6vh;
+  margin-top: 4vh; padding: 2vh 2.6vh; border-radius: 1.6vh;
+  background: var(--notice-bg); color: var(--notice-text);
+  font-size: 3.4vh; font-weight: 600; line-height: 1.25;
+}
+.announcement svg { flex: none; width: 4.2vh; height: 4.2vh; }
+.announcement span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+
+.prompt { display: flex; align-items: center; gap: 1.6vh; margin: 5vh 0 0; font-size: 4.4vh; font-weight: 600; color: var(--accent); }
+.prompt svg { width: 5.4vh; height: 5.4vh; flex: none; }
+
+/* ---- keypad --------------------------------------------------------- */
+.pad {
+  display: flex; flex-direction: column; gap: 2vh; min-height: 0;
+  background: var(--panel); border-radius: 2.4vh; padding: 2.4vh;
+}
+.pin-box { text-align: center; }
+.pin-display { height: 7vh; display: flex; align-items: center; justify-content: center; gap: 2.2vh; }
+.dot { width: 3.4vh; height: 3.4vh; border-radius: 50%; border: .45vh solid var(--muted); }
+.dot.filled { background: var(--text); border-color: var(--text); }
+.pin-hint { font-size: 2.6vh; color: var(--muted); }
+.pin-display.has-pin + .pin-hint { visibility: hidden; }
+.shake { animation: shake .3s; }
+@keyframes shake { 25% { transform: translateX(-1.4vh); } 75% { transform: translateX(1.4vh); } }
+
+.keypad {
+  flex: 1; min-height: 0;
+  display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(5, 1fr); gap: 1.6vh;
+}
+.keypad button {
+  min-height: 64px; min-width: 64px;
+  border: .25vh solid var(--key-border); border-radius: 1.6vh;
+  background: var(--key); color: var(--text);
+  font: inherit; font-size: 6vh; font-weight: 600;
+  display: flex; align-items: center; justify-content: center;
+  cursor: pointer; transition: background .08s, transform .08s;
+}
+.keypad button.pressed { background: var(--key-press); transform: scale(.97); }
+.keypad button.fn { font-size: 3.4vh; color: var(--muted); }
+.keypad button.fn svg { width: 5vh; height: 5vh; }
+.keypad button.ok { grid-column: 1 / -1; background: var(--ok); border-color: var(--ok); font-size: 4.6vh; letter-spacing: .06em; }
+.keypad button.ok.pressed { background: var(--ok-press); }
+.keypad button:disabled { opacity: .35; cursor: default; }
+.keypad button:focus { outline: none; }
+.keypad.disabled { opacity: .5; }
+
+/* ---- hidden admin entry --------------------------------------------- */
+.admin-link {
+  position: fixed; left: .8vh; bottom: .8vh; width: 48px; height: 48px;
+  display: flex; align-items: center; justify-content: center;
+  color: var(--muted); opacity: .22; z-index: 5;
+}
+.admin-link svg { width: 26px; height: 26px; }
+
+/* ---- result (confirm / error) --------------------------------------- */
+.result {
+  position: fixed; inset: 0; z-index: 10;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  color: #fff; text-align: center; padding: 4vh 6vw 9vh;
+}
+.result-in { background: var(--in); }
+.result-out { background: var(--out); }
+.result-error { background: var(--err); }
+.result-body { display: flex; flex-direction: column; align-items: center; gap: 1.2vh; max-width: 80vw; }
+.result-icon svg { width: 12vh; height: 12vh; }
+.result-title { font-size: 9vh; font-weight: 800; letter-spacing: .04em; line-height: 1.05; }
+.result-name { font-size: 12vh; font-weight: 700; line-height: 1.05; max-width: 80vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.result-time { font-size: 7vh; font-weight: 600; font-variant-numeric: tabular-nums; }
+.result-detail { font-size: 4.4vh; font-weight: 500; line-height: 1.3; max-width: 70vw; }
+.result-error .result-detail { font-size: 5vh; margin-top: 1vh; }
+.result-note {
+  margin-top: 1.4vh; padding: 1.6vh 3vh; border-radius: 1.6vh; max-width: 70vw;
+  background: rgba(0, 0, 0, .22); font-size: 3.6vh; line-height: 1.3;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
+}
+.result-message { font-weight: 600; }
+.result-announcement { background: var(--notice-bg); color: var(--notice-text); font-weight: 600; }
+.result-foot { position: absolute; bottom: 4vh; font-size: 2.6vh; opacity: .85; }
+.result-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 1.2vh; background: rgba(0, 0, 0, .2); }
+.result-bar-fill { height: 100%; background: rgba(255, 255, 255, .75); transform-origin: left center; }
+
+/* ---- overlays ------------------------------------------------------- */
+.busy {
+  position: fixed; inset: 0; z-index: 20;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh;
+  background: rgba(11, 18, 32, .7); font-size: 4.4vh; font-weight: 600;
+}
+.offline {
+  position: fixed; inset: 0; z-index: 30;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--bg);
+}
+.offline-card { display: flex; flex-direction: column; align-items: center; gap: 3vh; text-align: center; max-width: 56vw; }
+.offline-title { font-size: 7vh; font-weight: 700; }
+.offline-text { font-size: 3.6vh; color: var(--muted); line-height: 1.35; }
+
+.spinner {
+  width: 10vh; height: 10vh; border-radius: 50%;
+  border: 1vh solid rgba(255, 255, 255, .2); border-top-color: var(--accent);
+  animation: spin .9s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }

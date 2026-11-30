@@ -1,0 +1,209 @@
+// Kiosk end-to-end check against mocked /api (no backend needed).
+// Run: node kiosk/test/e2e-mock.cjs [screenshot-dir]
+// Needs the playwright package resolvable (globally installed in the dev container).
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const os = require('os');
+const assert = require('assert/strict');
+const { chromium } = require('playwright');
+
+const ROOT = path.resolve(__dirname, '..');
+const OUT = path.resolve(process.argv[2] || path.join(os.tmpdir(), 'kiosk-shots'));
+fs.mkdirSync(OUT, { recursive: true });
+
+const TYPES = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.svg': 'image/svg+xml' };
+const server = http.createServer((req, res) => {
+  let p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (p.endsWith('/')) p += 'index.html';
+  const f = path.join(ROOT, path.normalize(p));
+  if (!f.startsWith(ROOT) || !fs.existsSync(f) || fs.statSync(f).isDirectory()) { res.writeHead(404); return res.end(); }
+  res.writeHead(200, { 'Content-Type': TYPES[path.extname(f)] || 'application/octet-stream' });
+  fs.createReadStream(f).pipe(res);
+});
+
+const mock = {
+  statusFail: false,
+  status: { company_name: 'Acme Plumbing', announcement: 'Holiday party Friday at 4 PM in the break room. Wear something festive!',
+    server_time: '2026-11-30T14:02:11.000Z', confirm_seconds: 30 },
+  punch: null, // { status, body } | 'abort'
+  punches: [],
+};
+
+const emp = { id: 7, first_name: 'Maria', last_name: 'Lopez' };
+const IN = { status: 200, body: { action: 'IN', time: '2026-11-30T14:02:11.000Z', entry_id: 41, employee: emp,
+  message: 'Welcome back, Maria! Safety training is Thursday.', announcement: 'Holiday party Friday at 4 PM.', hours_today: 0 } };
+const OUT_ = { status: 200, body: { action: 'OUT', time: '2026-11-30T22:17:00.000Z', entry_id: 41, employee: emp,
+  message: null, announcement: null, hours_today: 8.25 } };
+const err = (status, error, extra = {}) => ({ status, body: { error, message: 'server text', ...extra } });
+
+(async () => {
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const base = `http://127.0.0.1:${server.address().port}/`;
+  const browser = await chromium.launch();
+  const failures = [];
+  const check = async (name, fn) => {
+    try { await fn(); console.log('ok  ', name); }
+    catch (e) { failures.push(name); console.log('FAIL', name, '\n     ', e.message.split('\n')[0]); }
+  };
+
+  async function newPage(width, height) {
+    const ctx = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: 1, hasTouch: true });
+    const page = await ctx.newPage();
+    page.on('pageerror', (e) => failures.push('pageerror: ' + e.message));
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) failures.push('console: ' + m.text()); });
+    await page.route('**/api/kiosk/status', (route) => mock.statusFail
+      ? route.abort('connectionrefused')
+      : route.fulfill({ json: mock.status }));
+    await page.route('**/api/kiosk/punch', (route) => {
+      mock.punches.push(JSON.parse(route.request().postData()));
+      if (mock.punch === 'abort') return route.abort('connectionrefused');
+      return route.fulfill({ status: mock.punch.status, json: mock.punch.body });
+    });
+    await page.goto(base);
+    await page.waitForFunction(() => document.getElementById('company').textContent.includes('Acme'));
+    return page;
+  }
+  const shot = (page, name) => page.screenshot({ path: path.join(OUT, name + '.png') });
+  const dots = (page) => page.locator('#pin-display .dot.filled').count();
+  const dismiss = async (page) => { await page.keyboard.press('Escape'); await page.waitForSelector('#result', { state: 'hidden' }); };
+  const resultTitle = (page) => page.locator('#result-title').textContent();
+
+  for (const [w, h] of [[1920, 1080], [1366, 768]]) {
+    const page = await newPage(w, h);
+    const tag = `${w}x${h}`;
+
+    await check(`${tag} idle`, async () => {
+      assert.equal(await page.locator('#announcement').isVisible(), true);
+      assert.match(await page.locator('#clock-hm').textContent(), /^2:0[2-9]$/, 'clock synced to server_time');
+      const box = await page.locator('[data-key="5"]').boundingBox();
+      assert.ok(box.width >= 64 && box.height >= 64, 'key >= 64px: ' + JSON.stringify(box));
+      const sw = await page.evaluate(() => document.documentElement.scrollWidth);
+      assert.ok(sw <= w, 'no horizontal overflow');
+      await shot(page, `${tag}-idle`);
+    });
+
+    await check(`${tag} PIN entry via touch`, async () => {
+      for (const k of ['1', '2', '3']) await page.locator(`[data-key="${k}"]`).tap();
+      assert.equal(await dots(page), 3);
+      assert.equal(await page.locator('[data-key="ok"]').isDisabled(), true);
+      await page.locator('[data-key="4"]').tap();
+      assert.equal(await page.locator('[data-key="ok"]').isDisabled(), false);
+      await shot(page, `${tag}-pin-entry`);
+    });
+
+    await check(`${tag} PIN OK -> clocked in`, async () => {
+      mock.punch = IN; mock.punches = [];
+      await page.locator('[data-key="ok"]').tap();
+      await page.waitForSelector('#result.result-in');
+      assert.deepEqual(mock.punches, [{ method: 'pin', value: '1234' }]);
+      assert.equal(await resultTitle(page), 'CLOCKED IN');
+      assert.equal(await page.locator('#result-name').textContent(), 'Maria');
+      assert.equal(await page.locator('#result-message').isVisible(), true);
+      assert.equal(await dots(page), 0, 'PIN cleared after submit');
+      await shot(page, `${tag}-clocked-in`);
+      await dismiss(page);
+    });
+
+    await check(`${tag} badge burst + Enter -> clocked out`, async () => {
+      mock.punch = OUT_; mock.punches = [];
+      await page.keyboard.type('0012345678', { delay: 5 });
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#result.result-out');
+      assert.deepEqual(mock.punches, [{ method: 'badge', value: '0012345678' }]);
+      assert.equal(await resultTitle(page), 'CLOCKED OUT');
+      assert.match(await page.locator('#result-detail').textContent(), /8\.25 hours today/);
+      assert.equal(await page.locator('#result-message').isVisible(), false);
+      await shot(page, `${tag}-clocked-out`);
+      await dismiss(page);
+    });
+
+    await check(`${tag} badge burst without Enter`, async () => {
+      mock.punch = IN; mock.punches = [];
+      await page.keyboard.type('A1B2C3D4', { delay: 5 });
+      await page.waitForSelector('#result.result-in');
+      assert.deepEqual(mock.punches, [{ method: 'badge', value: 'A1B2C3D4' }]);
+      await dismiss(page);
+    });
+
+    await check(`${tag} slow keyboard typing -> PIN digits`, async () => {
+      mock.punch = IN; mock.punches = [];
+      await page.keyboard.type('98765', { delay: 150 });
+      await page.waitForTimeout(150);
+      assert.equal(mock.punches.length, 0);
+      assert.equal(await dots(page), 5);
+      await page.keyboard.press('Backspace');
+      await page.waitForTimeout(80);
+      assert.equal(await dots(page), 4);
+      await page.keyboard.press('Enter');
+      await page.waitForSelector('#result.result-in');
+      assert.deepEqual(mock.punches, [{ method: 'pin', value: '9876' }]);
+      await dismiss(page);
+    });
+
+    const errors = [
+      ['UNKNOWN_BADGE', err(404, 'UNKNOWN_BADGE'), 'badge', /Badge not recognized/],
+      ['WRONG_PIN', err(401, 'WRONG_PIN'), 'pin', /Wrong PIN/],
+      ['INACTIVE', err(403, 'INACTIVE'), 'badge', /Account inactive/],
+      ['TOO_SOON', err(409, 'TOO_SOON'), 'badge', /Already punched/],
+      ['LOCKED_OUT', err(429, 'LOCKED_OUT', { retry_after: 30 }), 'pin', /Too many wrong PINs/],
+      ['BAD_REQUEST', err(400, 'BAD_REQUEST'), 'badge', /Something went wrong/],
+      ['SERVER_500', { status: 500, body: { error: 'INTERNAL', message: 'boom' } }, 'badge', /Something went wrong/],
+    ];
+    for (const [name, resp, how, re] of errors) {
+      if (w !== 1920 && !['UNKNOWN_BADGE', 'LOCKED_OUT'].includes(name)) continue;
+      await check(`${tag} error ${name}`, async () => {
+        mock.punch = resp;
+        if (how === 'badge') await page.keyboard.type('99990000\n', { delay: 4 });
+        else { for (const k of ['5', '5', '5', '5', 'ok']) await page.locator(`[data-key="${k}"]`).tap(); }
+        await page.waitForSelector('#result.result-error');
+        assert.match(await resultTitle(page), re);
+        if (name === 'LOCKED_OUT') assert.match(await page.locator('#result-detail').textContent(), /Try again in (30|29) seconds/);
+        await shot(page, `${tag}-error-${name}`);
+        await dismiss(page);
+      });
+    }
+
+    await check(`${tag} network failure -> error + Reconnecting overlay`, async () => {
+      mock.punch = 'abort'; mock.statusFail = true;
+      await page.keyboard.type('12121212\n', { delay: 4 });
+      await page.waitForSelector('#result.result-error');
+      assert.match(await resultTitle(page), /Can't reach/);
+      await shot(page, `${tag}-error-NETWORK`);
+      assert.equal(await page.locator('#offline').isVisible(), false, 'error stays readable first');
+      await dismiss(page);
+      await page.waitForSelector('#offline', { state: 'visible' });
+      assert.match(await page.locator('#offline-title').textContent(), /Reconnecting/);
+      await shot(page, `${tag}-reconnecting`);
+      // input ignored while offline
+      mock.punches = [];
+      await page.keyboard.type('34343434\n', { delay: 4 });
+      await page.waitForTimeout(200);
+      assert.equal(mock.punches.length, 0);
+      // recovery within one retry interval
+      mock.statusFail = false;
+      await page.waitForSelector('#offline', { state: 'hidden', timeout: 5000 });
+    });
+
+    await check(`${tag} announcement refresh + empty announcement hides banner`, async () => {
+      mock.status = { ...mock.status, announcement: '' };
+      mock.statusFail = true; mock.punch = 'abort';
+      await page.keyboard.type('56565656\n', { delay: 4 });
+      await dismiss(page);                                     // forces a status check
+      await page.waitForSelector('#offline', { state: 'visible' });
+      mock.statusFail = false;
+      await page.waitForSelector('#offline', { state: 'hidden', timeout: 5000 });
+      assert.equal(await page.locator('#announcement').isVisible(), false);
+      await shot(page, `${tag}-idle-no-announcement`);
+      mock.status = { ...mock.status, announcement: 'Holiday party Friday at 4 PM in the break room. Wear something festive!' };
+    });
+
+    await page.context().close();
+  }
+
+  await browser.close();
+  server.close();
+  console.log(`\nscreenshots: ${OUT}`);
+  if (failures.length) { console.log('FAILURES:\n  ' + failures.join('\n  ')); process.exit(1); }
+  console.log('all passed');
+})().catch((e) => { console.error(e); process.exit(1); });
