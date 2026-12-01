@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-01 · Session 1 (P3.5 done)
+Updated: 2026-12-01 · Session 1 (holidays done)
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -9,17 +9,17 @@ Updated: 2026-12-01 · Session 1 (P3.5 done)
 - [x] P2 Integrate: backlog fixes + real-server e2e (kiosk, admin)
 - [x] P3 QA: round 1 (8 bugs) + round 2 (10 bugs) all fixed; tests are regression guards
 - [x] P3.5 Leftovers: kiosk announcement 3 lines; company_name ≤ 80
-- [ ] P3.6 Holidays feature (API.md "Holidays", SCHEMA 003): backend → admin-ui + kiosk-ui
+- [x] P3.6 Holidays: calendar, paid hours for active staff (not in OT), payroll CSV Holiday Hours, kiosk line
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-P3.6 holidays running (backend first, then admin-ui + kiosk-ui). Then P4 with user.
+Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output first. Remind: payroll import mapping needs the new Holiday Hours column.
 
 ## Backlog
 - Badge timing (50ms/100ms/4 chars) + leading zeros: tune after user's Notepad test.
 
 ## Tests
-`npm test` (235) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. All green at end of session 1.
+`npm test` (250) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. All green at end of session 1.
 
 ## Open questions for user
 - RFID reader output in Notepad (number + Enter? leading zeros?).
