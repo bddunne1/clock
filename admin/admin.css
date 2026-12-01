@@ -241,6 +241,16 @@ dl.summary dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .ts-week th.outside, .ts-week td.zero { color: var(--muted); opacity: 0.6; }
 .ts-emp-total { text-align: right; margin-top: var(--space-2); color: var(--muted); }
 .ts-emp-total strong { color: var(--text); }
+.ts-worked { color: var(--muted); }
+/* Holidays (P3.6): quiet, no state color; a name under the date and a thin top rule on the day */
+.ts-holidays { margin: 0 0 var(--space-4); font-size: var(--fs-1); max-width: 90ch; overflow-wrap: anywhere; }
+.ts-week th.hol { box-shadow: inset 0 2px 0 var(--text); color: var(--text); }
+.ts-hol-name { font-size: 12px; font-weight: 600; white-space: normal; max-width: 9ch; margin-left: auto; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.ts-hol-row td { border-bottom: 0; }
+.table td.zero { color: var(--muted); }
+.page-help { max-width: 72ch; margin: calc(-1 * var(--space-2)) 0 var(--space-4); }
+.table tr.past td { color: var(--muted); }
+.deactivated-at { margin-top: var(--space-1); }
 .signatures { display: flex; gap: 40px; margin-top: 28px; }
 .sig { flex: 1; font-size: 12px; }
 .sig-line { border-bottom: 1px solid #000; height: 28px; margin-bottom: 4px; }
@@ -290,6 +300,8 @@ dl.summary dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .ts-emp { border-top: 0; padding-top: 0; margin-top: 0; break-before: page; page-break-before: always; }
   .ts-week, .ts-emp-total, .signatures { break-inside: avoid; }
   .ts-week th.outside, .ts-week td.zero { color: #888 !important; }
+  .ts-week th.hol { box-shadow: inset 0 2px 0 #000 !important; }
+  .ts-hol-name { font-size: 10px; -webkit-line-clamp: unset; display: block; }
   .alert { border: 1px solid #999; border-left: 3px solid #000; }
   .sig { color: #444 !important; }
   .sig-line { border-bottom: 1px solid #000; }
