@@ -13,12 +13,15 @@ export function timeParts(d) {
 }
 
 // ---- idle info ---------------------------------------------------------
-export function setStatus({ company_name, announcement }) {
+export function setStatus({ company_name, announcement, holiday }) {
   $('company').textContent = company_name || 'Time Clock';
   document.title = company_name ? `${company_name} time clock` : 'Time clock';
   const a = (announcement || '').trim();
   $('announcement-text').textContent = a;
   $('announcement').hidden = !a;
+  const h = holiday && typeof holiday.name === 'string' ? holiday.name.trim() : '';
+  $('holiday').textContent = h ? `${h}: office holiday` : '';
+  $('holiday').hidden = !h;
 }
 
 // ---- clock -------------------------------------------------------------

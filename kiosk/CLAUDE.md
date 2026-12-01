@@ -28,4 +28,5 @@ Done / screenshots checked / contract proposals / open issues.
 - Keypad digits and idle date use --font-display 700 (Atkinson Next only has a slashed zero); Atkinson for everything else.
 - Inactive test employee is created with active:false (PATCH-deactivate clears badge → UNKNOWN_BADGE). Server death is only noticed on a punch or the 60 s poll.
 - 200-char prose fills ~3 full lines at 1366×768 (no slack); caps-heavy/wide text could hit the clamp (ellipsis).
+- P3.6 holiday: status.holiday {name}|null -> #holiday under #date, "<name>: office holiday" (body face, 3.2vh, --muted, 1 line ellipsis); badge-prompt margin 7vh->5vh while shown. Set in screens.setStatus. e2e-mock: holiday line checks ±ANN200 at both sizes (color/font/stacking/keypad unchanged/punch works/null hides). e2e-real doesn't cover holiday yet.
 - Todo: Edge autoplay flag; real RFID timing.

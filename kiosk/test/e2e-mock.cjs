@@ -27,7 +27,7 @@ const server = http.createServer((req, res) => {
 const mock = {
   statusFail: false,
   status: { company_name: 'Acme Plumbing', announcement: 'Holiday party Friday at 4 PM in the break room. Wear something festive!',
-    server_time: '2026-11-30T14:02:11.000Z', confirm_seconds: 30 },
+    server_time: '2026-11-30T14:02:11.000Z', confirm_seconds: 30, holiday: null },
   punch: null, // { status, body } | 'abort'
   punches: [],
 };
@@ -84,6 +84,7 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
 
     await check(`${tag} idle`, async () => {
       assert.equal(await page.locator('#announcement').isVisible(), true);
+      assert.equal(await page.locator('#holiday').isVisible(), false, 'no holiday line when holiday is null');
       assert.match(await page.locator('#clock-hm').textContent(), /^2:0[2-9]$/, 'clock synced to server_time');
       const box = await page.locator('[data-key="5"]').boundingBox();
       assert.ok(box.width >= 64 && box.height >= 64, 'key >= 64px: ' + JSON.stringify(box));
@@ -270,6 +271,67 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
         await p.context().close();
       }
     });
+
+    // P3.6: status.holiday -> quiet muted line under the date (body face); layout holds with a 200-char
+    // announcement; punching still works; holiday back to null hides the line on the next poll.
+    for (const [annTag, ann] of [['', null], ['-announcement-200', ANN200]]) {
+      await check(`${tag} holiday line under the date${annTag}`, async () => {
+        const prev = mock.status;
+        mock.status = { ...mock.status, holiday: { name: 'Thanksgiving' }, ...(ann ? { announcement: ann } : {}) };
+        const p = await newPage(w, h);
+        try {
+          const hl = p.locator('#holiday');
+          assert.equal(await hl.isVisible(), true);
+          assert.equal(await hl.textContent(), 'Thanksgiving: office holiday');
+          const style = await p.evaluate(() => {
+            const cs = (sel) => getComputedStyle(document.querySelector(sel));
+            const root = getComputedStyle(document.documentElement);
+            const rgb = (c) => { const d = document.createElement('div'); d.style.color = c; document.body.append(d);
+              const v = getComputedStyle(d).color; d.remove(); return v; };
+            return { color: cs('#holiday').color, muted: rgb(root.getPropertyValue('--muted').trim()),
+              font: cs('#holiday').fontFamily, body: cs('body').fontFamily,
+              clipped: document.querySelector('#holiday').scrollWidth > document.querySelector('#holiday').clientWidth };
+          });
+          assert.equal(style.color, style.muted, '--muted color');
+          assert.equal(style.font, style.body, 'body face');
+          assert.equal(style.clipped, false, 'holiday text not truncated');
+          const box = (sel) => p.locator(sel).boundingBox();
+          const [date, hol, prompt, keypad] = await Promise.all(['#date', '#holiday', '.badge-prompt', '#keypad'].map(box));
+          assert.ok(date.y + date.height <= hol.y + 0.5, 'holiday below date');
+          assert.ok(hol.y + hol.height <= prompt.y, 'holiday above badge prompt');
+          if (ann) {
+            const strip = await box('#announcement');
+            assert.ok(prompt.y + prompt.height <= strip.y, `badge prompt (bottom ${prompt.y + prompt.height}) above strip (top ${strip.y})`);
+            assert.ok(strip.y + strip.height <= h + 0.5, 'strip inside viewport');
+          }
+          assert.deepEqual(keypad, idleKeypad[tag], 'keypad unaffected by holiday line');
+          assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= w, 'no horizontal overflow');
+          await shot(p, `${tag}-idle-holiday${annTag}`);
+
+          // punching works normally on a holiday
+          mock.punch = IN;
+          for (const k of ['1', '2', '3', '4', 'ok']) await p.locator(`[data-key="${k}"]`).tap();
+          await p.waitForSelector('#result.result-in');
+          assert.match(await p.locator('#result-title').textContent(), /in/i);
+          await p.keyboard.press('Escape'); await p.waitForSelector('#result', { state: 'hidden' });
+          assert.equal(await hl.isVisible(), true, 'holiday line still shown after a punch');
+
+          // holiday cleared -> hidden after the next status check (a network error + dismiss forces one)
+          mock.status = { ...mock.status, holiday: null };
+          mock.statusFail = true; mock.punch = 'abort';
+          for (const k of ['1', '2', '3', '4', 'ok']) await p.locator(`[data-key="${k}"]`).tap();
+          await p.waitForSelector('#result.result-error');
+          await p.keyboard.press('Escape');
+          await p.waitForSelector('#offline', { state: 'visible' });
+          mock.statusFail = false;
+          await p.waitForSelector('#offline', { state: 'hidden', timeout: 5000 });
+          assert.equal(await hl.isVisible(), false, 'holiday line hidden once holiday is null');
+        } finally {
+          mock.status = prev; mock.statusFail = false; mock.punch = null;
+          await p.context().close();
+        }
+      });
+    }
   }
 
   await browser.close();
