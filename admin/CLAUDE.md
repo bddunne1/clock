@@ -21,19 +21,19 @@ Done / views checked / contract proposals / open issues.
 - Layout: `js/router.js` (hash routes + auth/setup guard; `placeFocus()` after render: [autofocus] field or #view, never
   while a modal is open or when the view already focused something), `js/state.js`, `js/api.js` (friendly errors, 401 →
   #/login, `downloadCsv`), `js/ui.js`, `js/time.js`, `js/entry-actions.js`, `js/employee-form.js` (scan: Enter/150 ms idle).
-- ui.js: h(), fill(), table, modal (stack; focus trap Tab/Shift+Tab; `#app.inert` + lower modals inert; Esc only closes the
-  top one; focus returns), `modalOpen()`, askReason, toast, `csvLink`, `authFrame`, `badge(text, kind)`,
-  `clip(text, 40)`, `select()` (labels >48 chars clipped; 3rd tuple item = full-text option title), `nameCell(text, {lines, tag, attrs})`.
-- Long user text (P3 R2): name/code/message cells use `nameCell` → `.clamp` (wraps anywhere, 2 lines or `.clamp-1`, ellipsis,
-  title tooltip, 12ch–34ch; print unclamps). Employee selects use `clip(fullName(e))`. Modal title clamps at 3 lines, × is flex:none.
-  `td.text` + audit diff `li` wrap anywhere (global `li` is break-word: it must not win inside cells). Audit "Who" = `nameCell` 1 line.
-  Verified no page/table h-scroll at 1366/1024 with 100-char names (dashboard, employees, entries, timesheets, exports, audit).
-- Table column classes: `num`, `text` (wraps), `opt` (hidden <1180 px), `actions`, `name`, `code`, `msg`. Ideas: audit date filter; CSV import.
-- Settings: announcement maxlength 200 (server limit) + live `n / 200` counter + "Kiosk preview" (3-line clamp, 30em ≈ kiosk
-  line length at 1366×768) + "Too long for the kiosk" note. Field errors (400 INVALID_SETTING with `field`, e.g. backup_dir)
-  show inline `#err-<key>` + aria-invalid + focus; cleared on input. OT threshold input: step 1, min 1, max 168 (whole hours).
-- Dashboard: flagged list `entries?flagged=1` (no dates). CSV links check GET /api/admin/me first.
-  Employee form: inactive + Active unticked → badge/PIN locked with `.lock-hint` (`INACTIVE_MSG`); 409 EMPLOYEE_INACTIVE same msg.
-- Tests: `node admin/test/smoke.mjs [outDir]` (54 checks incl. focus trap/inert, login focus, counter/preview, backup_dir
-  inline error, long names @1366/1024; mock `test/mock-api.mjs`). `node admin/test/e2e-real.mjs [outDir]` (~40 checks, real
-  server, ~3.5 min, waits for a minute tick; waits for midnight if <20 min away). QA: `TZ=America/Chicago node e2e/qa2-ui.e2e.mjs`.
+- ui.js: h(), fill(), table, modal (stack, focus trap, `#app.inert`, Esc closes top, focus returns), `modalOpen()`, askReason,
+  confirmBox, toast, `csvLink`, `authFrame`, `badge(text, kind)`, `clip()`, `select()` (3rd tuple = option title), `nameCell()`.
+- Long user text: `nameCell` → `.clamp` (2 lines/`.clamp-1`, tooltip, print unclamps); selects use `clip()`; modal title clamps 3 lines.
+  No page/table h-scroll at 1366/1024 with 100-char names (dashboard, employees, entries, timesheets, exports, audit, holidays).
+- Table column classes: `num`, `text` (wraps), `opt` (hidden <1180 px), `actions`, `name`, `code`, `msg`; `tr.past`/`td.zero` muted.
+- Holidays (P3.6): `#/holidays` (nav under Settings), `views/holidays.js`: year select (±2 yrs, `?year=`), table, add/edit modal
+  (date, name ≤60, hours default 8 step 0.25; DUPLICATE_HOLIDAY → `#hol-err-date`, INVALID_HOLIDAY → `#hol-err-<field>`), confirmBox delete.
+  Timesheets: regular/OT/total = worked; summary adds Holiday + "Paid total" (`paid_total`, fallback total+holiday); `.ts-holidays`
+  line; week grid: `th.hol` + `.ts-hol-name` (name from day.holiday_name or data.holidays), `tr.ts-hol-row`, Holiday/Paid cols.
+  Exports mention Holiday Hours; employee modal shows `.deactivated-at` for inactive; list "Inactive" badge title has the date.
+- Settings: announcement ≤200 + live counter + kiosk preview (3-line clamp). 400 INVALID_SETTING `field` → inline `#err-<key>`
+  (aria-invalid, focus, cleared on input). OT threshold step 1, 1–168.
+- Dashboard: flagged list `entries?flagged=1`. CSV links check /api/admin/me first. Employee form: inactive + Active unticked → badge/PIN locked with `.lock-hint` (`INACTIVE_MSG`); 409 EMPLOYEE_INACTIVE same msg.
+- Tests: `node admin/test/smoke.mjs [outDir]` (~76 checks incl. holidays CRUD/errors, timesheet holiday cols + print; mock
+  `test/mock-api.mjs` seeds "Founders Day" on a weekday of the last full period). `node admin/test/e2e-real.mjs [outDir]` (46 checks,
+  real server, ~4 min; adds a 7.5 h holiday today, checks timesheet + payroll.csv). QA: `TZ=America/Chicago node e2e/qa2-ui.e2e.mjs`.

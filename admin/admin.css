@@ -127,7 +127,8 @@ input:disabled:hover, textarea:disabled:hover { border-color: var(--rule); }
 .table th { background: var(--panel); color: var(--muted); font-size: var(--fs-1); font-weight: 600; padding-top: 9px; padding-bottom: 9px; }
 .table tbody tr:hover { background: var(--panel); } .table tr.clickable { cursor: pointer; } .table tr.empty:hover { background: none; }
 .table tr.empty td { color: var(--muted); padding: var(--space-6) var(--space-3); }
-.table tr.inactive td, .table tr.past td, .table tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--out); }
+.table tr.inactive td, .table tr.past td, .table td.zero { color: var(--muted); }
+.table tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--out); }
 .table .num { text-align: right; }
 .table .actions { text-align: right; white-space: nowrap; width: 1%; }
 .table .actions .btn { margin-left: var(--space-1); }

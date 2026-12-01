@@ -166,7 +166,8 @@ async function main() {
   await shot(page, '09-entry-add-modal', { fullPage: false });
   await page.keyboard.press('Escape');
 
-  // Timesheets + print
+  // Timesheets + print (Taylor was re-activated above: make them inactive since before the mock holiday again)
+  Object.assign(mock.S.employees.find((e) => e.last_name === 'Taylor'), { active: false, has_pin: false, deactivated_at: new Date(Date.now() - 40 * 86400e3).toISOString() });
   await page.goto(`${ORIGIN}/admin/#/timesheets`); await settle(page);
   await page.selectOption('select[name=period]', { index: 1 }); await settle(page); // last full period has data
   await page.check('text=Show punches'); await settle(page);
