@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-11-30 · end of Session 1 (P3 done)
+Updated: 2026-12-01 · Session 1 (P3.5 done)
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -8,19 +8,17 @@ Updated: 2026-11-30 · end of Session 1 (P3 done)
 - [x] UI v2 "Night shift" redesign (docs/DESIGN.md, shared/tokens.css)
 - [x] P2 Integrate: backlog fixes + real-server e2e (kiosk, admin)
 - [x] P3 QA: round 1 (8 bugs) + round 2 (10 bugs) all fixed; tests are regression guards
-- [ ] P3.5 Tiny leftovers (below), can run in parallel
+- [x] P3.5 Leftovers: kiosk announcement 3 lines; company_name ≤ 80
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Do P3.5 leftovers (kiosk-ui + backend, small), then walk the user through P4 using deploy/README.md. Ask user for reader output first.
+Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output first.
 
-## P3.5 leftovers
-- kiosk-ui: announcement strip shows up to 3 lines (decision; admin preview uses 3). Keep tests green.
-- backend: company_name max length → 80 (admin input already caps at 80); test it.
+## Backlog
 - Badge timing (50ms/100ms/4 chars) + leading zeros: tune after user's Notepad test.
 
 ## Tests
-`npm test` (234) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. All green at end of session 1.
+`npm test` (235) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. All green at end of session 1.
 
 ## Open questions for user
 - RFID reader output in Notepad (number + Enter? leading zeros?).

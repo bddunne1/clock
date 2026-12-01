@@ -11,5 +11,5 @@
 
 ## To resume
 1. Read `memory/STATUS.md` only.
-2. Spawn kiosk-ui + backend for the P3.5 leftovers (parallel), commit, run `npm run test:all`.
+2. P3.5 leftovers are done (test:all green 2026-12-01).
 3. P4 needs the user at the Windows PC: follow deploy/README.md together; collect the RFID Notepad output and tune kiosk/js/badge-reader.js timings via kiosk-ui; fix install issues via deploy.
