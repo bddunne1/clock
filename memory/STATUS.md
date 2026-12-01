@@ -25,5 +25,8 @@ Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output
 - RFID reader output in Notepad (number + Enter? leading zeros?).
 - May override QA round 2 product calls in DECISIONS.md (PIN fallback for fast typists, 200-char announcement, last-write-wins, whole-hour OT threshold).
 
+## Demo
+Clickable demo artifact: https://claude.ai/artifact/7fDyzyRu9VE7B8nHpU92mz · rebuild `node demo/build.mjs <out>` (real kiosk+admin UI, fake in-browser API from admin/test/mock-api.mjs), publish the out dir.
+
 ## Where things are
 Spec `docs/SPEC.md` · API `docs/API.md` ("Reporting semantics", "QA round 2 rules") · DB `docs/SCHEMA.md` · design `docs/DESIGN.md` · decisions `memory/DECISIONS.md` · handoff `memory/HANDOFF.md`
