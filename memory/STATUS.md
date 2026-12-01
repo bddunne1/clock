@@ -13,7 +13,7 @@ Updated: 2026-12-01 · Session 2 (P4 walkthrough started; npm ci needed in fresh
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output first. Remind: payroll import mapping needs the new Holiday Hours column.
+Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output first. Remind: payroll import mapping needs the new Holiday Hours column. Backups → Kiosk user's OneDrive folder (decided).
 
 ## Backlog
 - Badge timing (50ms/100ms/4 chars) + leading zeros: tune after user's Notepad test.
@@ -23,7 +23,6 @@ Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output
 
 ## Open questions for user
 - RFID reader output in Notepad (number + Enter? leading zeros?).
-- Backups: USB/OneDrive OK? (service runs as LocalSystem; network share needs a service account.)
 - May override QA round 2 product calls in DECISIONS.md (PIN fallback for fast typists, 200-char announcement, last-write-wins, whole-hour OT threshold).
 
 ## Where things are
