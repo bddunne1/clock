@@ -62,7 +62,7 @@ h1, h2, p { margin: 0; font: inherit; }
   font-size: 3.2vh; line-height: 1.35;
 }
 .announcement span {
-  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; /* 3 lines: fits a 200-char announcement (admin preview matches) */
   overflow: hidden; overflow-wrap: anywhere; max-width: 62ch;
 }
 
@@ -175,6 +175,7 @@ h1, h2, p { margin: 0; font: inherit; }
   width: min(100%, 62ch); font-size: 3.2vh; line-height: 1.35;
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere;
 }
+.result-announcement { -webkit-line-clamp: 3; } /* same 3 lines as the idle strip; manager note stays at 2 */
 .result-detail + .result-note, .result-time + .result-note { margin-top: 4vh; }
 
 /* errors: no name or time; the heading is what happened, the line is what to do */

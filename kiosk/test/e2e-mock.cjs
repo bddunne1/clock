@@ -250,9 +250,11 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= w, 'no horizontal overflow');
         await shot(p, `${tag}-idle-announcement-200`);
 
-        mock.punch = { status: 200, body: { ...IN.body, announcement: ANN200 } };
+        // tallest confirmation: clock-out (hours line) + manager note + max announcement
+        mock.punch = { status: 200, body: { ...OUT_.body, announcement: ANN200,
+          message: 'Great work this week, Maria! Please stop by the front office before Friday to sign your updated safety form.' } };
         for (const k of ['1', '2', '3', '4', 'ok']) await p.locator(`[data-key="${k}"]`).tap();
-        await p.waitForSelector('#result.result-in');
+        await p.waitForSelector('#result.result-out');
         await p.waitForTimeout(400); // stamp animation
         const r = await lines('#result-announcement');
         assert.ok(r.lines <= 3 && r.clipped <= 1, `confirmation announcement ${JSON.stringify(r)}`);
@@ -262,7 +264,7 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
         assert.ok(msg.y + msg.height <= ann.y, 'message above announcement');
         assert.ok(ann.y + ann.height <= h, `announcement inside viewport (bottom ${ann.y + ann.height})`);
         assert.ok(await p.locator('#result').evaluate((el) => el.scrollHeight <= el.clientHeight), 'result frame not overflowing');
-        await shot(p, `${tag}-clocked-in-announcement-200`);
+        await shot(p, `${tag}-clocked-out-announcement-200`);
       } finally {
         mock.status = { ...mock.status, announcement: short };
         await p.context().close();
