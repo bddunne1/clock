@@ -54,31 +54,57 @@ export function splitOvertime(totalHours, threshold) {
 }
 
 /**
+ * Holiday eligibility (API "Holidays"): created on/before the holiday's local date AND active that
+ * day (active now, or deactivated on a later local date). `holidayDate` is 'YYYY-MM-DD'.
+ */
+export function holidayEligible(holidayDate, { created_at, active, deactivated_at }) {
+  if (!created_at || ymd(new Date(created_at)) > holidayDate) return false;
+  if (active) return true;
+  return !!deactivated_at && ymd(new Date(deactivated_at)) > holidayDate;
+}
+
+/** Holidays this employee is paid for: [{date,name,hours}] filtered by holidayEligible. */
+export function eligibleHolidays(holidays, employee) {
+  return holidays.filter((h) => holidayEligible(h.date, employee));
+}
+
+/**
  * Summarize entries over calendar range [start, end] (inclusive dates).
  * Hours outside the range are clipped off; weeks are work weeks (by weekStartDay)
- * intersected with the range; OT is computed per week on the in-range hours.
+ * intersected with the range; OT is computed per week on the in-range WORKED hours.
+ * `holidays` = the employee's eligible paid holidays [{date,name,hours}]: added per day/week/period
+ * as `holiday*`, never counted toward the OT threshold; paid_total = regular + overtime + holiday.
  */
-export function summarize({ entries, start, end, weekStartDay = 0, threshold = 40, rounding = 0 }) {
+export function summarize({ entries, start, end, weekStartDay = 0, threshold = 40, rounding = 0, holidays = [] }) {
   const byDay = msByDay(entries, rounding);
+  const hol = new Map(holidays.map((h) => [h.date, h]));
   const weeks = [];
   for (let ws = weekStart(start, weekStartDay); ws <= end; ws = addDays(ws, 7)) {
     const days = [];
     let ms = 0;
+    let holiday = 0;
     for (let i = 0; i < 7; i++) {
       const date = addDays(ws, i);
       if (date < start || date > end) continue;
       const dms = byDay.get(date) || 0;
+      const h = hol.get(date);
       ms += dms;
-      days.push({ date, hours: round2(dms / HOUR_MS) });
+      holiday += h ? h.hours : 0;
+      days.push({ date, hours: round2(dms / HOUR_MS), holiday_hours: h ? round2(h.hours) : 0, holiday_name: h ? h.name : null });
     }
-    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, threshold), days });
+    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, threshold), holiday: round2(holiday), days });
   }
   const sum = (k) => round2(weeks.reduce((a, w) => a + w[k], 0));
+  const regular = sum('regular');
+  const overtime = sum('overtime');
+  const holiday = sum('holiday');
   return {
     weeks,
-    regular: sum('regular'),
-    overtime: sum('overtime'),
+    regular,
+    overtime,
     total: sum('total'),
+    holiday,
+    paid_total: round2(regular + overtime + holiday),
     open_entries: entries.filter((e) => !e.clock_out).length,
   };
 }

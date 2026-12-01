@@ -17,6 +17,7 @@ export function serializeEmployee(r) {
     has_pin: !!r.pin_hmac,
     active: !!r.active,
     message: r.message,
+    deactivated_at: r.deactivated_at ?? null,
     clocked_in: !!r.clocked_in,
     created_at: r.created_at,
     updated_at: r.updated_at,
@@ -97,10 +98,11 @@ export function createEmployee(ctx, body, adminId) {
   return tx(db, () => {
     checkUnique(db, cols);
     const row = { employee_code: null, badge_id: null, pin_hmac: null, message: null, active: 1, ...cols };
+    const deactivatedAt = row.active ? null : ts;
     const { lastInsertRowid } = db
-      .prepare(`INSERT INTO employees (employee_code, first_name, last_name, badge_id, pin_hmac, active, message, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(row.employee_code, row.first_name, row.last_name, row.badge_id, row.pin_hmac, row.active, row.message, ts, ts);
+      .prepare(`INSERT INTO employees (employee_code, first_name, last_name, badge_id, pin_hmac, active, message, deactivated_at, created_at, updated_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(row.employee_code, row.first_name, row.last_name, row.badge_id, row.pin_hmac, row.active, row.message, deactivatedAt, ts, ts);
     const emp = getEmployee(db, Number(lastInsertRowid));
     audit(db, { ts, adminId, action: 'employee.create', entity: 'employee', entityId: emp.id, after: auditView(emp), reason: body.reason });
     return emp;
@@ -118,6 +120,9 @@ export function updateEmployee(ctx, id, body, adminId) {
     fail(409, 'EMPLOYEE_INACTIVE', 'Re-activate this employee before giving them a PIN or badge');
   }
   const ts = ctx.now().toISOString();
+  // deactivated_at drives holiday eligibility: set on active→inactive, cleared on reactivation.
+  if (before.active && cols.active === 0) cols.deactivated_at = ts;
+  else if (!before.active && cols.active === 1) cols.deactivated_at = null;
   return tx(db, () => {
     checkUnique(db, cols, id);
     const keys = Object.keys(cols);

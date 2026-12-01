@@ -18,7 +18,7 @@ test('GET /api/kiosk/status', async () => {
   await admin.patch('/api/admin/settings', { company_name: 'Acme', announcement: 'Pizza Friday' });
   const r = await kiosk.get('/api/kiosk/status');
   assert.equal(r.status, 200);
-  assert.deepEqual(r.data, { company_name: 'Acme', announcement: 'Pizza Friday', server_time: srv.now().toISOString(), confirm_seconds: 4 });
+  assert.deepEqual(r.data, { company_name: 'Acme', announcement: 'Pizza Friday', server_time: srv.now().toISOString(), confirm_seconds: 4, holiday: null });
 });
 
 test('badge punch toggles IN then OUT with hours_today', async () => {

@@ -16,7 +16,7 @@ test('employees: create, validate, duplicates', async () => {
   const zoe = r.data.employee;
   assert.deepEqual(
     { ...zoe, id: undefined, created_at: undefined, updated_at: undefined },
-    { id: undefined, employee_code: 'E100', first_name: 'Zoe', last_name: 'Adams', badge_id: 'B1', has_pin: true, active: true, message: null, clocked_in: false, created_at: undefined, updated_at: undefined },
+    { id: undefined, employee_code: 'E100', first_name: 'Zoe', last_name: 'Adams', badge_id: 'B1', has_pin: true, active: true, message: null, deactivated_at: null, clocked_in: false, created_at: undefined, updated_at: undefined },
   );
   assert.equal('pin_hmac' in zoe, false);
 

@@ -1,10 +1,11 @@
 // Pay periods, timesheets and CSV exports.
-import { summarize, entryHours, roundedInterval } from '../lib/hours.js';
+import { summarize, entryHours, roundedInterval, eligibleHolidays } from '../lib/hours.js';
 import { isYmd, ymd, addDays, daysBetween, periodFor, periodLabel, formatLocal, roundToMinutes } from '../lib/time.js';
 import { toCsv, text } from '../lib/csv.js';
 import { loadSettings } from './store.js';
 import { queryEntryRows, serializeEntry } from './entries.js';
 import { badRequest } from './http.js';
+import { holidaysInRange } from './holidays.js';
 
 export function listPeriods(ctx, count = 8) {
   const n = Math.min(Math.max(Number.parseInt(count, 10) || 8, 1), 100);
@@ -43,6 +44,14 @@ export function timesheet(ctx, query) {
   for (const id of byEmp.keys()) {
     if (!emps.has(id)) emps.set(id, db.prepare('SELECT * FROM employees WHERE id = ?').get(id));
   }
+  const holidays = holidaysInRange(db, start, end);
+  // Inactive employees still owed holiday pay in this range (deactivated after a holiday) are listed too,
+  // so payroll pays them.
+  if (!employeeId && holidays.length) {
+    for (const e of db.prepare('SELECT * FROM employees WHERE active = 0').all()) {
+      if (!emps.has(e.id) && eligibleHolidays(holidays, e).length) emps.set(e.id, e);
+    }
+  }
   const sorted = [...emps.values()].sort((a, b) =>
     a.last_name.localeCompare(b.last_name, undefined, { sensitivity: 'base' }) ||
     a.first_name.localeCompare(b.first_name, undefined, { sensitivity: 'base' }) || a.id - b.id);
@@ -52,6 +61,7 @@ export function timesheet(ctx, query) {
     const sum = summarize({
       entries: list, start, end,
       weekStartDay: s.week_start_day, threshold: s.ot_weekly_threshold_hours, rounding: s.rounding_minutes,
+      holidays: eligibleHolidays(holidays, e),
     });
     const inRange = list.filter((r) => {
       const d = ymd(new Date(r.clock_in));
@@ -67,21 +77,24 @@ export function timesheet(ctx, query) {
       regular: sum.regular,
       overtime: sum.overtime,
       total: sum.total,
+      holiday: sum.holiday,
+      paid_total: sum.paid_total,
       entries: inRange.map((r) => serializeEntry(r, s.rounding_minutes)),
       // Counted by clock-in local date within the range, like `entries` (API "Reporting semantics").
       open_entries: inRange.filter((r) => !r.clock_out).length,
       flagged_entries: inRange.filter((r) => r.flagged).length,
     };
   });
-  return { start, end, rounding_minutes: s.rounding_minutes, ot_threshold: s.ot_weekly_threshold_hours, employees };
+  return { start, end, rounding_minutes: s.rounding_minutes, ot_threshold: s.ot_weekly_threshold_hours, holidays, employees };
 }
 
 export function payrollCsv(ctx, query) {
   const ts = timesheet(ctx, { start: query.start, end: query.end });
-  const header = ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Total Hours'];
+  const header = ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Holiday Hours', 'Total Hours'];
+  // Total Hours = Regular + Overtime + Holiday (paid_total).
   const rows = ts.employees.map((e) => [
     text(e.employee_code), text(e.last_name), text(e.first_name), ts.start, ts.end,
-    e.regular.toFixed(2), e.overtime.toFixed(2), e.total.toFixed(2),
+    e.regular.toFixed(2), e.overtime.toFixed(2), e.holiday.toFixed(2), e.paid_total.toFixed(2),
   ]);
   return toCsv(header, rows);
 }

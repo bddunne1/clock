@@ -84,9 +84,9 @@ test('payroll CSV', async () => {
   assert.match(r.headers.get('content-disposition'), /attachment; filename="payroll-2026-11-15-to-2026-11-28\.csv"/);
   assert.equal(
     r.data,
-    'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Total Hours\r\n' +
-    'A1,Lee,Ann,2026-11-15,2026-11-28,74.93,5.00,79.93\r\n' +
-    "'=cmd,Ray,Bob,2026-11-15,2026-11-28,14.98,0.00,14.98\r\n",
+    'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours\r\n' +
+    'A1,Lee,Ann,2026-11-15,2026-11-28,74.93,5.00,0.00,79.93\r\n' +
+    "'=cmd,Ray,Bob,2026-11-15,2026-11-28,14.98,0.00,0.00,14.98\r\n",
   );
   assert.equal((await c.get('/api/admin/export/payroll.csv?start=x&end=y')).status, 400);
 });

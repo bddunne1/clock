@@ -29,6 +29,8 @@ const FRIENDLY = {
   DUPLICATE_USERNAME: 'That username is already taken.',
   BACKUP_FAILED: 'Backup failed.',
   INVALID_SETTING: 'One of the settings is not valid.',
+  DUPLICATE_HOLIDAY: 'There is already a holiday on this date.',
+  INVALID_HOLIDAY: 'Check the holiday date, name and hours.',
   NOT_FOUND: 'Not found.',
 };
 

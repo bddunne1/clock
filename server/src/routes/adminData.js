@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { parseId } from '../services/http.js';
 import { listEmployees, getEmployee, createEmployee, updateEmployee } from '../services/employees.js';
+import { listHolidays, createHoliday, updateHoliday, deleteHoliday } from '../services/holidays.js';
 import { listEntries, createEntry, updateEntry, deleteEntry, resolveEntry } from '../services/entries.js';
 
 export function dataRouter(ctx) {
@@ -37,6 +38,21 @@ export function dataRouter(ctx) {
   });
   r.post('/entries/:id/resolve', (req, res) => {
     res.json({ entry: resolveEntry(ctx, parseId(req.params.id), req.body || {}, req.admin.id) });
+  });
+
+  r.get('/holidays', (req, res) => {
+    res.json({ holidays: listHolidays(db, { year: req.query.year }) });
+  });
+  r.post('/holidays', (req, res) => {
+    res.status(201).json({ holiday: createHoliday(ctx, req.body, req.admin.id) });
+  });
+  r.patch('/holidays/:id', (req, res) => {
+    res.json({ holiday: updateHoliday(ctx, parseId(req.params.id), req.body, req.admin.id) });
+  });
+  r.delete('/holidays/:id', (req, res) => {
+    const reason = (req.body && typeof req.body === 'object' && req.body.reason) || req.query.reason;
+    deleteHoliday(ctx, parseId(req.params.id), req.admin.id, reason);
+    res.status(204).end();
   });
   return r;
 }

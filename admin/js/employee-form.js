@@ -1,6 +1,7 @@
 // Add/edit employee modal, including the "Scan badge now" wedge-reader capture.
 import { post, patch, errorText, ApiError } from './api.js';
 import { h, fill, modal, field, setError, toast } from './ui.js';
+import { fmtDateTime } from './time.js';
 
 const IDLE_MS = 150;
 export const INACTIVE_MSG = 'Reactivate this employee to give them a badge or PIN.';
@@ -107,7 +108,8 @@ export function employeeForm(emp = null) {
       fieldErr.pin = h('div.field-error', { hidden: true }),
       h('div.hint', 'Backup for a forgotten badge. Must be unique among active employees. PINs cannot be viewed, only reset.')),
     field('Personal message', message),
-    h('label.check', active, ' Active (can punch in/out; inactive employees are hidden from lists)'));
+    h('label.check', active, ' Active (can punch in/out; inactive employees are hidden from lists)'),
+    !e.active && e.deactivated_at ? h('div.hint.deactivated-at', `Deactivated ${fmtDateTime(e.deactivated_at)}. Not paid for holidays after this date.`) : null);
   syncLock();
 
   const showFieldErr = (k, msg) => { if (fieldErr[k]) { fieldErr[k].textContent = msg; fieldErr[k].hidden = false; } else setError(err, msg); };

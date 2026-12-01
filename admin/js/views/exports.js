@@ -45,11 +45,12 @@ export async function render(root) {
     h('section.form-section',
       h('div.form-section-head',
         h('h2', 'Payroll CSV'),
-        h('p', 'One row per employee with regular and overtime hours for a pay period. Import it into ADP, Paychex or Gusto, or copy the numbers in.')),
+        h('p', 'One row per employee with regular, overtime and paid holiday hours for a pay period. Import it into ADP, Paychex or Gusto, or copy the numbers in.')),
       h('div.form-section-body',
-        periods.length ? [h('label.stacked', 'Pay period', periodSel), h('div.btn-row', payrollLink, tsLink)]
+        periods.length ? [h('label.stacked', 'Pay period', periodSel), h('div.btn-row', payrollLink, tsLink), h('p.hint.payroll-hol', 'Now includes a Holiday Hours column for paid holidays. ', h('a', { href: '#/holidays' }, 'Manage holidays'))]
           : h('div.alert.alert-warn', 'No pay periods yet. Set the pay period start date in Settings.'),
-        h('details.columns', h('summary', 'Columns in this file'), h('p.small', 'Employee Code, Last Name, First Name, Period Start, Period End, Regular Hours, Overtime Hours, Total Hours')))),
+        h('details.columns', h('summary', 'Columns in this file'), h('p.small', 'Employee Code, Last Name, First Name, Period Start, Period End, Regular Hours, Overtime Hours, Holiday Hours, Total Hours'),
+          h('p.small.muted', 'Holiday Hours are the paid holidays in the period (set them on the Holidays page). Total Hours = Regular + Overtime + Holiday.')))),
     h('section.form-section',
       h('div.form-section-head',
         h('h2', 'Punches CSV'),

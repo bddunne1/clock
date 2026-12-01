@@ -3,6 +3,8 @@ import { Router } from 'express';
 import { ipAllowed, normalizeIp } from '../lib/ip.js';
 import { loadSettings } from '../services/store.js';
 import { punch } from '../services/punch.js';
+import { holidayOn } from '../services/holidays.js';
+import { ymd } from '../lib/time.js';
 import { fail } from '../services/http.js';
 
 export function kioskRouter(ctx) {
@@ -19,11 +21,13 @@ export function kioskRouter(ctx) {
 
   r.get('/status', (_req, res) => {
     const s = loadSettings(ctx.db);
+    const now = ctx.now();
     res.json({
       company_name: s.company_name,
       announcement: s.announcement,
-      server_time: ctx.now().toISOString(),
+      server_time: now.toISOString(),
       confirm_seconds: s.kiosk_confirm_seconds,
+      holiday: holidayOn(ctx.db, ymd(now)), // { name } | null for today's local date
     });
   });
 

@@ -12,6 +12,7 @@ const ROUTES = {
   timesheets: { load: () => import('./views/timesheets.js') },
   exports: { load: () => import('./views/exports.js') },
   settings: { load: () => import('./views/settings.js') },
+  holidays: { load: () => import('./views/holidays.js') },
   audit: { load: () => import('./views/audit.js') },
   admins: { load: () => import('./views/admins.js') },
 };

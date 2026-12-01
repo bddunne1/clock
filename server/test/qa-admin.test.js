@@ -131,7 +131,7 @@ describe('soft-deleted entries excluded everywhere', () => {
     const t = (await admin.get(`/api/admin/reports/timesheet?start=2026-11-29&end=2026-12-12&employee_id=${other.id}`)).data.employees[0];
     assert.deepEqual([t.total, t.entries.length, t.open_entries, t.flagged_entries], [0, 0, 0, 0]);
     const pay = (await admin.get('/api/admin/export/payroll.csv?start=2026-11-29&end=2026-12-12')).data;
-    assert.match(pay, /\r\nG1,Del,Gus,2026-11-29,2026-12-12,0\.00,0\.00,0\.00\r\n/);
+    assert.match(pay, /\r\nG1,Del,Gus,2026-11-29,2026-12-12,0\.00,0\.00,0\.00,0\.00\r\n/);
     const pun = (await admin.get('/api/admin/export/punches.csv?start=2026-11-29&end=2026-12-12')).data;
     assert.ok(!pun.includes('Del,Gus'));
     // kiosk sees no open entry: next punch is IN
@@ -170,11 +170,11 @@ describe('CSV exports', () => {
     assert.match(r.headers.get('content-type'), /text\/csv/);
     assert.match(r.headers.get('content-disposition'), /attachment; filename="payroll-2026-11-29-to-2026-12-12\.csv"/);
     const rows = parse(r.data);
-    assert.deepEqual(rows[0], ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Total Hours']);
-    assert.ok(rows.every((x) => x.length === 8));
+    assert.deepEqual(rows[0], ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Holiday Hours', 'Total Hours']);
+    assert.ok(rows.every((x) => x.length === 9));
     const w = rows.find((x) => x[2].includes('AJ'));
     assert.deepEqual(w.slice(0, 3), ["'+1-2", '\'=HYPERLINK("http://x","y")', 'Ann "AJ", Jr']);
-    assert.equal(w[7], '8.77'); // 8:07 → 16:53 = 8 h 46 m
+    assert.equal(w[8], '8.77'); // 8:07 → 16:53 = 8 h 46 m
     const inj = rows.find((x) => x[0] === "'=1");
     assert.deepEqual(inj.slice(0, 3), ["'=1", "'-cmd|calc", "'@SUM(1)"]);
     for (const x of rows.slice(1)) for (const c of x.slice(0, 3)) assert.ok(!/^[=+\-@]/.test(c), c);
