@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-01 · Session 1 (holidays done)
+Updated: 2026-12-01 · Session 2 (P4 walkthrough started; npm ci needed in fresh containers)
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
