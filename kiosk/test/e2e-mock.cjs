@@ -37,6 +37,11 @@ const IN = { status: 200, body: { action: 'IN', time: '2026-11-30T14:02:11.000Z'
   message: 'Welcome back, Maria! Safety training is Thursday.', announcement: 'Holiday party Friday at 4 PM.', hours_today: 0 } };
 const OUT_ = { status: 200, body: { action: 'OUT', time: '2026-11-30T22:17:00.000Z', entry_id: 41, employee: emp,
   message: null, announcement: null, hours_today: 8.25 } };
+// Max-length announcement (settings cap = 200 chars), ordinary prose.
+const ANN200 = 'Holiday party Friday, Dec 19 at 4 PM in the break room. Bring a dish to share and wear something festive! '
+  + 'Parking lot B closes at noon for repaving, so please use the street lot. Thank you, everybody!';
+if (ANN200.length !== 200) throw new Error('ANN200 must be 200 chars: ' + ANN200.length);
+const idleKeypad = {}; // keypad box per viewport with the short announcement
 const err = (status, error, extra = {}) => ({ status, body: { error, message: 'server text', ...extra } });
 
 (async () => {
@@ -84,6 +89,7 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
       assert.ok(box.width >= 64 && box.height >= 64, 'key >= 64px: ' + JSON.stringify(box));
       const sw = await page.evaluate(() => document.documentElement.scrollWidth);
       assert.ok(sw <= w, 'no horizontal overflow');
+      idleKeypad[tag] = await page.locator('#keypad').boundingBox();
       await shot(page, `${tag}-idle`);
     });
 
@@ -217,6 +223,51 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
     });
 
     await page.context().close();
+
+    // P3.5: a max-length (200-char) announcement shows on <= 3 lines, whole, without crowding the clock,
+    // badge prompt or keypad; same for the confirmation screen.
+    await check(`${tag} 200-char announcement fits on <= 3 lines (idle + confirmation)`, async () => {
+      const short = mock.status.announcement;
+      mock.status = { ...mock.status, announcement: ANN200 };
+      const p = await newPage(w, h);
+      try {
+        const lines = (sel) => p.locator(sel).evaluate((el) => {
+          const lh = parseFloat(getComputedStyle(el).lineHeight);
+          const pad = parseFloat(getComputedStyle(el).paddingTop);
+          return { lines: Math.round((el.clientHeight - pad) / lh), clipped: el.scrollHeight - el.clientHeight };
+        });
+        const box = (sel) => p.locator(sel).boundingBox();
+        assert.equal(await p.locator('#announcement-text').textContent(), ANN200);
+        const a = await lines('#announcement-text');
+        assert.ok(a.lines <= 3 && a.clipped <= 1, `idle announcement ${JSON.stringify(a)}`);
+        const [clock, date, prompt, strip, keypad, ok] = await Promise.all(
+          ['.clock', '#date', '.badge-prompt', '#announcement', '#keypad', '[data-key="ok"]'].map(box));
+        assert.ok(clock.y + clock.height <= date.y + 1, 'clock above date');
+        assert.ok(prompt.y + prompt.height <= strip.y, `badge prompt (bottom ${prompt.y + prompt.height}) above strip (top ${strip.y})`);
+        assert.ok(strip.y + strip.height <= h + 0.5, 'strip inside viewport');
+        assert.deepEqual(keypad, idleKeypad[tag], 'keypad unaffected by announcement length');
+        assert.ok(ok.y + ok.height <= h && ok.height >= 64, 'OK key visible, >= 64px');
+        assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= w, 'no horizontal overflow');
+        await shot(p, `${tag}-idle-announcement-200`);
+
+        mock.punch = { status: 200, body: { ...IN.body, announcement: ANN200 } };
+        for (const k of ['1', '2', '3', '4', 'ok']) await p.locator(`[data-key="${k}"]`).tap();
+        await p.waitForSelector('#result.result-in');
+        await p.waitForTimeout(400); // stamp animation
+        const r = await lines('#result-announcement');
+        assert.ok(r.lines <= 3 && r.clipped <= 1, `confirmation announcement ${JSON.stringify(r)}`);
+        const [time, detail, msg, ann] = await Promise.all(
+          ['#result-time', '#result-detail', '#result-message', '#result-announcement'].map(box));
+        assert.ok(time.y + time.height <= detail.y + 1 && detail.y + detail.height <= msg.y, 'time, detail, message stacked');
+        assert.ok(msg.y + msg.height <= ann.y, 'message above announcement');
+        assert.ok(ann.y + ann.height <= h, `announcement inside viewport (bottom ${ann.y + ann.height})`);
+        assert.ok(await p.locator('#result').evaluate((el) => el.scrollHeight <= el.clientHeight), 'result frame not overflowing');
+        await shot(p, `${tag}-clocked-in-announcement-200`);
+      } finally {
+        mock.status = { ...mock.status, announcement: short };
+        await p.context().close();
+      }
+    });
   }
 
   await browser.close();
