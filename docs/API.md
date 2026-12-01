@@ -67,7 +67,7 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 
 ## QA round 2 rules (agreed)
 - Kiosk: an unknown badge value of 4–6 digits is retried as a PIN (WRONG_PIN on failure, counts toward lockout); a match is recorded with source `pin`. 127.0.0.1/::1 are always allowed.
-- Settings: `announcement` ≤ 200 chars. Numeric settings must be JSON numbers or digit-only strings, within their documented range (`rounding_minutes` ∈ {0,5,6,15}, `ot_weekly_threshold_hours` whole number 1–168, etc.). `backup_dir` must be "" or an absolute, existing, writable directory outside the app folders → else 400 `INVALID_SETTING`.
+- Settings: `announcement` ≤ 200 chars; `company_name` trimmed, 1–80 chars. Numeric settings must be JSON numbers or digit-only strings, within their documented range (`rounding_minutes` ∈ {0,5,6,15}, `ot_weekly_threshold_hours` whole number 1–168, etc.). `backup_dir` must be "" or an absolute, existing, writable directory outside the app folders → else 400 `INVALID_SETTING`.
 - Entry times must be full ISO-8601 with a date and time (e.g. `2026-11-30T14:00:00.000Z` or with an offset); anything else → 400.
 - Auto clock-out: when the cutoff setting changes, an open entry whose new cutoff is still ahead uses the new time; if the new time has already passed for that entry, it closes at the earlier of its old cutoff or the new time's next occurrence. Never retroactive; a cutoff already due before the change still applies; always within 24 h of clock-in. On DST days, the cutoff is the first wall-clock occurrence after clock-in.
 - Admin login: success clears that IP's failure count.

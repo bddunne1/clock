@@ -72,10 +72,10 @@ try {
   };
   await api('POST', '/api/setup', { username: 'qa', password: 'password123' });
 
-  // --- data: maximum-length values (API limits: names 100, message 500, company 100, announcement 200 per R2 rules)
+  // --- data: maximum-length values (API limits: names 100, message 500, company 80, announcement 200 per R2 rules)
   const LONGWORD = 'Wolfeschlegelsteinhausenbergerdorffvoralternwarengewissenhaftschaferswessenschafewarenwohlgepflege'.slice(0, 100);
   const LONGNAME = 'Maximiliana-Alexandrina Konstantinopoulou-Papadimitriou van der Westhuizen-Oyelaran y Montenegro III'.slice(0, 100);
-  const COMPANY = 'Northwestern Regional Interdisciplinary Occupational Therapy & Rehabilitation Associates, LLC Inc.'.slice(0, 100);
+  const COMPANY = 'Northwestern Regional Interdisciplinary Occupational Therapy & Rehabilitation Associates, LLC Inc.'.slice(0, 80);
   const ANNOUNCE = ('Reminder: the parking lot resurfacing starts Monday — please use the overflow lot behind the warehouse. ' +
     'Timesheets are due Friday by noon. Supercalifragilisticexpialidociouslylongunbrokenwordthatkeepsgoingandgoingforeverandever. ').repeat(3).slice(0, 200);
   const MESSAGE = ('Happy work anniversary! Thanks for ten fantastic years of keeping the front desk running smoothly. ' +

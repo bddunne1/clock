@@ -20,9 +20,9 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- P3 round 2 fixed (R2-BUG-1,3,4,6,7,8,9 + new rules): `npm test` 234 pass / 0 todo; `npm run test:real` green (root `e2e` script = qa-xss + qa2-ui). Guards: `test/api.p3.test.js`, `test/api.r2.test.js`.
+- P3 round 2 fixed (R2-BUG-1,3,4,6,7,8,9 + new rules) + P3.5 company_name ≤80: `npm test` 235 pass / 0 todo; `npm run test:real` green (root `e2e` script = qa-xss + qa2-ui). Guards: `test/api.p3.test.js`, `test/api.r2.test.js`.
 - Layout: `src/app.js` createApp({dataDir, now, mono, clientIp, staticRoots, dbFile}) → {app, ctx, close}; ctx.appRoot/protectedDirs for backup_dir checks. `index.js` graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force).
-- `lib/` pure: time (nextLocalTime = first wall-clock occurrence, DST-aware), hours, settings (strict numbers: JSON number or digit string; OT int 1–168; announcement ≤200; isAbsoluteDir), auth, ip, csv, rateLimit, staticGuard (also blocks *.db/-wal/-shm/-journal/.sqlite).
+- `lib/` pure: time (nextLocalTime = first wall-clock occurrence, DST-aware), hours, settings (strict numbers: JSON number or digit string; OT int 1–168; company_name trimmed 1–80; announcement ≤200; isAbsoluteDir), auth, ip, csv, rateLimit, staticGuard (also blocks *.db/-wal/-shm/-journal/.sqlite).
 - Limiters run on a monotonic clock (`mono`, default performance.now; with injected `now` → monotonicFrom(now); test helper passes a fake mono that only moves forward). Login: reserve() slot → commit() on failure, succeed() on success clears committed failures (in-flight slots stay). PIN limiter: success never resets.
 - Kiosk: 127.0.0.1/::1 always allowed; unknown badge of 4–6 digits retried as PIN (source 'pin', WRONG_PIN counts toward lockout).
 - backup_dir: validated on PATCH only when changed (lib type/absolute check + `jobs/backup.js checkBackupDir`: exists, dir, temp-file write, not app root nor inside kiosk/admin/shared/server/node_modules/static roots, realpath). Never resolved relative; runBackup refuses non-absolute stored values.

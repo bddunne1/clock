@@ -60,7 +60,7 @@ const backupDir = (v) => {
 const hm = (v) => (parseHm(v) ? [v] : [null, 'must be a time like 23:59']);
 
 const VALIDATORS = {
-  company_name: str(100, { min: 1 }),
+  company_name: str(80, { min: 1 }),
   announcement: str(200),
   week_start_day: int(0, 6),
   pay_period_anchor: (v) => (isYmd(v) ? [v] : [null, 'must be a date YYYY-MM-DD']),

@@ -126,3 +126,17 @@ test('limiter windows ignore wall-clock jumps (monotonic)', () => {
   m += 60_000;
   assert.ok(lim.reserve('ip'));
 });
+
+test('company_name: trimmed, 1–80 characters (matches the admin input cap)', async () => {
+  const at80 = 'C'.repeat(80);
+  let r = await admin.patch('/api/admin/settings', { company_name: `  ${at80}  ` });
+  assert.equal(r.status, 200, JSON.stringify(r.data));
+  assert.equal((await admin.get('/api/admin/settings')).data.settings.company_name, at80);
+  for (const v of ['C'.repeat(81), ' '.repeat(5), '']) {
+    r = await admin.patch('/api/admin/settings', { company_name: v });
+    assert.equal(r.status, 400, JSON.stringify(v));
+    assert.equal(r.data.error, 'INVALID_SETTING');
+    assert.equal(r.data.field, 'company_name');
+  }
+  assert.equal((await admin.get('/api/admin/settings')).data.settings.company_name, at80);
+});
