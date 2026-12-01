@@ -23,7 +23,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
       backup_dir: 'D:\\PunchClockBackups', backup_time: '02:00', backup_keep: 30,
       last_backup: { at: new Date(Date.now() - 9 * 3600e3).toISOString(), ok: false, path: null, error: 'Folder D:\\PunchClockBackups not found (USB drive unplugged?)' },
     },
-    employees: [], entries: [], audit: [], nextId: 100, calls: [],
+    employees: [], entries: [], audit: [], holidays: [], nextId: 100, calls: [],
   };
   const names = [['Maria', 'Garcia', 'E1001', '0004512345'], ['James', 'Smith', 'E1002', '0004512346'], ['Linda', 'Johnson', 'E1003', null],
     ['Robert', 'Brown', 'E1004', '0004512348'], ['Patricia', "O'Neil", 'E1005', '0004512349'], ['Michael', 'Davis', 'E1006', '0004512350'],
@@ -31,7 +31,19 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     ['Thomas', 'Taylor', 'E1010', '0004512354']];
   // Employee 10 is inactive: like the real backend, deactivation has cleared their badge and PIN.
   names.forEach(([f, l, c, b], i) => S.employees.push({ id: i + 1, employee_code: c, first_name: f, last_name: l, badge_id: i === 9 ? null : b,
-    has_pin: i % 3 !== 2 && i !== 9, active: i !== 9, message: i === 0 ? 'Happy birthday, Maria!' : null, created_at: '2026-11-01T15:00:00.000Z', updated_at: '2026-11-01T15:00:00.000Z' }));
+    has_pin: i % 3 !== 2 && i !== 9, active: i !== 9, message: i === 0 ? 'Happy birthday, Maria!' : null, created_at: '2026-11-01T15:00:00.000Z', updated_at: '2026-11-01T15:00:00.000Z',
+    deactivated_at: i === 9 ? at(addDays(today, -40), 17, 0) : null }));
+
+  // Holidays: fixed ones in the current year, plus "Founders Day" on a weekday in the last full pay period (entries that day removed).
+  const yr = today.slice(0, 4);
+  const lastStart = (() => { const diff = Math.floor((pd(today) - pd(S.settings.pay_period_anchor)) / 86400e3); return addDays(S.settings.pay_period_anchor, Math.floor(diff / 14) * 14 - 14); })();
+  let founders = addDays(lastStart, 10);
+  while ([0, 6].includes(pd(founders).getDay())) founders = addDays(founders, 1);
+  for (const [date, name, hrs] of [[`${yr}-01-01`, "New Year's Day", 8], [`${yr}-07-03`, 'Independence Day (observed)', 8], [founders, 'Founders Day', 8], [`${yr}-12-24`, 'Christmas Eve', 4], [`${yr}-12-25`, 'Christmas Day', 8]]) {
+    if (!S.holidays.some((x) => x.date === date)) S.holidays.push({ id: S.holidays.length + 1, date, name, hours: hrs });
+  }
+  S.holidays.sort((a, b) => a.date.localeCompare(b.date));
+  S.founders = founders;
 
   // 3 weeks of history for employees 1–8, weekdays 8:00–16:30 with variation.
   let eid = 1;
@@ -53,6 +65,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
       S.entries.push(entry);
     }
   }
+  S.entries = S.entries.filter((x) => ds(new Date(x.clock_in)) !== S.founders);
   S.nextId = eid + 10;
   S.audit.push(
     { id: 1, ts: new Date(Date.now() - 86400e3).toISOString(), admin_id: 1, action: 'entry.update', entity: 'entry', entity_id: 12,
@@ -85,29 +98,36 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     return out;
   }
 
+  // Holiday eligibility (docs/API.md): created on/before the date and active that day.
+  const eligible = (e, date) => localDate(e.created_at) <= date && (e.active ? true : e.deactivated_at ? localDate(e.deactivated_at) > date : false);
   function timesheet(start, end, empId) {
     const th = S.settings.ot_weekly_threshold_hours;
+    const hols = S.holidays.filter((x) => x.date >= start && x.date <= end);
     const emps = S.employees.filter((e) => !empId || e.id === Number(empId));
     const list = [];
     for (const e of emps) {
       const ents = live().filter((x) => x.employee_id === e.id && localDate(x.clock_in) >= start && localDate(x.clock_in) <= end);
-      if (!ents.length) continue;
+      const myHols = hols.filter((x) => eligible(e, x.date));
+      if (!ents.length && !myHols.length) continue;
       const weeks = [];
       for (let ws = addDays(start, -((pd(start).getDay() - S.settings.week_start_day + 7) % 7)); ws <= end; ws = addDays(ws, 7)) {
         const days = Array.from({ length: 7 }, (_, i) => {
           const date = addDays(ws, i);
           const hrs = date < start || date > end ? 0 : ents.filter((x) => localDate(x.clock_in) === date).reduce((s, x) => s + (hours(x) || 0), 0);
-          return { date, hours: r2(hrs) };
+          const hol = myHols.find((x) => x.date === date);
+          return { date, hours: r2(hrs), holiday_hours: hol ? hol.hours : 0, holiday_name: hol ? hol.name : null };
         });
         const total = r2(days.reduce((s, d) => s + d.hours, 0));
-        weeks.push({ week_start: ws, regular: Math.min(total, th), overtime: r2(Math.max(0, total - th)), total, days });
+        const holiday = r2(days.reduce((s, d) => s + d.holiday_hours, 0));
+        weeks.push({ week_start: ws, regular: Math.min(total, th), overtime: r2(Math.max(0, total - th)), holiday, total, days });
       }
       const sum = (k) => r2(weeks.reduce((s, w) => s + w[k], 0));
       list.push({ employee_id: e.id, employee_code: e.employee_code, name: `${e.last_name}, ${e.first_name}`, weeks, regular: sum('regular'), overtime: sum('overtime'), total: sum('total'),
+        holiday: sum('holiday'), paid_total: r2(sum('total') + sum('holiday')),
         entries: ents.map(outEntry), open_entries: ents.filter((x) => !x.clock_out).length, flagged_entries: ents.filter((x) => x.flagged).length });
     }
     list.sort((a, b) => a.name.localeCompare(b.name));
-    return { start, end, rounding_minutes: S.settings.rounding_minutes, ot_threshold: th, employees: list };
+    return { start, end, rounding_minutes: S.settings.rounding_minutes, ot_threshold: th, holidays: hols.map(({ date, name, hours }) => ({ date, name, hours })), employees: list };
   }
 
   function handle(method, path, q, body) {
@@ -139,7 +159,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     if (path === '/api/admin/employees' && method === 'POST') {
       if (body.badge_id && S.employees.some((e) => e.badge_id === body.badge_id)) return err(409, 'DUPLICATE_BADGE', 'dup');
       if (body.pin === '1234') return err(409, 'DUPLICATE_PIN', 'dup');
-      const e = { id: S.nextId++, employee_code: null, badge_id: null, message: null, active: true, ...body, has_pin: !!body.pin, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      const e = { id: S.nextId++, employee_code: null, badge_id: null, message: null, active: true, deactivated_at: null, ...body, has_pin: !!body.pin, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
       delete e.pin; S.employees.push(e); audit('employee.create', 'employee', e.id, null, e);
       return { status: 201, body: { employee: outEmp(e) } };
     }
@@ -155,7 +175,8 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
       const before = { ...e };
       Object.assign(e, body, { updated_at: new Date().toISOString() });
       if ('pin' in body) { e.has_pin = body.pin !== null; delete e.pin; }
-      if (before.active && body.active === false) e.has_pin = false;
+      if (before.active && body.active === false) { e.has_pin = false; e.deactivated_at = new Date().toISOString(); }
+      if (!before.active && body.active === true) e.deactivated_at = null;
       audit('employee.update', 'employee', e.id, before, e);
       return { body: { employee: outEmp(e) } };
     }
@@ -192,7 +213,25 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path === '/api/admin/periods') return { body: { periods: periods(Number(q.count) || 8) } };
     if (path === '/api/admin/reports/timesheet') return { body: timesheet(q.start, q.end, q.employee_id) };
+    if (path === '/api/admin/export/payroll.csv') return { status: 200, contentType: 'text/csv', raw: 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours\nE1001,Garcia,Maria,2026-11-15,2026-11-28,72.00,0.00,8.00,80.00\n' };
     if (path.startsWith('/api/admin/export/')) return { status: 200, contentType: 'text/csv', raw: 'Employee Code,Last Name\nE1001,Garcia\n' };
+    if (path === '/api/admin/holidays' && method === 'GET') return { body: { holidays: S.holidays.filter((x) => !q.year || x.date.startsWith(`${q.year}-`)) } };
+    if ((m = path.match(/^\/api\/admin\/holidays(?:\/(\d+))?$/))) {
+      const cur = m[1] ? S.holidays.find((x) => x.id === Number(m[1])) : null;
+      if (m[1] && !cur) return err(404, 'NOT_FOUND', 'No such holiday');
+      if (method === 'DELETE') { S.holidays = S.holidays.filter((x) => x !== cur); audit('holiday.delete', 'holiday', cur.id, cur, null); return { status: 204 }; }
+      const next = { date: cur?.date, name: cur?.name, hours: cur ? cur.hours : 8, ...body };
+      if (typeof next.name === 'string') next.name = next.name.trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(next.date || '')) return err(400, 'INVALID_HOLIDAY', 'Date must be YYYY-MM-DD.', { field: 'date' });
+      if (!next.name || next.name.length > 60) return err(400, 'INVALID_HOLIDAY', 'Name must be 1 to 60 characters.', { field: 'name' });
+      if (!(typeof next.hours === 'number' && next.hours >= 0.25 && next.hours <= 24 && Number.isInteger(next.hours * 4))) return err(400, 'INVALID_HOLIDAY', 'Hours must be 0.25 to 24, in quarter hours.', { field: 'hours' });
+      if (S.holidays.some((x) => x.date === next.date && x !== cur)) return err(409, 'DUPLICATE_HOLIDAY', 'There is already a holiday on that date.');
+      if (cur) { const before = { ...cur }; Object.assign(cur, next); audit('holiday.update', 'holiday', cur.id, before, cur); }
+      const hol = cur || { id: S.nextId++, ...next };
+      if (!cur) { S.holidays.push(hol); audit('holiday.create', 'holiday', hol.id, null, hol); }
+      S.holidays.sort((a, b) => a.date.localeCompare(b.date));
+      return { status: cur ? 200 : 201, body: { holiday: { id: hol.id, date: hol.date, name: hol.name, hours: hol.hours } } };
+    }
     if (path === '/api/admin/settings' && method === 'GET') return { body: { settings: S.settings } };
     if (path === '/api/admin/settings' && method === 'PATCH') {
       if ('backup_keep' in body && !(body.backup_keep >= 1)) return err(400, 'INVALID_SETTING', 'Backups to keep must be at least 1.', { field: 'backup_keep' });

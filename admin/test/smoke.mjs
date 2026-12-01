@@ -123,6 +123,7 @@ async function main() {
   const locked = await page.evaluate(() => ['#emp-pin', '#emp-badge'].every((s) => document.querySelector(s).disabled)
     && [...document.querySelectorAll('.modal .input-row button')].every((b) => b.disabled));
   check(locked && await page.isVisible('.modal .lock-hint:has-text("Reactivate this employee to give them a badge or PIN.")'), 'inactive employee: PIN and badge disabled with helper line');
+  check(await page.isVisible('.modal .deactivated-at:has-text("Deactivated")'), 'inactive employee modal shows deactivated_at');
   await shot(page, '20-employee-inactive-modal', { fullPage: false });
   await page.check('.modal input[name=active]');
   check(!(await page.isDisabled('#emp-pin')) && !(await page.isDisabled('#emp-badge')) && !(await page.isVisible('.modal .lock-hint')), 'ticking Active enables PIN and badge');
@@ -171,15 +172,72 @@ async function main() {
   await page.check('text=Show punches'); await settle(page);
   await shot(page, '10-timesheets');
   check(await page.locator('.ts-emp').count() >= 8, 'timesheet renders employee detail sections');
+  {
+    const hdr = await page.locator('.ts-summary thead th').allTextContents();
+    const garcia = page.locator('.ts-summary tbody tr', { hasText: 'Garcia' });
+    const gCells = await garcia.locator('td.num').allTextContents();
+    const [pStart, pEnd] = (await page.inputValue('select[name=period]')).split('|');
+    const g = mock.handle('GET', '/api/admin/reports/timesheet', { start: pStart, end: pEnd }, {}).body.employees.find((e) => e.name.startsWith('Garcia'));
+    check(hdr.includes('Holiday') && hdr.includes('Paid total') && gCells.at(-2) === '8.00' && gCells.at(-1) === g.paid_total.toFixed(2), `timesheet summary: Holiday + Paid total columns (${gCells.slice(-3)})`);
+    check(await page.locator('.ts-summary tfoot td').count() > 0 && await page.isVisible('.ts-holidays:has-text("Founders Day")'), 'timesheet lists the period\'s paid holidays above the summary');
+    const sec = page.locator(`#emp-${g.employee_id}`);
+    check(await sec.locator('th.hol .ts-hol-name').textContent() === 'Founders Day' && await sec.locator('tr.ts-hol-row td.num', { hasText: '8.00' }).count() === 1
+      && (await sec.locator('.ts-emp-total').textContent()).includes('8.00 holiday'), 'daily grid labels the holiday day (name + hours) and the period total adds holiday');
+    const susan = page.locator('.ts-summary tbody tr', { hasText: 'Moore' });
+    check(await susan.count() === 1 && (await susan.locator('td.num').allTextContents()).at(-1) === '8.00', 'employee with only holiday hours is listed (8.00 paid)');
+    check(await page.locator('.ts-summary tbody tr', { hasText: 'Taylor' }).count() === 0, 'employee deactivated before the holiday gets no holiday hours');
+    await page.locator(`#emp-${g.employee_id}`).scrollIntoViewIfNeeded();
+    await shot(page, '23-timesheet-holiday', { fullPage: false });
+  }
   await page.emulateMedia({ media: 'print' });
+  check(await page.isVisible('.ts-holidays') && await page.isVisible('.ts-summary th:has-text("Holiday")') && await page.isVisible('.ts-week th.hol'), 'print layout includes holiday line, Holiday column and labelled day');
   await shot(page, '11-timesheets-print');
   await page.pdf({ path: join(OUT, 'timesheets-print.pdf'), format: 'Letter' });
   await page.emulateMedia({ media: 'screen' });
+
+  // Holidays: list by year, add (duplicate + invalid inline), edit, confirm delete, year picker
+  await page.goto(`${ORIGIN}/admin/#/holidays`); await settle(page);
+  const yr = new Date().getFullYear();
+  const nYear = mock.S.holidays.filter((x) => x.date.startsWith(`${yr}-`)).length;
+  check(await page.isVisible('#nav a.active[data-route=holidays]') && await page.inputValue('select[name=year]') === String(yr)
+    && await page.locator('#view tbody tr').count() === nYear && await page.isVisible('.page-help:has-text("Use the date the office observes it")'), `holidays: current year listed by default (${nYear}) with help line`);
+  await shot(page, '24-holidays');
+  await page.click('.page-actions >> text=Add holiday');
+  check(await page.inputValue('#hol-hours') === '8' && await page.getAttribute('#hol-hours', 'step') === '0.25', 'holiday form: hours default 8, step 0.25');
+  await page.fill('#hol-date', mock.S.founders); await page.fill('#hol-name', 'Duplicate day');
+  await page.click('.modal-actions .btn-primary'); await settle(page);
+  check(await page.isVisible('#hol-err-date:has-text("already a holiday")') && await page.evaluate(() => document.activeElement.id === 'hol-date'), 'DUPLICATE_HOLIDAY shown inline on the date');
+  const newDate = `${yr}-11-27`;
+  await page.fill('#hol-date', mock.S.holidays.some((x) => x.date === newDate) ? `${yr}-11-30` : newDate);
+  check(!(await page.isVisible('#hol-err-date')), 'date error clears on input');
+  await page.fill('#hol-hours', '0.3');
+  await page.click('.modal-actions .btn-primary'); await settle(page);
+  check(await page.isVisible('#hol-err-hours:has-text("quarter hours")'), 'INVALID_HOLIDAY (field hours) shown inline');
+  await shot(page, '25-holiday-modal-error', { fullPage: false });
+  await page.fill('#hol-hours', '8'); await page.fill('#hol-name', 'Day after Thanksgiving');
+  await page.click('.modal-actions .btn-primary'); await settle(page);
+  const added = mock.S.holidays.find((x) => x.name === 'Day after Thanksgiving');
+  check(!(await page.isVisible('.modal')) && added && added.hours === 8 && await page.isVisible('#view tbody tr:has-text("Day after Thanksgiving")'), 'holiday added and listed');
+  await page.locator('#view tbody tr', { hasText: 'Day after Thanksgiving' }).locator('text=Edit').click();
+  await page.fill('#hol-hours', '4.5'); await page.click('.modal-actions .btn-primary'); await settle(page);
+  const hp = mock.S.calls.filter((c) => c.method === 'PATCH' && c.path === `/api/admin/holidays/${added.id}`).pop();
+  check(hp && JSON.stringify(hp.body) === '{"hours":4.5}' && added.hours === 4.5, 'holiday edit PATCHes only the changed field');
+  await page.locator('#view tbody tr', { hasText: 'Day after Thanksgiving' }).locator('text=Delete').click();
+  check(await page.isVisible('.modal:has-text("Delete holiday")'), 'delete asks for confirmation');
+  await page.click('.modal-actions >> text=Cancel');
+  check(mock.S.holidays.includes(added), 'cancel keeps the holiday');
+  await page.locator('#view tbody tr', { hasText: 'Day after Thanksgiving' }).locator('text=Delete').click();
+  await page.click('.modal-actions .btn-danger'); await settle(page);
+  check(!mock.S.holidays.includes(added) && !(await page.isVisible('#view tbody tr:has-text("Day after Thanksgiving")')), 'holiday deleted after confirm');
+  await page.selectOption('select[name=year]', String(yr + 2)); await settle(page);
+  check(mock.S.calls.some((c) => c.path === '/api/admin/holidays' && c.q.year === String(yr + 2)) && await page.isVisible('tr.empty:has-text("No holidays in")') && page.url().includes(`year=${yr + 2}`), 'year picker loads another year (empty state)');
 
   for (const [hash, name] of [['exports', '12-exports'], ['settings', '13-settings'], ['audit', '14-audit'], ['admins', '15-admins']]) {
     await page.goto(`${ORIGIN}/admin/#/${hash}`); await settle(page);
     await shot(page, name);
   }
+  await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
+  check(await page.isVisible('text=Holiday Hours') && (await page.textContent('#view')).includes('Overtime Hours, Holiday Hours, Total Hours'), 'exports page mentions Holiday Hours in payroll CSV');
   await page.goto(`${ORIGIN}/admin/#/settings`); await settle(page);
   await page.fill('input[name=backup_keep]', '0'); await page.click('text=Save settings'); await settle(page);
   check(await page.isVisible('.field-error:has-text("at least 1")'), 'INVALID_SETTING shown on the field');
@@ -215,7 +273,7 @@ async function main() {
   Object.assign(mock.S.employees[0], { first_name: LONG, last_name: 'Konstantinopoulou-Papadimitriou van der Westhuizen-Oyelaran y Montenegro de la Vega III'.slice(0, 100), employee_code: 'C'.repeat(50) });
   for (const vw of [1366, 1024]) {
     await page.setViewportSize({ width: vw, height: 768 });
-    for (const hash of ['dashboard', 'employees', 'entries', 'timesheets', 'exports', 'audit']) {
+    for (const hash of ['dashboard', 'employees', 'entries', 'timesheets', 'exports', 'audit', 'holidays']) {
       await page.goto(`${ORIGIN}/admin/#/${hash}`); await settle(page);
       const r = await page.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
         wide: [...document.querySelectorAll('table')].filter((t) => t.getBoundingClientRect().right > innerWidth + 1).length }));
