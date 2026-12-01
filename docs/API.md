@@ -71,3 +71,13 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 - Entry times must be full ISO-8601 with a date and time (e.g. `2026-11-30T14:00:00.000Z` or with an offset); anything else → 400.
 - Auto clock-out: when the cutoff setting changes, an open entry whose new cutoff is still ahead uses the new time; if the new time has already passed for that entry, it closes at the earlier of its old cutoff or the new time's next occurrence. Never retroactive; a cutoff already due before the change still applies; always within 24 h of clock-in. On DST days, the cutoff is the first wall-clock occurrence after clock-in.
 - Admin login: success clears that IP's failure count.
+
+## Holidays (added 2026-12-01)
+- `GET /api/admin/holidays?year=YYYY` (omit for all) → `{ holidays: [{ id, date, name, hours }] }` sorted by date.
+- `POST /api/admin/holidays` `{ date, name, hours? (default 8) }` → 201 `{ holiday }`; `PATCH /api/admin/holidays/:id` (same fields) → `{ holiday }`; `DELETE /api/admin/holidays/:id` → 204. All audited (entity `holiday`). Errors: 409 `DUPLICATE_HOLIDAY`, 400 `INVALID_HOLIDAY` with `field`.
+- **Eligibility:** an employee gets a holiday's hours if their `created_at` local date ≤ the holiday date AND they were active that day (`active` now, or `deactivated_at` local date > holiday date).
+- **Holiday hours are paid but never count toward the weekly OT threshold.** Hours actually worked on a holiday count normally (no premium).
+- Timesheet additions: top-level `holidays: [{date, name, hours}]` in range; per employee `holiday` (period total); per week `holiday`; per day `holiday_hours` and `holiday_name` (null if none). Existing `regular`/`overtime`/`total` stay **worked** hours; new per-employee `paid_total = regular + overtime + holiday`.
+- payroll.csv columns become: `Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours` where Total Hours = Regular + Overtime + Holiday. punches.csv unchanged.
+- `GET /api/kiosk/status` adds `holiday: { name } | null` for today's local date.
+- Employee object adds `deactivated_at`.

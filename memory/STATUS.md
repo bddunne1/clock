@@ -9,10 +9,11 @@ Updated: 2026-12-01 · Session 1 (P3.5 done)
 - [x] P2 Integrate: backlog fixes + real-server e2e (kiosk, admin)
 - [x] P3 QA: round 1 (8 bugs) + round 2 (10 bugs) all fixed; tests are regression guards
 - [x] P3.5 Leftovers: kiosk announcement 3 lines; company_name ≤ 80
+- [ ] P3.6 Holidays feature (API.md "Holidays", SCHEMA 003): backend → admin-ui + kiosk-ui
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output first.
+P3.6 holidays running (backend first, then admin-ui + kiosk-ui). Then P4 with user.
 
 ## Backlog
 - Badge timing (50ms/100ms/4 chars) + leading zeros: tune after user's Notepad test.

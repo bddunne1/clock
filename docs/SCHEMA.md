@@ -66,3 +66,16 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- value is 
 company_name "PunchClock" · announcement "" · week_start_day 0 · pay_period_anchor (most recent week_start_day on first run, YYYY-MM-DD) · ot_weekly_threshold_hours 40 · rounding_minutes 0 · auto_clockout_time "23:59" · min_punch_interval_seconds 60 · kiosk_confirm_seconds 4 · kiosk_allowed_ips ["127.0.0.1","::1"] · backup_dir "" (empty = `<data>/backups`) · backup_time "02:00" · backup_keep 30 · last_backup {at, ok, path, error}
 
 Internal settings keys start with `_` and are hidden from the API (e.g. `_auto_clockout_changed_at`, used so a changed cutoff never applies retroactively).
+
+## Migration 003_holidays (orchestrator, 2026-12-01)
+```sql
+CREATE TABLE holidays (
+  id INTEGER PRIMARY KEY,
+  date TEXT NOT NULL UNIQUE,          -- YYYY-MM-DD local, the observed date
+  name TEXT NOT NULL,                 -- 1–60 chars, trimmed
+  hours REAL NOT NULL DEFAULT 8,      -- paid hours, 0.25–24, multiple of 0.25
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE employees ADD COLUMN deactivated_at TEXT;  -- set when active→false, cleared on reactivation. Backfill: for inactive rows use the latest employee deactivate audit ts, else updated_at.
+```

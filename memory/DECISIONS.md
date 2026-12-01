@@ -27,3 +27,4 @@
 - Announcement max 200 chars; admin settings shows a live preview/counter; kiosk shows up to 3 lines.
 - backup_dir validated on save: absolute path, exists, writable (test file), not inside the app install or web folders → else 400.
 - Auto clock-out: an entry open when the cutoff setting changes closes at whichever cutoff comes first (old or new) after its clock-in; never later than 24 h after clock-in as a safety net.
+2026-12-01 Holidays (user): paid holiday hours for all active employees. Holiday calendar in admin (date = observed date, name, hours default 8). Eligible = employee created on/before the date and active on it (new employees.deactivated_at). Holiday hours are paid but NOT counted toward weekly OT. No premium for working a holiday (worked hours count normally). Payroll CSV gains "Holiday Hours"; Total = regular + OT + holiday. Kiosk idle shows the holiday name on holidays.
