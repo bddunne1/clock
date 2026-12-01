@@ -81,3 +81,4 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 - payroll.csv columns become: `Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours` where Total Hours = Regular + Overtime + Holiday. punches.csv unchanged.
 - `GET /api/kiosk/status` adds `holiday: { name } | null` for today's local date.
 - Employee object adds `deactivated_at`.
+- Details (agreed): per-day `holiday_hours` is 0 when unpaid; `holiday_name` non-null only when that employee is paid. Timesheet and payroll.csv include inactive employees owed holiday pay in range. Holiday `hours` accepts a number or numeric string; dates 2000–2100; `?year=` 4 digits else 400 `BAD_REQUEST`; optional `reason` goes to the audit row.

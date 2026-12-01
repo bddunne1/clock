@@ -20,7 +20,9 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- P3 round 2 fixed (R2-BUG-1,3,4,6,7,8,9 + new rules) + P3.5 company_name ≤80: `npm test` 235 pass / 0 todo; `npm run test:real` green (root `e2e` script = qa-xss + qa2-ui). Guards: `test/api.p3.test.js`, `test/api.r2.test.js`.
+- P3.6 holidays backend done: `npm test` 250 pass / 0 todo. Guards: `test/api.{p3,r2,holidays}.test.js`, `test/hours.holidays.test.js`. Root `e2e` script = qa-xss + qa2-ui.
+- Holidays: `services/holidays.js` (CRUD, INVALID_HOLIDAY+field, 409 DUPLICATE_HOLIDAY, audit holiday.create/update/delete, reason optional). `lib/hours.js` holidayEligible/eligibleHolidays + summarize({holidays}) → day holiday_hours (0)/holiday_name (null when not paid), week/emp `holiday`, `paid_total`; OT on worked hours only. Timesheet also lists inactive employees owed holiday pay in range. payroll.csv Total = paid_total. Kiosk status `holiday`.
+- employees.deactivated_at: set on active→false (or POST active:false), cleared on reactivation, unchanged on repeat false.
 - Layout: `src/app.js` createApp({dataDir, now, mono, clientIp, staticRoots, dbFile}) → {app, ctx, close}; ctx.appRoot/protectedDirs for backup_dir checks. `index.js` graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force).
 - `lib/` pure: time (nextLocalTime = first wall-clock occurrence, DST-aware), hours, settings (strict numbers: JSON number or digit string; OT int 1–168; company_name trimmed 1–80; announcement ≤200; isAbsoluteDir), auth, ip, csv, rateLimit, staticGuard (also blocks *.db/-wal/-shm/-journal/.sqlite).
 - Limiters run on a monotonic clock (`mono`, default performance.now; with injected `now` → monotonicFrom(now); test helper passes a fake mono that only moves forward). Login: reserve() slot → commit() on failure, succeed() on success clears committed failures (in-flight slots stay). PIN limiter: success never resets.
@@ -31,7 +33,6 @@ Done / files touched (dirs only) / test result line / contract proposals / open 
 - `services/` DB logic (employees, entries, punch, reports, admins, sessions, store); `routes/` thin. '_'-keys hidden from loadSettings/API (`getInternal`).
 - Employees: `active:false` nulls pin_hmac+badge_id; PATCH pin/badge on inactive → 409 EMPLOYEE_INACTIVE.
 - Reports: timesheet flagged/open count by clock-in date in range; punches.csv Date = rounded clock-in date. `GET entries?flagged=1` w/o range → all flagged newest first.
-- Migrations 001_init, 002_audit_admin_fk. jobs: autoClockout (every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler. `cli/reset-admin.js`.
+- Migrations 001_init, 002_audit_admin_fk, 003_holidays (backfill deactivated_at = latest employee.deactivate audit ts, else updated_at). jobs: autoClockout (every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler. `cli/reset-admin.js`.
 - Tests: `helpers/tz.js` first, `helpers/server.js` (temp dir, fake clock + fake mono, X-Test-IP). Sessions expire after 12 h fake time.
 - Extras beyond contract: booleans in JSON; entry.hours + punches.csv rounded; errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).
-- Admin UI note: settings OT input uses step 0.5 but server now requires an integer (R2 rule).
