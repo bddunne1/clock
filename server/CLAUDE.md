@@ -20,7 +20,8 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- P3.6 holidays backend done: `npm test` 250 pass / 0 todo. Guards: `test/api.{p3,r2,holidays}.test.js`, `test/hours.holidays.test.js`. Root `e2e` script = qa-xss + qa2-ui.
+- OT on/off (2026-12-02) done: `npm test` 256 pass / 0 todo. Guards: `test/api.{p3,r2,holidays,ot}.test.js`, `test/hours.holidays.test.js`. Root `e2e` script = qa-xss + qa2-ui.
+- `ot_enabled` (default false, JSON boolean only). reports.timesheet: threshold = ot_enabled ? ot_weekly_threshold_hours : null → summarize(threshold null = no OT); top-level `ot_enabled`, `ot_threshold` null when off. payroll.csv drops Overtime Hours column when off. Tests expecting OT set `ot_enabled: true` (api.reports, api.holidays, qa-admin).
 - Holidays: `services/holidays.js` (CRUD, INVALID_HOLIDAY+field, 409 DUPLICATE_HOLIDAY, audit holiday.create/update/delete, reason optional). `lib/hours.js` holidayEligible/eligibleHolidays + summarize({holidays}) → day holiday_hours (0)/holiday_name (null when not paid), week/emp `holiday`, `paid_total`; OT on worked hours only. Timesheet also lists inactive employees owed holiday pay in range. payroll.csv Total = paid_total. Kiosk status `holiday`.
 - employees.deactivated_at: set on active→false (or POST active:false), cleared on reactivation, unchanged on repeat false.
 - Layout: `src/app.js` createApp({dataDir, now, mono, clientIp, staticRoots, dbFile}) → {app, ctx, close}; ctx.appRoot/protectedDirs for backup_dir checks. `index.js` graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force).

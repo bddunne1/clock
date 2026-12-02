@@ -9,6 +9,7 @@ let srv, admin, emp;
 before(async () => {
   srv = await startServer({ at: local(2026, 12, 4, 18, 0) });
   admin = await setupAdmin(srv);
+  await admin.patch('/api/admin/settings', { ot_enabled: true }); // OT is off by default; these CSV checks expect it
   emp = (await admin.post('/api/admin/employees', { first_name: 'Eve', last_name: 'Ma', employee_code: 'E7', badge_id: 'EV' })).data.employee;
 });
 after(() => srv.stop());

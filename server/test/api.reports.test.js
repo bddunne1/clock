@@ -9,7 +9,7 @@ const add = (employee_id, a, b) => c.post('/api/admin/entries', { employee_id, c
 before(async () => {
   srv = await startServer({ at: local(2026, 12, 2, 10, 0) }); // Wed in period Nov 29 – Dec 12
   c = await setupAdmin(srv);
-  await c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-11' });
+  await c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-11', ot_enabled: true }); // OT is off by default
   ann = (await c.post('/api/admin/employees', { first_name: 'Ann', last_name: 'Lee', employee_code: 'A1' })).data.employee;
   bob = (await c.post('/api/admin/employees', { first_name: 'Bob', last_name: 'Ray', employee_code: '=cmd' })).data.employee;
   // Period Nov 15 – Nov 28. Ann: week 1 = 5 × 9h (45h), week 2 = 4 × 8h + overnight Sat→Sun crossing into next period.

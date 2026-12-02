@@ -21,7 +21,7 @@ const sheet = async (q) => (await c.get(`/api/admin/reports/timesheet?${q}`)).da
 before(async () => {
   srv = await startServer({ at: local(2026, 11, 1, 9, 0) });
   c = await setupAdmin(srv);
-  await c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-11' }); // periods … Nov 15–28, Nov 29–Dec 12
+  await c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-11', ot_enabled: true }); // OT off by default; periods … Nov 15–28, Nov 29–Dec 12
   ann = await emp('Ann', 'Ames', 'A1');
   dee = await emp('Dee', 'Dorn', 'D1');
   eve = await emp('Eve', 'Earl', 'E1');
