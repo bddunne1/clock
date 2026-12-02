@@ -82,3 +82,10 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 - `GET /api/kiosk/status` adds `holiday: { name } | null` for today's local date.
 - Employee object adds `deactivated_at`.
 - Details (agreed): per-day `holiday_hours` is 0 when unpaid; `holiday_name` non-null only when that employee is paid. Timesheet and payroll.csv include inactive employees owed holiday pay in range. Holiday `hours` accepts a number or numeric string; dates 2000–2100; `?year=` 4 digits else 400 `BAD_REQUEST`; optional `reason` goes to the audit row.
+
+## Overtime on/off (added 2026-12-02)
+- New setting `ot_enabled` (boolean, **default `false`**). PATCH accepts JSON `true`/`false` only; anything else → 400 `INVALID_SETTING` (`field: "ot_enabled"`). `ot_weekly_threshold_hours` is kept and validated as before, and used only when `ot_enabled` is true. Changes are audited like any setting.
+- Reports use the setting **at request time** (any period, past or present, is recomputed).
+- Timesheet adds top-level `ot_enabled`. When false: `ot_threshold: null`; every week and employee has `regular = total` (worked hours) and `overtime: 0`; `paid_total = regular + holiday`. Field shape is unchanged.
+- payroll.csv when `ot_enabled` is false: `Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Holiday Hours,Total Hours` (no Overtime column; Total = Regular + Holiday). When true: unchanged (with Overtime Hours).
+- Admin UI when off: no overtime anywhere (timesheets columns/labels/meta/print, exports text and column list, holidays help text, settings hints). Settings shows a "Calculate overtime" switch; the threshold field shows only when it is on (its value is kept). Dashboard and kiosk never show overtime.

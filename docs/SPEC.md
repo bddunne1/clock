@@ -30,7 +30,7 @@
 - Work week starts on `week_start_day` (0=Sun…6=Sat). Pay period = 14 days starting at `pay_period_anchor` (must fall on week_start_day) ± multiples of 14.
 - Rounding (report/export only; raw times never altered): round each clock_in/out to nearest N minutes (ties round up). 0 = none.
 - Hours split across local midnight → attributed to each day; split across week boundary → each week.
-- Weekly OT: regular = min(total, threshold); OT = total − regular. Period totals = sum of its 2 weeks.
+- Weekly OT (only when the "Calculate overtime" setting is on; default off): regular = min(total, threshold); OT = total − regular. When off, regular = total and OT appears nowhere. Period totals = sum of its 2 weeks.
 - Debounce: same employee cannot punch again within `min_punch_interval_seconds` (default 60) → `TOO_SOON`.
 - PIN lockout: 5 failed PIN attempts from the kiosk within 60 s → 30 s lockout (`LOCKED_OUT`).
 - Auto clock-out: at `auto_clockout_time` local (default 23:59), every open entry gets clock_out = that time, `auto_closed=1`, `flagged=1`, reason "Auto clock-out: missed punch". Also run at server start for any entry open past its day's cutoff.
