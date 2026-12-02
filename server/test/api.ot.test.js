@@ -1,21 +1,27 @@
 // Overtime on/off (API "Overtime on/off", added 2026-12-02): ot_enabled default false, strict boolean,
-// timesheet + payroll.csv in both states, toggling recomputes a past period, audit.
+// timesheet + timesheet.xlsx in both states, toggling recomputes a past period, audit.
 import './helpers/tz.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, setupAdmin, local, iso } from './helpers/server.js';
+import { startServer, setupAdmin, local, iso, RULES_OFF } from './helpers/server.js';
+import { readXlsx, rowValues } from './helpers/xlsx.js';
 import { summarize } from '../src/lib/hours.js';
 import { defaultSettings } from '../src/lib/settings.js';
 
 let srv, c, ann, bob;
 const add = (id, a, b) => c.post('/api/admin/entries', { employee_id: id, clock_in: a, clock_out: b, reason: 'seed' });
 const sheet = async () => (await c.get('/api/admin/reports/timesheet?start=2026-11-15&end=2026-11-28')).data;
-const payroll = async () => (await c.get('/api/admin/export/payroll.csv?start=2026-11-15&end=2026-11-28')).data;
+// Excel export: header totals columns + per-employee [name, ...totals] (14 date columns B–O, totals from P).
+async function xlsx() {
+  const x = readXlsx((await c.get('/api/admin/export/timesheet.xlsx?start=2026-11-15&end=2026-11-28')).data);
+  const pick = (n) => { const v = rowValues(x.cells, n); return [v[0], ...v.slice(15)]; };
+  return [pick(4), pick(5), pick(6), pick(7)];
+}
 
 before(async () => {
   srv = await startServer({ at: local(2026, 11, 1, 10, 0) }); // employees exist before the holiday (eligibility)
   c = await setupAdmin(srv);
-  await c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-11' }); // period Nov 15 – Nov 28
+  await c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-11', ...RULES_OFF }); // period Nov 15 – Nov 28; raw hours
   ann = (await c.post('/api/admin/employees', { first_name: 'Ann', last_name: 'Lee', employee_code: 'A1' })).data.employee;
   bob = (await c.post('/api/admin/employees', { first_name: 'Bob', last_name: 'Ray', employee_code: 'B1' })).data.employee;
   srv.setTime(local(2026, 12, 2, 10, 0)); // past period; log in again (sessions expire after 12 h fake time)
@@ -42,10 +48,10 @@ test('validation: JSON booleans only → else 400 INVALID_SETTING field ot_enabl
     assert.deepEqual([r.status, r.data.error, r.data.field], [400, 'INVALID_SETTING', 'ot_enabled'], JSON.stringify(v));
   }
   // A bad ot_enabled in a mixed patch saves nothing.
-  const r = await c.patch('/api/admin/settings', { rounding_minutes: 15, ot_enabled: 'on' });
+  const r = await c.patch('/api/admin/settings', { lunch_minutes: 45, ot_enabled: 'on' });
   assert.equal(r.status, 400);
   const s = (await c.get('/api/admin/settings')).data.settings;
-  assert.deepEqual([s.ot_enabled, s.rounding_minutes], [false, 0]);
+  assert.deepEqual([s.ot_enabled, s.lunch_minutes], [false, 0]);
 });
 
 test('timesheet with OT off: ot_threshold null, regular = total, overtime 0, paid_total = regular + holiday', async () => {
@@ -65,14 +71,16 @@ test('timesheet with OT off: ot_threshold null, regular = total, overtime 0, pai
   }
 });
 
-test('payroll.csv with OT off: no Overtime column; Total = Regular + Holiday', async () => {
-  assert.equal(await payroll(),
-    'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Holiday Hours,Total Hours\r\n' +
-    'A1,Lee,Ann,2026-11-15,2026-11-28,77.00,8.00,85.00\r\n' +
-    'B1,Ray,Bob,2026-11-15,2026-11-28,6.00,8.00,14.00\r\n');
+test('timesheet.xlsx with OT off: Worked, Holiday, Total (no Overtime); Total = Worked + Holiday', async () => {
+  assert.deepEqual(await xlsx(), [
+    ['Employee', 'Worked', 'Holiday', 'Total'],
+    ['Lee, Ann', 77, 8, 85],
+    ['Ray, Bob', 6, 8, 14],
+    ['Total', 83, 16, 99],
+  ]);
 });
 
-test('toggle on recomputes the past period (timesheet + payroll.csv); audited; toggle off again', async () => {
+test('toggle on recomputes the past period (timesheet + xlsx); audited; toggle off again', async () => {
   let r = await c.patch('/api/admin/settings', { ot_enabled: true });
   assert.deepEqual([r.status, r.data.settings.ot_enabled], [200, true]);
   let t = await sheet();
@@ -80,10 +88,12 @@ test('toggle on recomputes the past period (timesheet + payroll.csv); audited; t
   const a = t.employees.find((e) => e.employee_id === ann.id);
   assert.deepEqual(a.weeks.map((w) => [w.regular, w.overtime, w.total]), [[40, 5, 45], [32, 0, 32]]);
   assert.deepEqual([a.regular, a.overtime, a.total, a.holiday, a.paid_total], [72, 5, 77, 8, 85]);
-  assert.equal(await payroll(),
-    'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours\r\n' +
-    'A1,Lee,Ann,2026-11-15,2026-11-28,72.00,5.00,8.00,85.00\r\n' +
-    'B1,Ray,Bob,2026-11-15,2026-11-28,6.00,0.00,8.00,14.00\r\n');
+  assert.deepEqual(await xlsx(), [
+    ['Employee', 'Regular', 'Overtime', 'Holiday', 'Total'],
+    ['Lee, Ann', 72, 5, 8, 85],
+    ['Ray, Bob', 6, 0, 8, 14],
+    ['Total', 78, 5, 16, 99],
+  ]);
 
   // Threshold is used only when on; changing it while on applies at request time.
   await c.patch('/api/admin/settings', { ot_weekly_threshold_hours: 30 });

@@ -65,16 +65,19 @@ export async function api(method, path, body) {
   if (res.status === 204) return null;
   let data = null;
   try { data = await res.json(); } catch { data = null; }
-  if (!res.ok) {
-    const code = data && data.error;
-    if (res.status === 401 && code === 'UNAUTHENTICATED' && !location.hash.startsWith('#/login')) {
-      const back = location.hash && !location.hash.startsWith('#/setup') ? location.hash : '';
-      sessionStorage.setItem('pc_return', back);
-      location.hash = '#/login';
-    }
-    throw new ApiError(res.status, code, data && data.message, data);
-  }
+  if (!res.ok) fail(res, data);
   return data;
+}
+
+/** Throw the ApiError for a failed response; 401 UNAUTHENTICATED also sends the user to #/login. */
+function fail(res, data) {
+  const code = data && data.error;
+  if (res.status === 401 && code === 'UNAUTHENTICATED' && !location.hash.startsWith('#/login')) {
+    const back = location.hash && !location.hash.startsWith('#/setup') ? location.hash : '';
+    sessionStorage.setItem('pc_return', back);
+    location.hash = '#/login';
+  }
+  throw new ApiError(res.status, code, data && data.message, data);
 }
 
 export const get = (path, params) => api('GET', path + qs(params));
@@ -91,11 +94,19 @@ export const exportUrl = (name, params) => `/api/admin/export/${name}${qs(params
  */
 export async function downloadFile(url) {
   await get('/admin/me');
+  // Fetched as a blob so an error is shown as a message (never saved as the file) and the server's
+  // Content-Disposition filename is kept (timesheet-<start>-to-<end>.xlsx).
+  let res;
+  try { res = await fetch(url, { credentials: 'same-origin' }); } catch { throw new ApiError(0, 'NETWORK', 'Network error'); }
+  if (!res.ok) { let data = null; try { data = await res.json(); } catch { /* not JSON */ } fail(res, data); }
+  const name = /filename="?([^";]+)"?/i.exec(res.headers.get('Content-Disposition') || '')?.[1] || url.split('?')[0].split('/').pop();
+  const href = URL.createObjectURL(await res.blob());
   const a = document.createElement('a');
-  a.href = url;
-  a.download = '';
+  a.href = href;
+  a.download = name;
   a.hidden = true;
   document.body.append(a);
   a.click();
   a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 10000);
 }

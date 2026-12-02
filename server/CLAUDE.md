@@ -20,20 +20,20 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- OT on/off (2026-12-02) done: `npm test` 256 pass / 0 todo. Guards: `test/api.{p3,r2,holidays,ot}.test.js`, `test/hours.holidays.test.js`. Root `e2e` script = qa-xss + qa2-ui.
-- `ot_enabled` (default false, JSON boolean only). reports.timesheet: threshold = ot_enabled ? ot_weekly_threshold_hours : null → summarize(threshold null = no OT); top-level `ot_enabled`, `ot_threshold` null when off. payroll.csv drops Overtime Hours column when off. Tests expecting OT set `ot_enabled: true` (api.reports, api.holidays, qa-admin).
-- Holidays: `services/holidays.js` (CRUD, INVALID_HOLIDAY+field, 409 DUPLICATE_HOLIDAY, audit holiday.create/update/delete, reason optional). `lib/hours.js` holidayEligible/eligibleHolidays + summarize({holidays}) → day holiday_hours (0)/holiday_name (null when not paid), week/emp `holiday`, `paid_total`; OT on worked hours only. Timesheet also lists inactive employees owed holiday pay in range. payroll.csv Total = paid_total. Kiosk status `holiday`.
-- employees.deactivated_at: set on active→false (or POST active:false), cleared on reactivation, unchanged on repeat false.
-- Layout: `src/app.js` createApp({dataDir, now, mono, clientIp, staticRoots, dbFile}) → {app, ctx, close}; ctx.appRoot/protectedDirs for backup_dir checks. `index.js` graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force).
-- `lib/` pure: time (nextLocalTime = first wall-clock occurrence, DST-aware), hours, settings (strict numbers: JSON number or digit string; OT int 1–168; company_name trimmed 1–80; announcement ≤200; isAbsoluteDir), auth, ip, csv, rateLimit, staticGuard (also blocks *.db/-wal/-shm/-journal/.sqlite).
-- Limiters run on a monotonic clock (`mono`, default performance.now; with injected `now` → monotonicFrom(now); test helper passes a fake mono that only moves forward). Login: reserve() slot → commit() on failure, succeed() on success clears committed failures (in-flight slots stay). PIN limiter: success never resets.
-- Kiosk: 127.0.0.1/::1 always allowed; unknown badge of 4–6 digits retried as PIN (source 'pin', WRONG_PIN counts toward lockout).
-- backup_dir: validated on PATCH only when changed (lib type/absolute check + `jobs/backup.js checkBackupDir`: exists, dir, temp-file write, not app root nor inside kiosk/admin/shared/server/node_modules/static roots, realpath). Never resolved relative; runBackup refuses non-absolute stored values.
-- Auto clock-out: history `_auto_clockout_changes` [{at,from,to}] (last 50; future-dated ignored), replayed per entry by `entryCutoff`: new time still ahead → it rules; already passed → min(old pending, next new occurrence); a cutoff due before a change still applies; cap 24 h after clock-in.
-- Entries: strict ISO-8601 date-time regex + calendar check (no Feb 30/24:00) before Date.parse; years 2000–2100 else INVALID_RANGE.
-- `services/` DB logic (employees, entries, punch, reports, admins, sessions, store); `routes/` thin. '_'-keys hidden from loadSettings/API (`getInternal`).
-- Employees: `active:false` nulls pin_hmac+badge_id; PATCH pin/badge on inactive → 409 EMPLOYEE_INACTIVE.
-- Reports: timesheet flagged/open count by clock-in date in range; punches.csv Date = rounded clock-in date. `GET entries?flagged=1` w/o range → all flagged newest first.
-- Migrations 001_init, 002_audit_admin_fk, 003_holidays (backfill deactivated_at = latest employee.deactivate audit ts, else updated_at). jobs: autoClockout (every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler. `cli/reset-admin.js`.
-- Tests: `helpers/tz.js` first, `helpers/server.js` (temp dir, fake clock + fake mono, X-Test-IP). Sessions expire after 12 h fake time.
-- Extras beyond contract: booleans in JSON; entry.hours + punches.csv rounded; errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).
+- Pay rules + Excel (2026-12-02) done: `npm test` 270 pass. Guards: `test/hours.payrules.test.js` (worked examples, open, midnight, DST), `test/api.payrules.test.js` (settings, kiosk, xlsx structure), `api.{reports,ot,holidays}` + `qa-admin` xlsx rows. `helpers/xlsx.js` = test unzip/cell reader; `helpers/server.js` RULES_OFF (close 23:59, grace 0, lunch 0) for OT/holiday tests, dayCore(), xlsx → Buffer.
+- `lib/hours.js applyPayRules(entries, rules|null)`: group by clock-in local date; rule 1 only if the day has no open entry and its last clock-out is on that date (clamped ≥ clock-in); rule 2 not Fri, worked > after_hours, gaps incl. gap before an open entry, deduction rounded to whole minutes, taken from clock-in date then spills to next date (midnight shifts). summarize({rules}) → day punched_hours/lunch_deducted_minutes/clock_out_rounded + `paidOut` Map (not serialized). hoursOnDate(entries, date, rules).
+- reports.timesheet fetches from start−1 (whole clock-in day for rules); lists employees only if an entry overlaps the range. Top-level `rules`; entries get `paid_clock_out`. entry.hours = punched (raw) everywhere.
+- Settings: rounding_minutes removed (OBSOLETE_KEYS deleted in initSettings; loadSettings returns only known keys → PATCH 400). close_time/close_time_friday HH:MM, close_grace_minutes 0–120, lunch_minutes 0–120, lunch_after_hours 0–24.
+- Export: only `GET /export/timesheet.xlsx` (`services/exportXlsx.js` + `lib/xlsx.js`: inline strings, SUM formulas with cached values in Total row, styles 0.00/bold/thin borders, frozen B5, landscape fitToWidth). CSV code/routes removed (404). Verified with openpyxl + LibreOffice once.
+- `ot_enabled` (default false): threshold null → no OT; top-level `ot_enabled`, `ot_threshold` null when off. xlsx totals Worked/Holiday/Total or Regular/Overtime/Holiday/Total.
+- Holidays: `services/holidays.js` (CRUD, INVALID_HOLIDAY+field, 409 DUPLICATE_HOLIDAY, audit). summarize({holidays}) → day holiday_hours/holiday_name, week/emp `holiday`, `paid_total`; OT on worked paid hours only. Timesheet lists inactive employees owed holiday pay. Kiosk status `holiday`.
+- employees.deactivated_at: set on active→false, cleared on reactivation, unchanged on repeat false.
+- Layout: `src/app.js` createApp({dataDir, now, mono, clientIp, staticRoots, dbFile}) → {app, ctx, close}. `index.js` graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force).
+- `lib/` pure: time, hours, settings (strict numbers), auth, ip, xlsx, rateLimit, staticGuard (blocks *.db/-wal/-shm/-journal/.sqlite).
+- Limiters on monotonic clock (`mono`). Login reserve()/commit()/succeed(); PIN limiter success never resets.
+- Kiosk: 127.0.0.1/::1 always allowed; unknown 4–6 digit badge retried as PIN. hours_today = pay rules (rows from yesterday).
+- backup_dir validated on PATCH when changed (absolute, exists, writable, outside app folders, realpath); runBackup refuses non-absolute.
+- Auto clock-out: `_auto_clockout_changes` history replayed per entry by `entryCutoff` (never retroactive, cap 24 h).
+- Entries: strict ISO-8601 + calendar check; years 2000–2100 else INVALID_RANGE. Soft delete everywhere.
+- Migrations 001–003. jobs: autoClockout, backup (VACUUM INTO, prune, catch-up), scheduler. `cli/reset-admin.js`.
+- Not done (out of my scope): `e2e/qa-xss.e2e.mjs` still fetches punches.csv; root package.json description says "payroll CSV export".

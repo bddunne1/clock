@@ -23,7 +23,12 @@ describe('settings validation (every key)', () => {
     week_start_day: [7, -1, 1.5, '1.5', true, null, '', 'mon'],
     pay_period_anchor: ['2026-11-31', '2026/11/29', 20261129, '', null, '2026-11-30', '29-11-2026'],
     ot_weekly_threshold_hours: [0, -1, 169, 'abc', null, true, ''],
-    rounding_minutes: [10, 1, -5, null, true, 'abc', 30],
+    rounding_minutes: [0, 15, '15', null], // removed setting (2026-12-02): any value → 400
+    close_time: ['24:00', '5:00', '17:00:00', 1700, null, '', ' 17:00', true],
+    close_time_friday: ['14:60', '2:30 PM', null, 1430],
+    close_grace_minutes: [-1, 121, 2.5, '10m', null, true, ''],
+    lunch_minutes: [-1, 121, 0.5, 'x', null, ''],
+    lunch_after_hours: [-1, 25, 6.5, '6h', null, ''],
     auto_clockout_time: ['24:00', '7:00', '07:60', '0700', 700, null, '07:00:00', ' 07:00'],
     min_punch_interval_seconds: [-1, 3601, 1.5, null, 'x'],
     kiosk_confirm_seconds: [0, 61, null, 2.5],
@@ -69,7 +74,7 @@ describe('settings validation (every key)', () => {
 
   test('good values are normalized: trimmed text, numeric strings → numbers, IP list from text', async () => {
     const r = await admin.patch('/api/admin/settings', {
-      company_name: '  Acme  ', kiosk_confirm_seconds: '7', ot_weekly_threshold_hours: '37', rounding_minutes: '15',
+      company_name: '  Acme  ', kiosk_confirm_seconds: '7', ot_weekly_threshold_hours: '37', lunch_minutes: '45', close_grace_minutes: '0',
       kiosk_allowed_ips: '127.0.0.1, ::1\n10.1.0.0/24  ::ffff:10.2.0.5', backup_keep: '10',
     });
     assert.equal(r.status, 200, JSON.stringify(r.data));
@@ -77,7 +82,8 @@ describe('settings validation (every key)', () => {
     assert.equal(s.company_name, 'Acme');
     assert.equal(s.kiosk_confirm_seconds, 7);
     assert.equal(s.ot_weekly_threshold_hours, 37); // R2 rule: integer 1–168 (37.5 is now 400)
-    assert.equal(s.rounding_minutes, 15);
+    assert.deepEqual([s.lunch_minutes, s.close_grace_minutes], [45, 0]);
+    assert.equal('rounding_minutes' in s, false);
     assert.equal(s.backup_keep, 10);
     assert.deepEqual(s.kiosk_allowed_ips, ['127.0.0.1', '::1', '10.1.0.0/24', '::ffff:10.2.0.5']);
     assert.equal(Object.keys(s).some((k) => k.startsWith('_')), false, 'internal keys hidden');
@@ -97,14 +103,14 @@ describe('settings validation (every key)', () => {
     await admin.patch('/api/admin/settings', { kiosk_allowed_ips: ['127.0.0.1', '::1'] });
   });
 
-  test('R2-BUG-9: numeric settings accept sloppy input ("" → 0 rounding, "0x10", "1e1", 0.01 h OT threshold)', async () => {
+  test('R2-BUG-9: numeric settings accept sloppy input ("" → 0 lunch, "0x10", "1e1", 0.01 h OT threshold)', async () => {
     const accepted = [];
-    for (const [k, v] of [['rounding_minutes', ''], ['kiosk_confirm_seconds', '0x10'], ['week_start_day', '1e0'],
+    for (const [k, v] of [['lunch_minutes', ''], ['close_grace_minutes', '1e1'], ['kiosk_confirm_seconds', '0x10'], ['week_start_day', '1e0'],
       ['backup_keep', ' 0x1F '], ['ot_weekly_threshold_hours', 0.01]]) {
       const r = await admin.patch('/api/admin/settings', { [k]: v });
       if (r.status === 200) accepted.push(`${k}=${JSON.stringify(v)} → ${JSON.stringify(r.data.settings[k])}`);
     }
-    await admin.patch('/api/admin/settings', { rounding_minutes: 0, kiosk_confirm_seconds: 4, week_start_day: 0, backup_keep: 30, ot_weekly_threshold_hours: 40 });
+    await admin.patch('/api/admin/settings', { lunch_minutes: 30, close_grace_minutes: 10, kiosk_confirm_seconds: 4, week_start_day: 0, backup_keep: 30, ot_weekly_threshold_hours: 40 });
     assert.deepEqual(accepted, []);
   });
 });

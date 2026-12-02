@@ -1,53 +1,10 @@
 // Playwright smoke test of the admin SPA against the in-memory API mock.
 // Usage: node admin/test/smoke.mjs [screenshotDir]   (needs `playwright` resolvable, Chromium installed)
-import { createRequire } from 'node:module';
-import { readFile, mkdir } from 'node:fs/promises';
-import { join, dirname, extname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { createMock } from './mock-api.mjs';
-
-const require = createRequire(import.meta.url);
-let playwright;
-try { playwright = require('playwright'); } catch { playwright = require('/opt/node-tools/node_modules/playwright'); }
-
-const ADMIN_DIR = join(dirname(fileURLToPath(import.meta.url)), '..');
-const SHARED_DIR = join(ADMIN_DIR, '..', 'shared');
-const OUT = process.argv[2] || join(ADMIN_DIR, 'test', 'screenshots');
-const ORIGIN = 'http://punchclock.test';
-const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
-const problems = [];
-const check = (cond, msg) => { if (!cond) problems.push(msg); console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); };
-
-async function newPage(browser, mockOpts, viewport = { width: 1366, height: 900 }) {
-  const mock = createMock(mockOpts);
-  const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
-  const page = await ctx.newPage();
-  page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error' && !/status of 40\d/.test(m.text())) problems.push(`console: ${m.text()}`); });
-  await page.route(`${ORIGIN}/admin/**`, async (route) => {
-    let p = new URL(route.request().url()).pathname.replace(/^\/admin\/?/, '') || 'index.html';
-    try { route.fulfill({ status: 200, contentType: TYPES[extname(p)] || 'application/octet-stream', body: await readFile(join(ADMIN_DIR, p)) }); }
-    catch { route.fulfill({ status: 404, body: 'not found' }); }
-  });
-  await page.route(`${ORIGIN}/shared/**`, async (route) => {
-    const p = new URL(route.request().url()).pathname.replace(/^\/shared\//, '');
-    try { route.fulfill({ status: 200, contentType: TYPES[extname(p)] || 'application/octet-stream', body: await readFile(join(SHARED_DIR, p)) }); }
-    catch { route.fulfill({ status: 404, body: 'not found' }); }
-  });
-  await page.route(`${ORIGIN}/api/**`, (route) => {
-    const req = route.request();
-    const u = new URL(req.url());
-    let body = {};
-    try { body = req.postData() ? JSON.parse(req.postData()) : {}; } catch { /* ignore */ }
-    const r = mock.handle(req.method(), u.pathname, Object.fromEntries(u.searchParams), body);
-    if (r.raw) return route.fulfill({ status: 200, contentType: r.contentType, body: r.raw });
-    route.fulfill({ status: r.status || 200, contentType: 'application/json', body: r.status === 204 ? '' : JSON.stringify(r.body) });
-  });
-  return { page, mock, ctx };
-}
-
-const shot = (page, name, opts = {}) => page.screenshot({ path: join(OUT, `${name}.png`), fullPage: true, ...opts });
-const settle = (page) => page.waitForLoadState('networkidle').then(() => page.waitForTimeout(150));
+import { mkdir } from 'node:fs/promises';
+import { join } from 'node:path';
+import { playwright, OUT, ORIGIN, problems, check, newPage, shot, settle } from './smoke-lib.mjs';
+import { payRulesChecks } from './smoke-pay.mjs';
+import { holidaysChecks } from './smoke-holidays.mjs';
 
 async function main() {
   await mkdir(OUT, { recursive: true });
@@ -205,51 +162,16 @@ async function main() {
   await page.pdf({ path: join(OUT, 'timesheets-print.pdf'), format: 'Letter' });
   await page.emulateMedia({ media: 'screen' });
 
-  // Holidays: list by year, add (duplicate + invalid inline), edit, confirm delete, year picker
-  await page.goto(`${ORIGIN}/admin/#/holidays`); await settle(page);
-  const yr = new Date().getFullYear();
-  const nYear = mock.S.holidays.filter((x) => x.date.startsWith(`${yr}-`)).length;
-  check(await page.isVisible('#nav a.active[data-route=holidays]') && await page.inputValue('select[name=year]') === String(yr)
-    && await page.locator('#view tbody tr').count() === nYear && await page.isVisible('.page-help:has-text("Use the date the office observes it")'), `holidays: current year listed by default (${nYear}) with help line`);
-  check(!(await page.textContent('.page-help')).includes('overtime'), 'OT off: holidays help has no overtime wording');
-  await shot(page, '24-holidays');
-  await page.click('.page-actions >> text=Add holiday');
-  check(await page.inputValue('#hol-hours') === '8' && await page.getAttribute('#hol-hours', 'step') === '0.25', 'holiday form: hours default 8, step 0.25');
-  await page.fill('#hol-date', mock.S.founders); await page.fill('#hol-name', 'Duplicate day');
-  await page.click('.modal-actions .btn-primary'); await settle(page);
-  check(await page.isVisible('#hol-err-date:has-text("already a holiday")') && await page.evaluate(() => document.activeElement.id === 'hol-date'), 'DUPLICATE_HOLIDAY shown inline on the date');
-  const newDate = `${yr}-11-27`;
-  await page.fill('#hol-date', mock.S.holidays.some((x) => x.date === newDate) ? `${yr}-11-30` : newDate);
-  check(!(await page.isVisible('#hol-err-date')), 'date error clears on input');
-  await page.fill('#hol-hours', '0.3');
-  await page.click('.modal-actions .btn-primary'); await settle(page);
-  check(await page.isVisible('#hol-err-hours:has-text("quarter hours")'), 'INVALID_HOLIDAY (field hours) shown inline');
-  await shot(page, '25-holiday-modal-error', { fullPage: false });
-  await page.fill('#hol-hours', '8'); await page.fill('#hol-name', 'Day after Thanksgiving');
-  await page.click('.modal-actions .btn-primary'); await settle(page);
-  const added = mock.S.holidays.find((x) => x.name === 'Day after Thanksgiving');
-  check(!(await page.isVisible('.modal')) && added && added.hours === 8 && await page.isVisible('#view tbody tr:has-text("Day after Thanksgiving")'), 'holiday added and listed');
-  await page.locator('#view tbody tr', { hasText: 'Day after Thanksgiving' }).locator('text=Edit').click();
-  await page.fill('#hol-hours', '4.5'); await page.click('.modal-actions .btn-primary'); await settle(page);
-  const hp = mock.S.calls.filter((c) => c.method === 'PATCH' && c.path === `/api/admin/holidays/${added.id}`).pop();
-  check(hp && JSON.stringify(hp.body) === '{"hours":4.5}' && added.hours === 4.5, 'holiday edit PATCHes only the changed field');
-  await page.locator('#view tbody tr', { hasText: 'Day after Thanksgiving' }).locator('text=Delete').click();
-  check(await page.isVisible('.modal:has-text("Delete holiday")'), 'delete asks for confirmation');
-  await page.click('.modal-actions >> text=Cancel');
-  check(mock.S.holidays.includes(added), 'cancel keeps the holiday');
-  await page.locator('#view tbody tr', { hasText: 'Day after Thanksgiving' }).locator('text=Delete').click();
-  await page.click('.modal-actions .btn-danger'); await settle(page);
-  check(!mock.S.holidays.includes(added) && !(await page.isVisible('#view tbody tr:has-text("Day after Thanksgiving")')), 'holiday deleted after confirm');
-  await page.selectOption('select[name=year]', String(yr + 2)); await settle(page);
-  check(mock.S.calls.some((c) => c.path === '/api/admin/holidays' && c.q.year === String(yr + 2)) && await page.isVisible('tr.empty:has-text("No holidays in")') && page.url().includes(`year=${yr + 2}`), 'year picker loads another year (empty state)');
+  await holidaysChecks(page, mock);
+  await payRulesChecks(page, mock);
+
 
   for (const [hash, name] of [['exports', '12-exports'], ['settings', '13-settings'], ['audit', '14-audit'], ['admins', '15-admins']]) {
     await page.goto(`${ORIGIN}/admin/#/${hash}`); await settle(page);
     await shot(page, name);
   }
   await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
-  check(await page.isVisible('text=Holiday Hours') && (await page.textContent('#view')).includes('Regular Hours, Holiday Hours, Total Hours')
-    && !/overtime/i.test(await page.textContent('#view')), 'OT off: exports lists payroll columns without Overtime Hours (Total = Regular + Holiday)');
+  check((await page.textContent('.xlsx-cols')).includes('then Worked, Holiday and Total hours') && !/overtime/i.test(await page.textContent('#view')), 'OT off: exports describes Worked/Holiday/Total columns, no overtime');
   await page.goto(`${ORIGIN}/admin/#/settings`); await settle(page);
   // Overtime switch: off by default, threshold + overtime hints hidden; on reveals them
   const sw = 'input[name=ot_enabled]';
@@ -303,7 +225,7 @@ async function main() {
     await page.emulateMedia({ media: 'screen' });
   }
   await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
-  check((await page.textContent('#view')).includes('Regular Hours, Overtime Hours, Holiday Hours, Total Hours') && (await page.textContent('#view')).includes('Regular + Overtime + Holiday'), 'OT on: exports lists Overtime Hours');
+  check((await page.textContent('.xlsx-cols')).includes('then Regular, Overtime, Holiday and Total hours') && (await page.textContent('#view')).includes('Total = Regular + Overtime + Holiday'), 'OT on: exports describes Regular/Overtime columns');
   await page.goto(`${ORIGIN}/admin/#/holidays`); await settle(page);
   check((await page.textContent('.page-help')).includes("don't count toward overtime"), 'OT on: holidays help mentions overtime');
   // Switch off again: threshold hidden and never sent (saved value kept)
@@ -354,18 +276,6 @@ async function main() {
     check(sw <= 1024, `${hash} has no horizontal scroll at 1024 (scrollWidth ${sw})`);
   }
 
-  // CSV export: logged in → download; expired session → login page, nothing saved
-  await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
-  const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 5000 }).catch(() => null), page.click('text=Export payroll CSV')]);
-  check(dl && /payroll\.csv/.test(dl.suggestedFilename() + dl.url()), 'Export payroll CSV downloads after session check');
-  check(mock.S.calls.filter((c) => c.path === '/api/admin/me').length > 0, 'CSV export checks GET /api/admin/me first');
-  mock.S.loggedIn = false;
-  let dl2 = null;
-  page.once('download', (x) => { dl2 = x; });
-  await page.click('text=Export punches CSV'); await settle(page);
-  check(page.url().includes('#/login') && !dl2, 'CSV export with expired session → #/login, no file saved');
-  mock.S.loggedIn = true;
 
   // Session expiry mid-use
   mock.S.loggedIn = false;

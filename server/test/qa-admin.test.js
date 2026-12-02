@@ -1,15 +1,16 @@
 // QA (independent): admin entry edits (overlap edges, open entries, future), audit completeness,
-// soft-deleted entries excluded everywhere, CSV escaping / formula injection / local time format.
+// soft-deleted entries excluded everywhere, Excel export: text cells never formulas, XML escaping, pay rules.
 import './helpers/tz.js';
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, setupAdmin, local, iso } from './helpers/server.js';
+import { readXlsx, rowValues } from './helpers/xlsx.js';
 
 let srv, admin, emp;
 before(async () => {
   srv = await startServer({ at: local(2026, 12, 4, 18, 0) });
   admin = await setupAdmin(srv);
-  await admin.patch('/api/admin/settings', { ot_enabled: true }); // OT is off by default; these CSV checks expect it
+  await admin.patch('/api/admin/settings', { ot_enabled: true }); // OT is off by default; these export checks expect it
   emp = (await admin.post('/api/admin/employees', { first_name: 'Eve', last_name: 'Ma', employee_code: 'E7', badge_id: 'EV' })).data.employee;
 });
 after(() => srv.stop());
@@ -121,7 +122,7 @@ describe('soft-deleted entries excluded everywhere', () => {
     await admin.del(`/api/admin/entries/${delOpen}`, { reason: 'dup' });
   });
 
-  test('entries list, flagged queue, dashboard, employee clocked_in, timesheet, CSVs', async () => {
+  test('entries list, flagged queue, dashboard, employee clocked_in, timesheet, xlsx', async () => {
     const ents = (await admin.get(`/api/admin/entries?from=2026-11-01&to=2026-12-31&employee_id=${other.id}`)).data.entries;
     assert.equal(ents.length, 0);
     const flagged = (await admin.get('/api/admin/entries?flagged=1')).data.entries;
@@ -131,82 +132,56 @@ describe('soft-deleted entries excluded everywhere', () => {
     assert.equal((await admin.get(`/api/admin/employees/${other.id}`)).data.employee.clocked_in, false);
     const t = (await admin.get(`/api/admin/reports/timesheet?start=2026-11-29&end=2026-12-12&employee_id=${other.id}`)).data.employees[0];
     assert.deepEqual([t.total, t.entries.length, t.open_entries, t.flagged_entries], [0, 0, 0, 0]);
-    const pay = (await admin.get('/api/admin/export/payroll.csv?start=2026-11-29&end=2026-12-12')).data;
-    assert.match(pay, /\r\nG1,Del,Gus,2026-11-29,2026-12-12,0\.00,0\.00,0\.00,0\.00\r\n/);
-    const pun = (await admin.get('/api/admin/export/punches.csv?start=2026-11-29&end=2026-12-12')).data;
-    assert.ok(!pun.includes('Del,Gus'));
+    const x = readXlsx((await admin.get('/api/admin/export/timesheet.xlsx?start=2026-11-29&end=2026-12-12')).data);
+    const rowNo = [...x.cells].find(([, c]) => c.v === 'Del, Gus')[0].slice(1);
+    // name, 14 empty day cells, Regular/Overtime/Holiday/Total all 0
+    assert.deepEqual(rowValues(x.cells, rowNo), ['Del, Gus', ...Array(14).fill(null), 0, 0, 0, 0]);
     // kiosk sees no open entry: next punch is IN
     const k = await srv.client().post('/api/kiosk/punch', { method: 'badge', value: 'GD' });
     assert.equal(k.data.action, 'IN');
   });
 });
 
-describe('CSV exports', () => {
+describe('Excel export (timesheet.xlsx)', () => {
   let weird;
   before(async () => {
     weird = (await admin.post('/api/admin/employees', { first_name: 'Ann "AJ", Jr', last_name: '=HYPERLINK("http://x","y")', employee_code: '+1-2' })).data.employee;
     await admin.post('/api/admin/entries', { employee_id: weird.id, clock_in: iso(2026, 11, 30, 8, 7), clock_out: iso(2026, 11, 30, 16, 53), reason: 'x' });
     await admin.post('/api/admin/employees', { first_name: '@SUM(1)', last_name: '-cmd|calc', employee_code: '=1' });
   });
+  const get = async (q = 'start=2026-11-29&end=2026-12-12') => readXlsx((await admin.get(`/api/admin/export/timesheet.xlsx?${q}`)).data);
+  const rowOf = (x, name) => {
+    const hit = [...x.cells].find(([, c]) => c.v === name);
+    assert.ok(hit, name);
+    return rowValues(x.cells, hit[0].replace(/^[A-Z]+/, ''));
+  };
 
-  // Minimal RFC 4180 parser
-  function parse(csv) {
-    const rows = [];
-    let row = [], f = '', q = false;
-    for (let i = 0; i < csv.length; i++) {
-      const ch = csv[i];
-      if (q) {
-        if (ch === '"' && csv[i + 1] === '"') { f += '"'; i++; } else if (ch === '"') q = false; else f += ch;
-      } else if (ch === '"') q = true;
-      else if (ch === ',') { row.push(f); f = ''; }
-      else if (ch === '\r' && csv[i + 1] === '\n') { row.push(f); rows.push(row); row = []; f = ''; i++; }
-      else f += ch;
-    }
-    return rows;
-  }
-
-  test('payroll.csv: header, quoting, formula guard on every text cell, CRLF', async () => {
-    const r = await admin.get('/api/admin/export/payroll.csv?start=2026-11-29&end=2026-12-12');
-    assert.equal(r.status, 200);
-    assert.match(r.headers.get('content-type'), /text\/csv/);
-    assert.match(r.headers.get('content-disposition'), /attachment; filename="payroll-2026-11-29-to-2026-12-12\.csv"/);
-    const rows = parse(r.data);
-    assert.deepEqual(rows[0], ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Holiday Hours', 'Total Hours']);
-    assert.ok(rows.every((x) => x.length === 9));
-    const w = rows.find((x) => x[2].includes('AJ'));
-    assert.deepEqual(w.slice(0, 3), ["'+1-2", '\'=HYPERLINK("http://x","y")', 'Ann "AJ", Jr']);
-    assert.equal(w[8], '8.77'); // 8:07 → 16:53 = 8 h 46 m
-    const inj = rows.find((x) => x[0] === "'=1");
-    assert.deepEqual(inj.slice(0, 3), ["'=1", "'-cmd|calc", "'@SUM(1)"]);
-    for (const x of rows.slice(1)) for (const c of x.slice(0, 3)) assert.ok(!/^[=+\-@]/.test(c), c);
+  test('names are inline text cells (never formulas), XML-escaped and round-tripped exactly', async () => {
+    const x = await get();
+    assert.ok(x.sheet.includes('=HYPERLINK(&quot;http://x&quot;,&quot;y&quot;), Ann &quot;AJ&quot;, Jr'));
+    const w = rowOf(x, '=HYPERLINK("http://x","y"), Ann "AJ", Jr');
+    // Mon 11/30 (column C): 8:07 → 16:53; 16:53 → 16:50 (grace) = 8h43m, − 30 min lunch = 8h13m
+    assert.equal(w[2], 8.22);
+    assert.deepEqual(w.slice(15), [8.22, 0, 0, 8.22]);
+    assert.deepEqual(rowOf(x, '-cmd|calc, @SUM(1)').slice(15), [0, 0, 0, 0]);
+    // The only formulas are the SUMs of the Total row.
+    const formulas = [...x.cells.values()].filter((c) => c.f);
+    assert.ok(formulas.length > 0 && formulas.every((c) => /^SUM\([A-Z]+\d+:[A-Z]+\d+\)$/.test(c.f)));
+    assert.ok(!/<f>[^S]/.test(x.sheet));
   });
 
-  test('punches.csv: local times YYYY-MM-DD HH:mm, rounding shown, sources and flags', async () => {
-    await admin.patch('/api/admin/settings', { rounding_minutes: 15 });
-    const r = await admin.get(`/api/admin/export/punches.csv?start=2026-11-30&end=2026-11-30&employee_id=${weird.id}`);
-    const rows = parse(r.data);
-    assert.deepEqual(rows[0], ['Employee Code', 'Last Name', 'First Name', 'Date', 'Clock In', 'Clock Out', 'Hours', 'In Source', 'Out Source', 'Auto Closed', 'Flagged']);
-    assert.deepEqual(rows[1].slice(3), ['2026-11-30', '2026-11-30 08:00', '2026-11-30 17:00', '9.00', 'admin', 'admin', 'No', 'No']);
-    await admin.patch('/api/admin/settings', { rounding_minutes: 0 });
-  });
-
-  test('BUG-6: punches.csv Date column should match the (rounded) Clock In date', async () => {
-    // Raw 23:53 rounds to 00:00 next day; Date column still says the previous day, while the timesheet
-    // counts the hours on the next day.
+  test('a shift crossing midnight is not rounded and splits across the two days', async () => {
     await admin.post('/api/admin/entries', { employee_id: weird.id, clock_in: iso(2026, 11, 28, 23, 53), clock_out: iso(2026, 11, 29, 2, 0), reason: 'x' });
-    await admin.patch('/api/admin/settings', { rounding_minutes: 15 });
-    try {
-      const rows = parse((await admin.get(`/api/admin/export/punches.csv?start=2026-11-28&end=2026-11-29&employee_id=${weird.id}`)).data);
-      const row = rows.find((x) => x[5] === '2026-11-29 02:00');
-      assert.equal(row[4], '2026-11-29 00:00');
-      assert.equal(row[3], row[4].slice(0, 10));
-    } finally {
-      await admin.patch('/api/admin/settings', { rounding_minutes: 0 });
-    }
+    const t = (await admin.get(`/api/admin/reports/timesheet?start=2026-11-28&end=2026-11-29&employee_id=${weird.id}`)).data.employees[0];
+    const [sat, sun] = t.weeks.flatMap((w) => w.days);
+    assert.deepEqual([sat.hours, sat.clock_out_rounded, sun.hours], [0.12, null, 2]);
+    assert.equal(t.entries.find((e) => e.clock_in === iso(2026, 11, 28, 23, 53)).paid_clock_out, iso(2026, 11, 29, 2, 0));
+    const x = await get('start=2026-11-29&end=2026-11-29');
+    assert.deepEqual(rowOf(x, '=HYPERLINK("http://x","y"), Ann "AJ", Jr'), ['=HYPERLINK("http://x","y"), Ann "AJ", Jr', 2, 2, 0, 0, 2]);
   });
 
-  test('CSV with bad range → 400 JSON, not a CSV', async () => {
-    const r = await admin.get('/api/admin/export/payroll.csv?start=2026-12-12&end=2026-11-29');
+  test('bad range → 400 JSON, not a spreadsheet', async () => {
+    const r = await admin.get('/api/admin/export/timesheet.xlsx?start=2026-12-12&end=2026-11-29');
     assert.equal(r.status, 400);
     assert.equal(r.data.error, 'BAD_REQUEST');
   });

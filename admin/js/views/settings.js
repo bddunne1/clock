@@ -18,7 +18,7 @@ const FIELDS = {
   ot_weekly_threshold_hours: { label: 'Overtime after (hours per week)', type: 'number', min: 1, max: 168, step: 1, hint: 'Whole hours, 1 to 168.' },
   close_time: { label: 'Closing time (Mon–Thu and weekends)', type: 'time' },
   close_time_friday: { label: 'Friday closing time', type: 'time' },
-  close_grace_minutes: { label: 'Round clock-outs within (minutes before closing)', type: 'number', min: 0, max: 120, step: 1, hint: 'Whole minutes, 0 to 120.' },
+  close_grace_minutes: { label: 'Round clock-outs within (minutes before closing)', type: 'number', min: 0, max: 120, step: 1 },
   lunch_minutes: { label: 'Lunch break (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'If the breaks between a day\u2019s punches add up to less, the difference is deducted. Not on Fridays. 0 = off.' },
   lunch_after_hours: { label: 'Required on days over (hours)', type: 'number', min: 0, max: 24, step: 1, hint: 'Whole hours, 0 to 24. Counted after the closing-time rounding.' },
   auto_clockout_time: { label: 'Auto clock-out time', type: 'time', hint: 'Anyone still clocked in at this time is clocked out and flagged for review.' },
