@@ -3,6 +3,8 @@ import { parseHm, isYmd, dayOfWeek, mostRecentWeekday, ymd } from './time.js';
 import { isValidAllowEntry } from './ip.js';
 
 export const READ_ONLY_KEYS = new Set(['last_backup']);
+/** Settings that no longer exist: removed from the DB at startup, never returned, PATCH → INVALID_SETTING. */
+export const OBSOLETE_KEYS = ['rounding_minutes'];
 
 export function defaultSettings(now = new Date()) {
   return {
@@ -12,7 +14,11 @@ export function defaultSettings(now = new Date()) {
     pay_period_anchor: mostRecentWeekday(ymd(now), 0),
     ot_enabled: false,
     ot_weekly_threshold_hours: 40,
-    rounding_minutes: 0,
+    close_time: '17:00',
+    close_time_friday: '14:30',
+    close_grace_minutes: 10,
+    lunch_minutes: 30,
+    lunch_after_hours: 6,
     auto_clockout_time: '23:59',
     min_punch_interval_seconds: 60,
     kiosk_confirm_seconds: 4,
@@ -58,7 +64,7 @@ const backupDir = (v) => {
   return [s];
 };
 
-const hm = (v) => (parseHm(v) ? [v] : [null, 'must be a time like 23:59']);
+const hm = (v) => (parseHm(v) ? [v] : [null, 'must be a time like 17:00 (24-hour HH:MM)']);
 
 const VALIDATORS = {
   company_name: str(80, { min: 1 }),
@@ -67,10 +73,11 @@ const VALIDATORS = {
   pay_period_anchor: (v) => (isYmd(v) ? [v] : [null, 'must be a date YYYY-MM-DD']),
   ot_enabled: (v) => (typeof v === 'boolean' ? [v] : [null, 'must be true or false']),
   ot_weekly_threshold_hours: int(1, 168),
-  rounding_minutes: (v) => {
-    const n = toNumber(v);
-    return [0, 5, 6, 15].includes(n) ? [n] : [null, 'must be 0, 5, 6 or 15'];
-  },
+  close_time: hm,
+  close_time_friday: hm,
+  close_grace_minutes: int(0, 120),
+  lunch_minutes: int(0, 120),
+  lunch_after_hours: int(0, 24),
   auto_clockout_time: hm,
   min_punch_interval_seconds: int(0, 3600),
   kiosk_confirm_seconds: int(1, 60),

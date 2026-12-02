@@ -122,19 +122,6 @@ export function nextLocalTime(after, hm) {
   throw new RangeError('nextLocalTime: no occurrence found');
 }
 
-/**
- * Round an instant to the nearest N minutes of local wall-clock time (ties round up).
- * minutes = 0 → unchanged.
- */
-export function roundToMinutes(date, minutes) {
-  if (!minutes) return new Date(date.getTime());
-  const step = minutes * MINUTE_MS;
-  const offset = date.getTimezoneOffset() * MINUTE_MS; // local = utc − offset
-  const local = date.getTime() - offset;
-  const roundedLocal = Math.floor((local + step / 2) / step) * step;
-  return new Date(roundedLocal + offset);
-}
-
 /** Normalize anything Date-parsable to a canonical UTC ISO string, or null if invalid. */
 export function toIso(value) {
   if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value.toISOString();

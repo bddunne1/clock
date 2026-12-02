@@ -103,7 +103,7 @@ export async function render(root) {
         h('button.btn.btn-small.btn-ghost.btn-danger-text', { type: 'button', onclick: () => remove(x) }, 'Delete'),
       ] },
     ], holidays, {
-      empty: `No holidays in ${year}. Add the days the office is closed so they're paid on timesheets and in the payroll CSV.`,
+      empty: `No holidays in ${year}. Add the days the office is closed so they're paid on timesheets and in the Excel timesheet.`,
       rowClass: (x) => (x.date < today ? 'past' : ''),
       onRowClick: (x) => edit(x),
     }));
@@ -118,7 +118,7 @@ export async function render(root) {
   }
 
   async function remove(x) {
-    const ok = await confirmBox({ title: 'Delete holiday', message: `Delete "${x.name}" on ${fmtDate(x.date, { year: true })}? Its hours are removed from timesheets and the payroll CSV.`, confirmLabel: 'Delete holiday', danger: true });
+    const ok = await confirmBox({ title: 'Delete holiday', message: `Delete "${x.name}" on ${fmtDate(x.date, { year: true })}? Its hours are removed from timesheets and the Excel timesheet.`, confirmLabel: 'Delete holiday', danger: true });
     if (!ok) return;
     try { await del(`/admin/holidays/${x.id}`); toast('Holiday deleted.'); load(); } catch (ex) { toast(errorText(ex), 'error'); }
   }

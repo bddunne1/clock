@@ -223,17 +223,17 @@ dl.summary dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .ts-range { font: 700 var(--fs-5)/1.1 var(--font-display); }
 .ts-meta { text-align: right; color: var(--muted); font-size: var(--fs-1); }
 .ts-summary-wrap { margin-bottom: var(--space-6); }
-.ts-summary th.sub, .ts-summary th .small { font-weight: 400; }
-.ts-summary .ot, .ts-week .ot { font-weight: 700; }
+.ts-summary th.sub, .ts-summary th .small, .ts-summary .ot, .ts-week .ot { font-weight: 700; }
 .ts-emp { border-top: 1px solid var(--rule); padding-top: var(--space-5); margin-top: var(--space-6); }
 .ts-emp-head { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--space-1) var(--space-3); margin-bottom: var(--space-3); }
 .ts-emp-head h2, .ts-emp-head .muted { min-width: 0; overflow-wrap: anywhere; }
 .ts-week, .ts-punches { border: 1px solid var(--rule); margin-bottom: var(--space-3); }
-.ts-week th .small { font-weight: 400; }
 .ts-week th.outside, .ts-week td.zero { color: var(--muted); opacity: 0.6; }
 .ts-emp-total { text-align: right; margin-top: var(--space-2); color: var(--muted); }
-.ts-emp-total strong { color: var(--text); }
-.ts-worked { color: var(--muted); }
+.ts-emp-total strong { color: var(--text); } .ts-worked { color: var(--muted); }
+/* Pay rules: quiet notes under the day's paid hours; paid clock-out next to a rounded punch */
+.ts-adj-row td { border-bottom: 0; padding-top: 0; vertical-align: top; } .ts-adj { font-size: 12px; line-height: 1.3; color: var(--muted); white-space: nowrap; }
+.ts-paid { color: var(--muted); font-size: var(--fs-1); white-space: nowrap; } .ts-rules { max-width: 60ch; margin-left: auto; }
 /* Holidays (P3.6): quiet, no state color; a name under the date and a thin top rule on the day */
 .ts-holidays { margin: 0 0 var(--space-4); font-size: var(--fs-1); max-width: 90ch; overflow-wrap: anywhere; }
 .ts-week th.hol { box-shadow: inset 0 2px 0 var(--text); color: var(--text); }
@@ -241,8 +241,7 @@ dl.summary dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .ts-hol-row td { border-bottom: 0; }
 .page-help { max-width: 72ch; margin: calc(-1 * var(--space-2)) 0 var(--space-4); } .deactivated-at { margin-top: var(--space-1); }
 .signatures { display: flex; gap: 40px; margin-top: 28px; }
-.sig { flex: 1; font-size: 12px; }
-.sig-line { border-bottom: 1px solid #000; height: 28px; margin-bottom: 4px; }
+.sig { flex: 1; font-size: 12px; } .sig-line { border-bottom: 1px solid #000; height: 28px; margin-bottom: 4px; }
 @media (max-width: 1180px) {
   :root { --side-w: 192px; }
   .view { padding: var(--space-5) var(--space-5) var(--space-7); }
@@ -292,8 +291,7 @@ dl.summary dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
   .ts-week th.hol { box-shadow: inset 0 2px 0 #000 !important; }
   .ts-hol-name { font-size: 10px; -webkit-line-clamp: unset; display: block; }
   .alert { border: 1px solid #999; border-left: 3px solid #000; }
-  .sig { color: #444 !important; }
-  .sig-line { border-bottom: 1px solid #000; }
+  .sig { color: #444 !important; } .sig-line { border-bottom: 1px solid #000; } .ts-adj { font-size: 9px; color: #444 !important; }
   a { text-decoration: none; }
   .clamp { display: block; -webkit-line-clamp: unset; max-width: none; }
 }

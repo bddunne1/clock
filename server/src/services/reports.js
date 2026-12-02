@@ -1,7 +1,6 @@
-// Pay periods, timesheets and CSV exports.
-import { summarize, entryHours, roundedInterval, eligibleHolidays } from '../lib/hours.js';
-import { isYmd, ymd, addDays, daysBetween, periodFor, periodLabel, formatLocal, roundToMinutes } from '../lib/time.js';
-import { toCsv, text } from '../lib/csv.js';
+// Pay periods and the timesheet report (pay rules applied; see lib/hours.js applyPayRules).
+import { summarize, eligibleHolidays, payRules } from '../lib/hours.js';
+import { isYmd, ymd, addDays, daysBetween, periodFor, periodLabel, localRangeToIso } from '../lib/time.js';
 import { loadSettings } from './store.js';
 import { queryEntryRows, serializeEntry } from './entries.js';
 import { badRequest } from './http.js';
@@ -35,15 +34,23 @@ export function timesheet(ctx, query) {
   const otEnabled = s.ot_enabled === true;
   const threshold = otEnabled ? s.ot_weekly_threshold_hours : null; // null = no overtime (API "Overtime on/off")
   const employeeId = query.employee_id ? Number(query.employee_id) : null;
-  const rows = queryEntryRows(db, { from: start, to: end, employeeId, overlap: true });
+  const rules = payRules(s);
+  // Fetched from the day before so the pay rules see the whole clock-in day of a shift crossing into
+  // the range; only employees with an entry overlapping the range itself are listed because of it.
+  const rows = queryEntryRows(db, { from: addDays(start, -1), to: end, employeeId, overlap: true });
+  const bounds = localRangeToIso(start, end);
   const byEmp = new Map();
+  const present = new Set();
   for (const r of rows) {
     if (!byEmp.has(r.employee_id)) byEmp.set(r.employee_id, []);
     byEmp.get(r.employee_id).push(r);
+    if (Date.parse(r.clock_in) < Date.parse(bounds.to) && (!r.clock_out || Date.parse(r.clock_out) > Date.parse(bounds.from))) {
+      present.add(r.employee_id);
+    }
   }
   const empSql = `SELECT * FROM employees WHERE ${employeeId ? 'id = ?' : 'active = 1'}`;
   const emps = new Map(db.prepare(empSql).all(...(employeeId ? [employeeId] : [])).map((e) => [e.id, e]));
-  for (const id of byEmp.keys()) {
+  for (const id of present) {
     if (!emps.has(id)) emps.set(id, db.prepare('SELECT * FROM employees WHERE id = ?').get(id));
   }
   const holidays = holidaysInRange(db, start, end);
@@ -62,7 +69,7 @@ export function timesheet(ctx, query) {
     const list = byEmp.get(e.id) || [];
     const sum = summarize({
       entries: list, start, end,
-      weekStartDay: s.week_start_day, threshold, rounding: s.rounding_minutes,
+      weekStartDay: s.week_start_day, threshold, rules,
       holidays: eligibleHolidays(holidays, e),
     });
     const inRange = list.filter((r) => {
@@ -81,47 +88,11 @@ export function timesheet(ctx, query) {
       total: sum.total,
       holiday: sum.holiday,
       paid_total: sum.paid_total,
-      entries: inRange.map((r) => serializeEntry(r, s.rounding_minutes)),
+      entries: inRange.map((r) => ({ ...serializeEntry(r), paid_clock_out: sum.paidOut.get(r) ?? null })),
       // Counted by clock-in local date within the range, like `entries` (API "Reporting semantics").
       open_entries: inRange.filter((r) => !r.clock_out).length,
       flagged_entries: inRange.filter((r) => r.flagged).length,
     };
   });
-  return { start, end, rounding_minutes: s.rounding_minutes, ot_enabled: otEnabled, ot_threshold: threshold, holidays, employees };
-}
-
-export function payrollCsv(ctx, query) {
-  const ts = timesheet(ctx, { start: query.start, end: query.end });
-  const ot = ts.ot_enabled;
-  // Total Hours = paid_total = Regular + Overtime + Holiday. Overtime column only when OT is on.
-  const header = ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours',
-    ...(ot ? ['Overtime Hours'] : []), 'Holiday Hours', 'Total Hours'];
-  const rows = ts.employees.map((e) => [
-    text(e.employee_code), text(e.last_name), text(e.first_name), ts.start, ts.end,
-    e.regular.toFixed(2), ...(ot ? [e.overtime.toFixed(2)] : []), e.holiday.toFixed(2), e.paid_total.toFixed(2),
-  ]);
-  return toCsv(header, rows);
-}
-
-export function punchesCsv(ctx, query) {
-  const { db } = ctx;
-  const { start, end } = parseRange(query);
-  const rounding = loadSettings(db).rounding_minutes;
-  const employeeId = query.employee_id ? Number(query.employee_id) : null;
-  const rows = queryEntryRows(db, { from: start, to: end, employeeId });
-  rows.sort((a, b) => a.last_name.localeCompare(b.last_name) || a.first_name.localeCompare(b.first_name)
-    || a.employee_id - b.employee_id || (a.clock_in < b.clock_in ? -1 : 1));
-  const header = ['Employee Code', 'Last Name', 'First Name', 'Date', 'Clock In', 'Clock Out', 'Hours', 'In Source', 'Out Source', 'Auto Closed', 'Flagged'];
-  const yn = (v) => (v ? 'Yes' : 'No');
-  const out = rows.map((r) => {
-    const iv = roundedInterval(r, rounding);
-    const inAt = iv ? iv.start : roundToMinutes(new Date(r.clock_in), rounding);
-    const hours = entryHours(r, rounding);
-    return [
-      text(r.employee_code), text(r.last_name), text(r.first_name), ymd(inAt), // Date = local date of the rounded clock-in
-      formatLocal(inAt), iv ? formatLocal(iv.end) : '', hours === null ? '' : hours.toFixed(2),
-      r.in_source, r.out_source || '', yn(r.auto_closed), yn(r.flagged),
-    ];
-  });
-  return toCsv(header, out);
+  return { start, end, rules, ot_enabled: otEnabled, ot_threshold: threshold, holidays, employees };
 }

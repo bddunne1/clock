@@ -82,14 +82,14 @@ export const post = (path, body = {}) => api('POST', path, body);
 export const patch = (path, body) => api('PATCH', path, body);
 export const del = (path, body) => api('DELETE', path, body);
 
-/** URL (for <a href>) of a CSV export endpoint. */
+/** URL (for <a href>) of an export endpoint (only timesheet.xlsx since 2026-12-02). */
 export const exportUrl = (name, params) => `/api/admin/export/${name}${qs(params)}`;
 
 /**
- * Download a CSV export. Checks the session first: if it has expired, api() sends the user to
- * #/login instead of the browser saving the JSON 401 body as a .csv file.
+ * Download an export file. Checks the session first: if it has expired, api() sends the user to
+ * #/login instead of the browser saving the JSON 401 body as the file.
  */
-export async function downloadCsv(url) {
+export async function downloadFile(url) {
   await get('/admin/me');
   const a = document.createElement('a');
   a.href = url;
