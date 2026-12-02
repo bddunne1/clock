@@ -90,7 +90,9 @@ try {
   check((await page.evaluate(() => document.body.innerText)).includes('F<img'), 'employee list shows the literal name');
 
   // CSV round trip: punches.csv includes the edited entry with guarded/quoted name.
-  const csv = (await api('GET', `/api/admin/export/punches.csv?start=${ymd}&end=${ymd}`)).data;
+  // Range starts at the edited entry's own local date (clock_in = now - 3 h can be yesterday shortly after midnight).
+  const ci = new Date(Date.now() - 3 * 3600e3); const ymdIn = `${ci.getFullYear()}-${String(ci.getMonth() + 1).padStart(2, '0')}-${String(ci.getDate()).padStart(2, '0')}`;
+  const csv = (await api('GET', `/api/admin/export/punches.csv?start=${ymdIn}&end=${ymd}`)).data;
   check(typeof csv === 'string' && csv.split('\r\n').length >= 3 && csv.includes('"F<img src=x onerror=""window.__xss'), 'punches.csv contains the edited entry, quoted');
 } catch (err) {
   failures++;
