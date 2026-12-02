@@ -13,7 +13,7 @@ const FIELDS = {
   announcement: { label: 'Announcement', type: 'textarea', maxlength: ANNOUNCE_MAX, hint: 'Shown on the kiosk idle screen and after every punch. Leave empty for none.' },
   week_start_day: { label: 'Work week starts on', type: 'weekday', hint: 'Timesheets group hours by work week.', otHint: 'Overtime is calculated per work week.' },
   pay_period_anchor: { label: 'Pay period start (any past period start date)', type: 'date', hint: 'Pay periods are 14 days, counted forward and back from this date. Must fall on the week start day.' },
-  ot_enabled: { label: 'Calculate overtime', type: 'switch', offHint: 'Off: every hour worked is a regular hour. Timesheets and the payroll CSV show no overtime.', otHint: 'On: hours over the weekly limit below are overtime.' },
+  ot_enabled: { label: 'Calculate overtime', type: 'switch', offHint: 'Off: every hour worked is a regular hour, on timesheets and in the payroll CSV.', otHint: 'On: hours over the weekly limit below are overtime.' },
   ot_weekly_threshold_hours: { label: 'Overtime after (hours per week)', type: 'number', min: 1, max: 168, step: 1, hint: 'Whole hours, 1 to 168.' },
   rounding_minutes: { label: 'Rounding (reports & export only)', type: 'rounding', hint: 'Raw punch times are never changed. Each clock-in/out is rounded to the nearest interval.' },
   auto_clockout_time: { label: 'Auto clock-out time', type: 'time', hint: 'Anyone still clocked in at this time is clocked out and flagged for review.' },
@@ -125,6 +125,8 @@ export async function render(root) {
     const a = inputs.pay_period_anchor.value;
     if (a) inputs.pay_period_anchor.value = weekStart(a, Number(inputs.week_start_day.value));
     checkAnchor();
+  });
+  checkAnchor();
 
   // Overtime off: hide the threshold (its value is kept, never sent) and every overtime hint.
   const applyOt = () => {
@@ -135,8 +137,6 @@ export async function render(root) {
   };
   inputs.ot_enabled.addEventListener('change', applyOt);
   applyOt();
-  });
-  checkAnchor();
 
   form.addEventListener('submit', (e) => {
     e.preventDefault();

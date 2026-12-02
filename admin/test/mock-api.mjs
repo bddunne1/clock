@@ -9,7 +9,7 @@ const at = (day, hh, mm) => { const d = pd(day); d.setHours(hh, mm, 0, 0); retur
 const r2 = (n) => Math.round(n * 100) / 100;
 const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } });
 
-export function createMock({ needsSetup = false, loggedIn = true, today = ds(new Date()) } = {}) {
+export function createMock({ needsSetup = false, loggedIn = true, today = ds(new Date()), otEnabled = false } = {}) {
   const S = {
     needsSetup, loggedIn, me: { id: 1, username: 'manager' },
     admins: [
@@ -18,7 +18,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     ],
     settings: {
       company_name: 'Acme Dental Group', announcement: 'Staff meeting Friday 8:30 AM in the break room.', week_start_day: 0,
-      pay_period_anchor: '2026-11-15', ot_weekly_threshold_hours: 40, rounding_minutes: 15, auto_clockout_time: '23:59',
+      pay_period_anchor: '2026-11-15', ot_enabled: otEnabled, ot_weekly_threshold_hours: 40, rounding_minutes: 15, auto_clockout_time: '23:59',
       min_punch_interval_seconds: 60, kiosk_confirm_seconds: 4, kiosk_allowed_ips: ['127.0.0.1', '::1'],
       backup_dir: 'D:\\PunchClockBackups', backup_time: '02:00', backup_keep: 30,
       last_backup: { at: new Date(Date.now() - 9 * 3600e3).toISOString(), ok: false, path: null, error: 'Folder D:\\PunchClockBackups not found (USB drive unplugged?)' },
@@ -101,7 +101,9 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
   // Holiday eligibility (docs/API.md): created on/before the date and active that day.
   const eligible = (e, date) => localDate(e.created_at) <= date && (e.active ? true : e.deactivated_at ? localDate(e.deactivated_at) > date : false);
   function timesheet(start, end, empId) {
-    const th = S.settings.ot_weekly_threshold_hours;
+    // Overtime on/off (docs/API.md): off → regular = total, overtime 0, ot_threshold null.
+    const ot = S.settings.ot_enabled === true;
+    const th = ot ? S.settings.ot_weekly_threshold_hours : Infinity;
     const hols = S.holidays.filter((x) => x.date >= start && x.date <= end);
     const emps = S.employees.filter((e) => !empId || e.id === Number(empId));
     const list = [];
@@ -127,7 +129,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
         entries: ents.map(outEntry), open_entries: ents.filter((x) => !x.clock_out).length, flagged_entries: ents.filter((x) => x.flagged).length });
     }
     list.sort((a, b) => a.name.localeCompare(b.name));
-    return { start, end, rounding_minutes: S.settings.rounding_minutes, ot_threshold: th, holidays: hols.map(({ date, name, hours }) => ({ date, name, hours })), employees: list };
+    return { start, end, rounding_minutes: S.settings.rounding_minutes, ot_enabled: ot, ot_threshold: ot ? th : null, holidays: hols.map(({ date, name, hours }) => ({ date, name, hours })), employees: list };
   }
 
   function handle(method, path, q, body) {
@@ -213,7 +215,9 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path === '/api/admin/periods') return { body: { periods: periods(Number(q.count) || 8) } };
     if (path === '/api/admin/reports/timesheet') return { body: timesheet(q.start, q.end, q.employee_id) };
-    if (path === '/api/admin/export/payroll.csv') return { status: 200, contentType: 'text/csv', raw: 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours\nE1001,Garcia,Maria,2026-11-15,2026-11-28,72.00,0.00,8.00,80.00\n' };
+    if (path === '/api/admin/export/payroll.csv') return { status: 200, contentType: 'text/csv', raw: S.settings.ot_enabled
+      ? 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours\nE1001,Garcia,Maria,2026-11-15,2026-11-28,72.00,0.00,8.00,80.00\n'
+      : 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Holiday Hours,Total Hours\nE1001,Garcia,Maria,2026-11-15,2026-11-28,72.00,8.00,80.00\n' };
     if (path.startsWith('/api/admin/export/')) return { status: 200, contentType: 'text/csv', raw: 'Employee Code,Last Name\nE1001,Garcia\n' };
     if (path === '/api/admin/holidays' && method === 'GET') return { body: { holidays: S.holidays.filter((x) => !q.year || x.date.startsWith(`${q.year}-`)) } };
     if ((m = path.match(/^\/api\/admin\/holidays(?:\/(\d+))?$/))) {
@@ -234,6 +238,9 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path === '/api/admin/settings' && method === 'GET') return { body: { settings: S.settings } };
     if (path === '/api/admin/settings' && method === 'PATCH') {
+      const fe = S.forceSettingError; // test hook: { field, message } → 400 INVALID_SETTING when that key is sent
+      if (fe && fe.field in body) return err(400, 'INVALID_SETTING', fe.message, { field: fe.field });
+      if ('ot_enabled' in body && typeof body.ot_enabled !== 'boolean') return err(400, 'INVALID_SETTING', 'Calculate overtime must be true or false.', { field: 'ot_enabled' });
       if ('backup_keep' in body && !(body.backup_keep >= 1)) return err(400, 'INVALID_SETTING', 'Backups to keep must be at least 1.', { field: 'backup_keep' });
       if ('ot_weekly_threshold_hours' in body && !(Number.isInteger(body.ot_weekly_threshold_hours) && body.ot_weekly_threshold_hours >= 1 && body.ot_weekly_threshold_hours <= 168)) return err(400, 'INVALID_SETTING', 'Overtime threshold must be a whole number of hours from 1 to 168.', { field: 'ot_weekly_threshold_hours' });
       if ('announcement' in body && String(body.announcement).length > 200) return err(400, 'INVALID_SETTING', 'Announcement must be 200 characters or fewer.', { field: 'announcement' });

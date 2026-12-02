@@ -187,11 +187,20 @@ async function main() {
     const susan = page.locator('.ts-summary tbody tr', { hasText: 'Moore' });
     check(await susan.count() === 1 && (await susan.locator('td.num').allTextContents()).at(-1) === '8.00', 'employee with only holiday hours is listed (8.00 paid)');
     check(await page.locator('.ts-summary tbody tr', { hasText: 'Taylor' }).count() === 0, 'employee deactivated before the holiday gets no holiday hours');
+    // Overtime off (mock default): no OT columns, sub-headers, meta line or wording anywhere; Regular = worked hours
+    const viewText = await page.textContent('#view');
+    const smithTs = mock.handle('GET', '/api/admin/reports/timesheet', { start: pStart, end: pEnd }, {}).body.employees.find((e) => e.name.startsWith('Smith'));
+    const sCells = await page.locator('.ts-summary tbody tr', { hasText: 'Smith' }).locator('td.num').allTextContents();
+    const nW = await page.locator('.ts-summary thead th', { hasText: /^Week \d/ }).count();
+    check(!/overtime|\bOT\b|\bReg\b/i.test(viewText) && await page.locator('.ts-summary thead tr').count() === 1 && sCells.length === nW + 3
+      && sCells.at(-3) === smithTs.total.toFixed(2) && smithTs.overtime === 0, `OT off: timesheet has no overtime columns or text, Regular = worked (${sCells.at(-3)})`);
+    check(await sec.locator('.ts-week').first().locator('thead th').count() === 11 && !(await page.textContent('.ts-meta')).includes('Overtime'), `OT off: daily grid has Regular/Holiday/Paid only, no "Overtime after" meta line`);
     await page.locator(`#emp-${g.employee_id}`).scrollIntoViewIfNeeded();
     await shot(page, '23-timesheet-holiday', { fullPage: false });
   }
   await page.emulateMedia({ media: 'print' });
   check(await page.isVisible('.ts-holidays') && await page.isVisible('.ts-summary th:has-text("Holiday")') && await page.isVisible('.ts-week th.hol'), 'print layout includes holiday line, Holiday column and labelled day');
+  check(!/overtime|\bOT\b/i.test(await page.evaluate(() => document.getElementById('view').innerText)), 'OT off: print layout has no overtime');
   await shot(page, '11-timesheets-print');
   await page.pdf({ path: join(OUT, 'timesheets-print.pdf'), format: 'Letter' });
   await page.emulateMedia({ media: 'screen' });
@@ -202,6 +211,7 @@ async function main() {
   const nYear = mock.S.holidays.filter((x) => x.date.startsWith(`${yr}-`)).length;
   check(await page.isVisible('#nav a.active[data-route=holidays]') && await page.inputValue('select[name=year]') === String(yr)
     && await page.locator('#view tbody tr').count() === nYear && await page.isVisible('.page-help:has-text("Use the date the office observes it")'), `holidays: current year listed by default (${nYear}) with help line`);
+  check(!(await page.textContent('.page-help')).includes('overtime'), 'OT off: holidays help has no overtime wording');
   await shot(page, '24-holidays');
   await page.click('.page-actions >> text=Add holiday');
   check(await page.inputValue('#hol-hours') === '8' && await page.getAttribute('#hol-hours', 'step') === '0.25', 'holiday form: hours default 8, step 0.25');
@@ -238,8 +248,23 @@ async function main() {
     await shot(page, name);
   }
   await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
-  check(await page.isVisible('text=Holiday Hours') && (await page.textContent('#view')).includes('Overtime Hours, Holiday Hours, Total Hours'), 'exports page mentions Holiday Hours in payroll CSV');
+  check(await page.isVisible('text=Holiday Hours') && (await page.textContent('#view')).includes('Regular Hours, Holiday Hours, Total Hours')
+    && !/overtime/i.test(await page.textContent('#view')), 'OT off: exports lists payroll columns without Overtime Hours (Total = Regular + Holiday)');
   await page.goto(`${ORIGIN}/admin/#/settings`); await settle(page);
+  // Overtime switch: off by default, threshold + overtime hints hidden; on reveals them
+  const sw = 'input[name=ot_enabled]';
+  check(await page.getAttribute(sw, 'role') === 'switch' && !(await page.isChecked(sw)) && !(await page.isVisible('input[name=ot_weekly_threshold_hours]'))
+    && !(await page.isVisible('text=Overtime is calculated per work week.')) && await page.isVisible('.switch-state:has-text("Off")'), 'settings: "Calculate overtime" switch off, threshold and OT hints hidden');
+  await page.evaluate(() => document.querySelector('label.switch').scrollIntoView({ block: 'center' }));
+  await shot(page, '26-settings-ot-off', { fullPage: false });
+  await page.click('label.switch');
+  check(await page.isChecked(sw) && await page.isVisible('input[name=ot_weekly_threshold_hours]') && await page.isVisible('text=Overtime is calculated per work week.'), 'switch on shows threshold field and OT hints');
+  mock.S.forceSettingError = { field: 'ot_enabled', message: 'Calculate overtime must be true or false.' };
+  await page.click('text=Save settings'); await settle(page);
+  check(await page.isVisible('#err-ot_enabled:has-text("true or false")') && await page.evaluate(() => document.activeElement.name === 'ot_enabled'), 'ot_enabled 400 INVALID_SETTING shown inline on the switch');
+  mock.S.forceSettingError = null;
+  await page.locator('input[name=ot_weekly_threshold_hours]').scrollIntoViewIfNeeded();
+  await shot(page, '27-settings-ot-on', { fullPage: false });
   await page.fill('input[name=backup_keep]', '0'); await page.click('text=Save settings'); await settle(page);
   check(await page.isVisible('.field-error:has-text("at least 1")'), 'INVALID_SETTING shown on the field');
   check((await page.textContent('.ann-count')) === `${mock.S.settings.announcement.length} / 200`
@@ -259,6 +284,37 @@ async function main() {
   check(!(await page.isVisible('#err-backup_dir')), 'field error clears when the field is edited');
   await page.fill('input[name=backup_keep]', '20'); await page.fill('input[name=company_name]', 'Acme Dental'); await page.click('text=Save settings'); await settle(page);
   check(mock.S.settings.backup_keep === 20 && (await page.textContent('#brand-name')) === 'Acme Dental', 'settings saved + brand updated');
+  check(mock.S.settings.ot_enabled === true && !(await page.isVisible('#err-ot_enabled')), 'ot_enabled: true saved with the other settings');
+
+  // Overtime on: timesheet regains Reg/OT per week, Overtime column, meta line and wording; exports + holidays mention it
+  await page.goto(`${ORIGIN}/admin/#/timesheets`); await settle(page);
+  await page.selectOption('select[name=period]', { index: 1 }); await settle(page);
+  {
+    const hdr = await page.locator('.ts-summary thead th').allTextContents();
+    const smithRow = page.locator('.ts-summary tbody tr', { hasText: 'Smith' });
+    check(hdr.includes('Overtime') && hdr.includes('Reg') && hdr.includes('OT') && await page.locator('.ts-summary thead tr').count() === 2
+      && await smithRow.locator('td.ot').count() > 0 && (await page.textContent('.ts-meta')).includes('Overtime after 40 h per week'), 'OT on: timesheet shows Reg/OT per week, Overtime column and threshold');
+    check(await page.locator('.ts-week thead th', { hasText: /^OT$/ }).count() > 0 && (await page.textContent('.ts-emp-total')).includes('overtime')
+      && (await page.textContent('.ts-holidays')).includes('toward overtime') && await page.locator('.ts-summary tfoot td').count() === 2 + 2 * 2 + 5, 'OT on: daily grid OT column, period total and holiday note mention overtime');
+    await shot(page, '28-timesheets-ot-on');
+    await page.emulateMedia({ media: 'print' });
+    check(await page.isVisible('.ts-summary th:has-text("Overtime")') && await page.isVisible('.ts-meta:has-text("Overtime after")'), 'OT on: print layout shows overtime');
+    await shot(page, '29-timesheets-print-ot-on');
+    await page.emulateMedia({ media: 'screen' });
+  }
+  await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
+  check((await page.textContent('#view')).includes('Regular Hours, Overtime Hours, Holiday Hours, Total Hours') && (await page.textContent('#view')).includes('Regular + Overtime + Holiday'), 'OT on: exports lists Overtime Hours');
+  await page.goto(`${ORIGIN}/admin/#/holidays`); await settle(page);
+  check((await page.textContent('.page-help')).includes("don't count toward overtime"), 'OT on: holidays help mentions overtime');
+  // Switch off again: threshold hidden and never sent (saved value kept)
+  await page.goto(`${ORIGIN}/admin/#/settings`); await settle(page);
+  await page.fill('input[name=ot_weekly_threshold_hours]', '45');
+  await page.click('label.switch');
+  check(!(await page.isVisible('input[name=ot_weekly_threshold_hours]')), 'switch off hides the threshold again');
+  await page.click('text=Save settings'); await settle(page);
+  const offCall = mock.S.calls.filter((c) => c.method === 'PATCH' && c.path === '/api/admin/settings').pop();
+  check(JSON.stringify(offCall.body) === '{"ot_enabled":false}' && mock.S.settings.ot_weekly_threshold_hours === 40 && mock.S.settings.ot_enabled === false, `OT off saved alone, threshold kept (${JSON.stringify(offCall.body)})`);
+  await page.click('label.switch'); await page.click('text=Save settings'); await settle(page); // back on for the long-name checks (widest timesheet)
   await page.goto(`${ORIGIN}/admin/#/admins`); await settle(page);
   await page.click('.page-actions >> text=Add admin');
   await shot(page, '16-admin-add-modal', { fullPage: false });

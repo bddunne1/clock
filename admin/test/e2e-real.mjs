@@ -20,7 +20,9 @@ const check = (cond, msg) => { if (!cond) problems.push(msg); console.log(`${con
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ymd = (d) => d.toLocaleDateString('sv-SE');
 const hm = (d) => d.toTimeString().slice(0, 5);
-const PAYROLL_HDR = 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours';
+// docs/API.md "Overtime on/off": ot_enabled defaults to false → no Overtime Hours column until it is switched on.
+const PAYROLL_HDR = 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Holiday Hours,Total Hours';
+const PAYROLL_HDR_OT = 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours';
 const PUNCHES_HDR = 'Employee Code,Last Name,First Name,Date,Clock In,Clock Out,Hours,In Source,Out Source,Auto Closed,Flagged';
 
 const freePort = () => new Promise((res, rej) => {
@@ -243,25 +245,29 @@ async function main() {
   const paidA = (Number(expectA) + 7.5).toFixed(2);
   const hdrs = await page.locator('.ts-summary thead th').allTextContents();
   check(hdrs.includes('Holiday') && hdrs.includes('Paid total') && anaNums.includes('7.50') && anaNums.includes(paidA), `timesheet: Alvarez has 7.50 holiday and ${paidA} paid total`);
+  check(!hdrs.some((x) => /^(Overtime|OT|Reg)$/.test(x.trim())) && !/overtime/i.test(await view()), 'overtime off (default): timesheet has no overtime columns or text');
   check(await page.isVisible('.ts-holidays:has-text("E2E Day")') && await page.locator('.ts-week th.hol .ts-hol-name', { hasText: 'E2E Day' }).count() >= 1, 'timesheet labels the holiday (period line + daily grid)');
   const benTs = page.locator('.ts-summary tbody tr', { hasText: 'Brown' });
   check(!(await benTs.count()) || !(await benTs.locator('td.num').allTextContents()).includes('7.50'), 'employee deactivated on the holiday is not paid for it');
   check((await view()).includes('still in'), 'timesheet notes open entries (still in)');
   await shot('e2e-05-timesheets');
   const payroll = await download('.page-actions >> text=Export payroll CSV');
-  check(payroll && payroll.split(/\r?\n/)[0] === PAYROLL_HDR, 'payroll.csv downloaded with the documented header');
+  check(payroll && payroll.split(/\r?\n/)[0] === PAYROLL_HDR, 'payroll.csv downloaded with the documented header (overtime off: no Overtime Hours)');
   const anaCsv = payroll && payroll.split(/\r?\n/).find((l) => /Alvarez,Ana/.test(l));
   check(anaCsv && anaCsv.split(',').at(-2) === '7.50' && anaCsv.split(',').at(-1) === paidA, `payroll.csv: Alvarez Holiday Hours 7.50, Total ${paidA} (${anaCsv})`);
   const punches = await download('.page-actions >> text=Export punches CSV');
   check(punches && punches.split(/\r?\n/)[0] === PUNCHES_HDR, 'punches.csv downloaded with the documented header');
 
-  // 9. Settings: rounding 15 + week starts Monday → timesheets reflect it
+  // 9. Settings: rounding 15 + week starts Monday + overtime on → timesheets reflect it
   await go('settings');
+  check(!(await page.isChecked('input[name=ot_enabled]')) && !(await page.isVisible('input[name=ot_weekly_threshold_hours]')), 'settings: overtime switch off by default, threshold hidden');
   await page.selectOption('select[name=rounding_minutes]', '15');
   await page.selectOption('select[name=week_start_day]', '1');
+  await page.click('label.switch');
+  check(await page.isVisible('input[name=ot_weekly_threshold_hours]'), 'overtime switch on shows the threshold');
   await page.click('text=Save settings'); await settle();
   const st = (await api('GET', '/admin/settings')).body.settings;
-  check(st.rounding_minutes === 15 && st.week_start_day === 1, 'settings saved (rounding 15, week start Monday)');
+  check(st.rounding_minutes === 15 && st.week_start_day === 1 && st.ot_enabled === true, 'settings saved (rounding 15, week start Monday, overtime on)');
   await go('timesheets');
   const ts = await view();
   const curNew = (await api('GET', '/admin/periods?count=2')).body.periods.find((p) => p.current);
@@ -270,6 +276,10 @@ async function main() {
   check(ts.includes('rounded to nearest 15 min') && monday(curNew.start) && rep.employees.every((e) => e.weeks.every((w) => monday(w.week_start))),
     'timesheets show 15-min rounding and Monday weeks');
   check(rep.employees.every((e) => e.entries.every((x) => x.hours === null || Math.abs(x.hours * 4 - Math.round(x.hours * 4)) < 1e-9)), 'entry hours are multiples of 0.25 after rounding');
+  const otHdrs = await page.locator('.ts-summary thead th').allTextContents();
+  check(rep.ot_enabled === true && otHdrs.includes('Overtime') && otHdrs.includes('OT') && ts.includes(`Overtime after ${st.ot_weekly_threshold_hours} h per week`), 'overtime on: timesheet shows Reg/OT, Overtime column and threshold');
+  const payrollOt = await download('.page-actions >> text=Export payroll CSV');
+  check(payrollOt && payrollOt.split(/\r?\n/)[0] === PAYROLL_HDR_OT, 'overtime on: payroll.csv has the Overtime Hours column');
   await shot('e2e-06-timesheets-rounded');
 
   // 10. Admins: add + delete; deleting yourself → CANNOT_DELETE_SELF
