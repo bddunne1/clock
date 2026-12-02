@@ -1,15 +1,13 @@
 # HANDOFF (overwrite each time a session ends; ≤30 lines)
 
-## Last session (1): everything through P3
-- Interview → spec → P1 build → UI v2 (frontend-design skill, dark "Night shift") → P2 integration → P3 two QA rounds (18 bugs fixed). Branch `claude/zealous-ptolemy-g7an5z`, `npm run test:all` green.
-- Agents are registered (`subagent_type`: backend, kiosk-ui, admin-ui, qa, deploy). Each reads its area CLAUDE.md + Notes. Give them backlog lines verbatim and ask for ≤15-line reports.
-- Lessons:
-  - Agents share one tree: always say "never git stash/checkout/reset".
-  - Commit after each agent report; checkpoint WIP when the stop hook asks.
-  - Orchestrator owns docs/, shared/, memory/ and root package.json script wiring; it records product calls in DECISIONS.md.
-  - QA works best with an unanchored brief + `{ todo: 'BUG-n' }` failing tests; fixers remove the todo.
+## Last session (2): demo, decisions, overtime switch
+- Fresh containers need `npm ci` before tests.
+- Built a clickable demo (`demo/`, artifact link in STATUS). Rebuild with `node demo/build.mjs <out>`, republish all files with publish_files (slug 35ed189b-9937-4015-a7ff-99269a552925).
+- Decisions: backups → Kiosk user's OneDrive folder. User's HapAttend is a standalone clock (unusable); they'll buy a USB keyboard-emulation reader (likely 125 kHz EM4100; dual-frequency if unsure).
+- P3.7 overtime switch done via backend + admin-ui agents (contract: API.md "Overtime on/off"). Default OFF. Admin audit shows key as "ot enabled" (no label map; fine).
+- Fixed e2e/qa-xss flake: entry backdated 3 h crossed midnight when run before 03:00.
 
 ## To resume
 1. Read `memory/STATUS.md` only.
-2. P3.5 leftovers are done (test:all green 2026-12-01).
-3. P4 needs the user at the Windows PC: follow deploy/README.md together; collect the RFID Notepad output and tune kiosk/js/badge-reader.js timings via kiosk-ui; fix install issues via deploy.
+2. P4 still waits on the user at the Windows PC: install, then Notepad test with the new reader → tune kiosk/js/badge-reader.js via kiosk-ui if needed.
+3. If the demo is republished after app changes, rebuild first (demo copies kiosk/, admin/, shared/, admin/test/mock-api.mjs).
