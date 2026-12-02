@@ -18,21 +18,19 @@ Done / views checked / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of admin/)
 - v2 "Night shift" design: sidebar (`aside#sidebar` inside `#app`, 3px --in bar), tables with row rules, titles in Big Shoulders.
-- Layout: `js/router.js` (hash routes + auth/setup guard; `placeFocus()` after render: [autofocus] field or #view, never while a
-  modal is open or the view focused something), `js/state.js`, `js/api.js` (friendly errors, 401 → #/login, `downloadCsv`),
-  `js/ui.js`, `js/time.js`, `js/entry-actions.js`, `js/employee-form.js` (scan: Enter/150 ms idle). admin.css is at 299 lines.
-- ui.js: h(), fill(), table, modal (stack, focus trap, `#app.inert`, Esc closes top), `modalOpen()`, askReason, confirmBox, toast,
-  `csvLink`, `authFrame`, `badge(text, kind)`, `clip()`, `select()` (3rd tuple = option title), `nameCell()`, `switchControl()`.
-- Long user text: `nameCell` → `.clamp` (tooltip, print unclamps); selects use `clip()`. No page/table h-scroll at 1366/1024 with
-  100-char names. Table column classes: `num`, `text`, `opt` (hidden <1180 px), `actions`, `name`, `code`, `msg`; `tr.past`/`td.zero`.
-- Holidays: `#/holidays`, year select (±2 yrs, `?year=`), add/edit modal (DUPLICATE_HOLIDAY → `#hol-err-date`, INVALID_HOLIDAY →
-  `#hol-err-<field>`). Timesheets: regular/OT/total = worked; Holiday + "Paid total" (`paid_total`); `.ts-holidays` line; week grid
-  `th.hol` + `.ts-hol-name`, `tr.ts-hol-row`. Employee modal shows `.deactivated-at` for inactive.
-- Settings: 400 INVALID_SETTING `field` → inline `#err-<key>` (aria-invalid, focus, cleared on input). Announcement ≤200 + counter + preview.
-- Overtime on/off (2026-12-02): `ot_enabled` switch (`label.switch`, role=switch) in settings; threshold field hidden and never sent
-  while off; hints `.ot-only`/`.ot-off`. `state.otEnabled()` (missing key = on, old server). Timesheets use `data.ot_enabled !== false`:
-  off → no Reg/OT sub-header, OT cols, meta line, wording. Exports + holidays help read settings state. Dashboard has no OT.
-- Dashboard: flagged list `entries?flagged=1`. CSV links check /api/admin/me first. Inactive employee: badge/PIN locked (`.lock-hint`).
-- Tests: `node admin/test/smoke.mjs [outDir]` (~95 checks; OT off by default, then switched on/off via settings UI; mock opts
-  `otEnabled`, hook `S.forceSettingError`; seeds "Founders Day" in the last full period). `node admin/test/e2e-real.mjs [outDir]`
-  (real server, ~4 min; holiday + payroll.csv with OT off, then OT on in settings and rechecks). QA: `TZ=America/Chicago node e2e/qa2-ui.e2e.mjs`.
+- Layout: `js/router.js` (hash routes + auth/setup guard; `placeFocus()`), `js/state.js`, `js/api.js` (friendly errors, 401 → #/login,
+  `downloadFile`: GET /admin/me, then fetch as blob, filename from Content-Disposition), `js/ui.js`, `js/time.js`, `js/pay-rules.js`
+  (rulesLine, dayNotes, graceExample), `js/entry-actions.js`, `js/employee-form.js` (scan: Enter/150 ms idle). admin.css 297 lines.
+- ui.js: h(), fill(), table, modal (stack, focus trap, `#app.inert`), askReason, confirmBox, toast, `downloadLink` (was csvLink),
+  `authFrame`, `badge`, `clip()`, `select()`, `nameCell()`, `switchControl()`. Long names: `.clamp`; no h-scroll at 1366/1024.
+- Pay rules + Excel (2026-12-02): NO CSV anywhere, no rounding. Settings group "Pay rules" (close_time, close_time_friday,
+  close_grace_minutes + live `.grace-example`, lunch_minutes, lunch_after_hours hidden/not sent while lunch = 0). Exports = one
+  card `.export-xlsx` (current period default) → timesheet.xlsx. Timesheets: "Download Excel" link, `.ts-rules` meta line,
+  `tr.ts-adj-row` with `.ts-adj.adj-out` ("out 4:55 → 4:50") / `.adj-lunch` ("−10 min lunch"), day cell title "Punched x h, paid y h",
+  punches show `.ts-paid` (paid_clock_out). Entries page total says "as punched" (entry.hours = raw).
+- Holidays: `#/holidays`, year select, add/edit modal (inline `#hol-err-<field>`). Timesheets: Holiday + "Paid total"; `.ts-holidays`.
+- Settings: 400 INVALID_SETTING `field` → inline `#err-<key>`. Announcement ≤200 + counter + preview.
+- Overtime: `ot_enabled` switch; threshold hidden/not sent while off; `.ot-only`/`.ot-off` hints; timesheets `data.ot_enabled !== false`.
+- Tests: `node admin/test/smoke.mjs [outDir]` (~120 checks; harness `smoke-lib.mjs`, parts `smoke-holidays.mjs`, `smoke-pay.mjs`;
+  mock `mock-api.mjs` at 299 lines, simplified pay rules, xlsx stub, hook `S.forceSettingError`). `node admin/test/e2e-real.mjs [outDir]`
+  (real server ~4 min; harness + steps 10–12 in `e2e-lib.mjs`; pay rules math, xlsx headers/filename, CSV 404). QA: `e2e/qa2-ui.e2e.mjs`.
