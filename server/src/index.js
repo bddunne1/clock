@@ -3,14 +3,17 @@ import './quiet.js';
 
 const { createApp } = await import('./app.js');
 const { startScheduler } = await import('./jobs/scheduler.js');
+const { startupLines } = await import('./lib/startupLog.js');
 
 const port = Number(process.env.PORT) || 8080;
-const host = process.env.HOST || '0.0.0.0';
+const host = process.env.HOST?.trim() || '0.0.0.0';
 const { app, ctx, close } = createApp();
 const stopScheduler = startScheduler(ctx);
 
-const server = app.listen(port, host, () => {
-  console.log(`[punchclock] v${ctx.version} listening on http://${host}:${port}  (data: ${ctx.dataDir})`);
+// Express 5 also calls this callback with a listen error; the 'error' handler below reports it.
+const server = app.listen(port, host, (err) => {
+  if (err) return;
+  for (const line of startupLines({ version: ctx.version, host, port, dataDir: ctx.dataDir })) console.log(line);
 });
 server.on('error', (err) => {
   console.error(`[punchclock] could not start server on port ${port}:`, err.message);
