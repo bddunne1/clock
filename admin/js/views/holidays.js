@@ -1,10 +1,11 @@
 // Holidays: paid holiday calendar by year (add / edit / delete). See docs/API.md "Holidays".
 import { get, post, patch, del, errorText, ApiError } from '../api.js';
 import { h, table, pageHead, modal, field, setError, toast, confirmBox, select, nameCell } from '../ui.js';
-import { routeParams, setRouteParams } from '../state.js';
+import { routeParams, setRouteParams, loadSettings, otEnabled } from '../state.js';
 import { fmtDate, fmtHours, dateStr } from '../time.js';
 
-const HELP = "Use the date the office observes it. Eligible: everyone active that day. Holiday hours are paid but don't count toward overtime.";
+// The overtime sentence only while overtime is on (setting ot_enabled).
+const help = () => `Use the date the office observes it. Eligible: everyone active that day. Holiday hours are paid${otEnabled() ? " but don't count toward overtime" : ''}.`;
 const NAME_MAX = 60; // docs/SCHEMA.md 003
 
 function holidayForm(hol, defaultYear) {
@@ -32,7 +33,7 @@ function holidayForm(hol, defaultYear) {
       field('Date observed', date, errNode('date')),
       field('Name', name, errNode('name')),
       field('Paid hours', hours, h('div.hint', 'Default 8. Quarter hours, up to 24.'), errNode('hours')),
-      h('p.hint', HELP)),
+      h('p.hint', help())),
     actions: [
       { label: 'Cancel', class: 'btn-ghost', onClick: (close) => close(null) },
       { label: isNew ? 'Add holiday' : 'Save holiday', class: 'btn-primary', submit: true, onClick: async (close, btn) => {
@@ -59,6 +60,7 @@ function holidayForm(hol, defaultYear) {
 }
 
 export async function render(root) {
+  await loadSettings().catch(() => null);
   const params = routeParams();
   const thisYear = new Date().getFullYear();
   let year = /^\d{4}$/.test(params.year || '') ? Number(params.year) : thisYear;
@@ -77,7 +79,7 @@ export async function render(root) {
 
   root.append(
     pageHead('Holidays', addBtn),
-    h('p.muted.page-help', HELP),
+    h('p.muted.page-help', help()),
     h('div.toolbar', yearBox, countEl),
     listBox);
 

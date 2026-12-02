@@ -81,8 +81,10 @@ input:disabled:hover, textarea:disabled:hover { border-color: var(--rule); }
 .check:has(input:disabled) { color: var(--muted); cursor: not-allowed; }
 .check { display: flex; align-items: center; gap: var(--space-2); cursor: pointer; margin: 4px 0 var(--space-3); }
 .check input { width: 18px; height: 18px; margin: 0; }
-.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
-.row2 > * { min-width: 0; }
+.switch { display: inline-flex; align-items: center; gap: var(--space-3); cursor: pointer; font-weight: 600; align-self: flex-start; } .switch-state { color: var(--muted); font-weight: 400; font-size: var(--fs-1); min-width: 2em; }
+.switch input { appearance: none; flex: none; width: 46px; height: 26px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--muted); border-radius: 13px; cursor: pointer; background: radial-gradient(circle at 12px 50%, var(--muted) 0 8px, transparent 9px) var(--field-bg); }
+.switch input:checked { border-color: var(--in); background: radial-gradient(circle at calc(100% - 12px) 50%, var(--ink) 0 8px, transparent 9px) var(--in); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); } .row2 > * { min-width: 0; }
 .input-row { display: flex; gap: var(--space-2); }
 .input-row input { flex: 1; min-width: 0; }
 .stacked { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-1); font-weight: 600; color: var(--muted); }

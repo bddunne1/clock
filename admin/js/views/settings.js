@@ -1,18 +1,19 @@
 // Settings form (partial PATCH of changed keys) + backup status / "Back up now".
 import { get, patch, post, errorText, ApiError } from '../api.js';
-import { h, field, select, toast, busy, setError, pageHead } from '../ui.js';
-import { state, setBrand } from '../state.js';
+import { h, field, select, toast, busy, setError, pageHead, switchControl } from '../ui.js';
+import { state, setBrand, otEnabled } from '../state.js';
 import { WEEKDAYS, parseDate, fmtDateTime, weekStart } from '../time.js';
 
 const ANNOUNCE_MAX = 200; // server limit (docs/API.md)
 const PREVIEW_LINES = 3; // the kiosk shows at most this many lines
 
-// key → { label, type, hint, ...input attrs }
+// key → { label, type, hint, otHint / offHint (shown only while overtime is on / off), ...input attrs }
 const FIELDS = {
   company_name: { label: 'Company name', type: 'text', maxlength: 80, hint: 'Shown on the kiosk screen and printed timesheets.' },
   announcement: { label: 'Announcement', type: 'textarea', maxlength: ANNOUNCE_MAX, hint: 'Shown on the kiosk idle screen and after every punch. Leave empty for none.' },
-  week_start_day: { label: 'Work week starts on', type: 'weekday', hint: 'Overtime is calculated per work week.' },
+  week_start_day: { label: 'Work week starts on', type: 'weekday', hint: 'Timesheets group hours by work week.', otHint: 'Overtime is calculated per work week.' },
   pay_period_anchor: { label: 'Pay period start (any past period start date)', type: 'date', hint: 'Pay periods are 14 days, counted forward and back from this date. Must fall on the week start day.' },
+  ot_enabled: { label: 'Calculate overtime', type: 'switch', offHint: 'Off: every hour worked is a regular hour. Timesheets and the payroll CSV show no overtime.', otHint: 'On: hours over the weekly limit below are overtime.' },
   ot_weekly_threshold_hours: { label: 'Overtime after (hours per week)', type: 'number', min: 1, max: 168, step: 1, hint: 'Whole hours, 1 to 168.' },
   rounding_minutes: { label: 'Rounding (reports & export only)', type: 'rounding', hint: 'Raw punch times are never changed. Each clock-in/out is rounded to the nearest interval.' },
   auto_clockout_time: { label: 'Auto clock-out time', type: 'time', hint: 'Anyone still clocked in at this time is clocked out and flagged for review.' },
@@ -26,7 +27,7 @@ const FIELDS = {
 
 const SECTIONS = [
   ['General', 'What people see on the kiosk and on printed timesheets.', ['company_name', 'announcement']],
-  ['Pay periods and overtime', 'How hours are grouped and counted for payroll.', ['week_start_day', 'pay_period_anchor', 'ot_weekly_threshold_hours', 'rounding_minutes']],
+  ['Pay periods and overtime', 'How hours are grouped and counted for payroll.', ['week_start_day', 'pay_period_anchor', 'rounding_minutes', 'ot_enabled', 'ot_weekly_threshold_hours']],
   ['Time clock', 'How the punch screen behaves.', ['auto_clockout_time', 'kiosk_confirm_seconds', 'min_punch_interval_seconds', 'kiosk_allowed_ips']],
   ['Backup', 'A copy of the database is saved every day.', ['backup_dir', 'backup_time', 'backup_keep']],
 ];
@@ -44,6 +45,7 @@ function makeInput(key, def, value) {
 
 function readInput(def, el) {
   switch (def.type) {
+    case 'switch': return el.checked;
     case 'weekday': case 'rounding': case 'number': return el.value === '' ? null : Number(el.value);
     case 'iplist': return el.value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
     default: return el.value.trim();
@@ -82,6 +84,9 @@ export async function render(root) {
   const anchorWarn = h('div.field-error', { hidden: true });
   const saveBtn = h('button.btn.btn-primary', { type: 'submit' }, 'Save settings');
   const backupBox = h('div.backup-status');
+  const wraps = {};
+  // Saved value, or what a missing key means (switch: older server = overtime always on; see otEnabled).
+  const saved = (k) => settings[k] ?? (k === 'ot_enabled' ? otEnabled(settings) : FIELDS[k].type === 'iplist' ? [] : '');
 
   const form = h('form.settings-form', { novalidate: true }, formErr);
   for (const [title, note, keys] of SECTIONS) {
@@ -89,15 +94,18 @@ export async function render(root) {
     const sec = h('section.form-section', h('div.form-section-head', h('h2', title), h('p', note)), body);
     for (const k of keys) {
       const def = FIELDS[k];
-      const el = inputs[k] = makeInput(k, def, settings[k]);
+      const ctl = def.type === 'switch' ? switchControl(k, saved(k), def.label) : null;
+      const el = inputs[k] = ctl ? ctl.input : makeInput(k, def, settings[k]);
       errs[k] = h('div.field-error', { hidden: true, id: `err-${k}` });
       el.setAttribute('aria-describedby', `err-${k}`);
       el.addEventListener('input', () => {
         saveBtn.classList.add('pulse');
         if (!errs[k].hidden) { errs[k].hidden = true; el.removeAttribute('aria-invalid'); }
       });
-      body.append(field(def.label, el, def.hint ? h('div.hint', def.hint) : null, k === 'announcement' ? announceExtras(el) : null,
-        k === 'pay_period_anchor' ? anchorWarn : null, errs[k]));
+      const hint = def.hint || def.otHint || def.offHint ? h('div.hint', def.hint,
+        def.otHint ? h('span.ot-only', def.hint ? ` ${def.otHint}` : def.otHint) : null, def.offHint ? h('span.ot-off', def.offHint) : null) : null;
+      const extras = [hint, k === 'announcement' ? announceExtras(el) : null, k === 'pay_period_anchor' ? anchorWarn : null, errs[k]];
+      body.append(wraps[k] = ctl ? h('div.field.field-switch', ctl, ...extras) : field(def.label, el, ...extras));
     }
     if (title === 'Backup') body.append(backupBox);
     form.append(sec);
@@ -117,6 +125,16 @@ export async function render(root) {
     const a = inputs.pay_period_anchor.value;
     if (a) inputs.pay_period_anchor.value = weekStart(a, Number(inputs.week_start_day.value));
     checkAnchor();
+
+  // Overtime off: hide the threshold (its value is kept, never sent) and every overtime hint.
+  const applyOt = () => {
+    const on = inputs.ot_enabled.checked;
+    wraps.ot_weekly_threshold_hours.hidden = !on;
+    form.querySelectorAll('.ot-only').forEach((n) => { n.hidden = !on; });
+    form.querySelectorAll('.ot-off').forEach((n) => { n.hidden = on; });
+  };
+  inputs.ot_enabled.addEventListener('change', applyOt);
+  applyOt();
   });
   checkAnchor();
 
@@ -127,8 +145,9 @@ export async function render(root) {
     if (!checkAnchor()) { inputs.pay_period_anchor.focus(); return; }
     const changes = {};
     for (const [k, def] of Object.entries(FIELDS)) {
+      if (wraps[k].hidden) continue; // OT threshold while overtime is off
       const v = readInput(def, inputs[k]);
-      if (JSON.stringify(v) !== JSON.stringify(settings[k] ?? (def.type === 'iplist' ? [] : ''))) changes[k] = v;
+      if (JSON.stringify(v) !== JSON.stringify(saved(k))) changes[k] = v;
     }
     if (!changes.company_name && 'company_name' in changes) { errs.company_name.textContent = 'Required.'; errs.company_name.hidden = false; return; }
     if (!Object.keys(changes).length) { toast('No changes to save.'); return; }

@@ -187,6 +187,15 @@ export function field(label, input, ...extra) {
   return h('div.field', h('label', { for: input.id }, label), input, ...extra);
 }
 
+/** On/off switch: <label.switch> holding a checkbox (role=switch), its label and a live "On"/"Off"; `.input` is the checkbox. */
+export function switchControl(name, checked, label) {
+  const input = h('input', { type: 'checkbox', role: 'switch', name, checked: !!checked });
+  const st = h('span.switch-state', { 'aria-hidden': 'true' });
+  const sync = () => { st.textContent = input.checked ? 'On' : 'Off'; };
+  input.addEventListener('change', sync); sync();
+  return Object.assign(h('label.switch', input, h('span.switch-label', label), st), { input });
+}
+
 /** Shorten text to n characters with an ellipsis (for option labels; keep the full text in a title). */
 export function clip(text, n = 40) {
   const s = String(text ?? '');
