@@ -4,7 +4,6 @@ import { createMock } from './mock-api.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const ds = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const hm = (iso) => { const d = new Date(iso); return `${ds(d)} ${pad(d.getHours())}:${pad(d.getMinutes())}`; };
 const r2 = (n) => Math.round(n * 100) / 100;
 const fx = (n) => Number(n || 0).toFixed(2);
 const csvCell = (v) => { const s = v == null ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s; };
@@ -78,26 +77,24 @@ export function createDemo() {
       message: emp.message || null, announcement: S.settings.announcement || null, hours_today: action === 'OUT' ? hoursToday(emp.id) : 0 } };
   }
 
-  function payroll(q) {
+  // Same layout as the real timesheet.xlsx (docs/API.md "Pay rules + Excel timesheet"), as rows for the on-screen preview.
+  function sheet(q) {
     const t = m.handle('GET', '/api/admin/reports/timesheet', q, {}).body;
-    const ot = t.ot_enabled !== false && S.settings.ot_enabled !== false;
-    const rows = [['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', ...(ot ? ['Overtime Hours'] : []), 'Holiday Hours', 'Total Hours']];
+    const ot = t.ot_enabled === true;
+    const days = [];
+    for (let d = new Date(`${t.start}T12:00:00`); ds(d) <= t.end; d.setDate(d.getDate() + 1)) days.push(ds(d));
+    const hol = Object.fromEntries((t.holidays || []).map((h) => [h.date, h.name]));
+    const label = (x) => { const d = new Date(`${x}T12:00:00`); return `${d.toLocaleDateString('en-US', { weekday: 'short' })} ${d.getMonth() + 1}/${d.getDate()}${hol[x] ? ` (${hol[x]})` : ''}`; };
+    const tail = ot ? ['Regular', 'Overtime', 'Holiday', 'Total'] : ['Worked', 'Holiday', 'Total'];
+    const rows = [['Employee', ...days.map(label), ...tail]];
+    const sums = new Array(days.length + tail.length).fill(0);
     for (const e of t.employees) {
-      const emp = S.employees.find((x) => x.id === e.employee_id);
-      rows.push([e.employee_code || '', emp.last_name, emp.first_name, t.start, t.end, fx(e.regular), ...(ot ? [fx(e.overtime)] : []), fx(e.holiday), fx(e.paid_total ?? e.total + e.holiday)]);
+      const byDay = {}; for (const w of e.weeks) for (const d of w.days) byDay[d.date] = d.hours;
+      const vals = [...days.map((x) => byDay[x] || 0), ...(ot ? [e.regular, e.overtime] : [e.total]), e.holiday, e.paid_total ?? e.total + e.holiday];
+      vals.forEach((v, i) => { sums[i] += v; });
+      rows.push([e.name, ...vals.map((v) => (v ? fx(v) : ''))]);
     }
-    return rows;
-  }
-
-  function punches(q) {
-    const rows = [['Employee Code', 'Last Name', 'First Name', 'Date', 'Clock In', 'Clock Out', 'Hours', 'In Source', 'Out Source', 'Auto Closed', 'Flagged']];
-    const l = live().filter((x) => (!q.start || ds(new Date(x.clock_in)) >= q.start) && (!q.end || ds(new Date(x.clock_in)) <= q.end)
-      && (!q.employee_id || x.employee_id === Number(q.employee_id))).sort((a, b) => a.clock_in.localeCompare(b.clock_in));
-    for (const x of l) {
-      const e = S.employees.find((y) => y.id === x.employee_id);
-      rows.push([e.employee_code || '', e.last_name, e.first_name, ds(new Date(x.clock_in)), hm(x.clock_in), x.clock_out ? hm(x.clock_out) : '',
-        x.clock_out ? fx((new Date(x.clock_out) - new Date(x.clock_in)) / 3600e3) : '', x.in_source || '', x.out_source || '', x.auto_closed ? 'Yes' : 'No', x.flagged ? 'Yes' : 'No']);
-    }
+    rows.push(['Total', ...sums.map((v) => fx(v))]);
     return rows;
   }
 
@@ -106,8 +103,7 @@ export function createDemo() {
     if (path === '/api/health') r = { body: { ok: true } };
     else if (path === '/api/kiosk/status') r = status();
     else if (path === '/api/kiosk/punch' && method === 'POST') r = punch(body);
-    else if (path === '/api/admin/export/payroll.csv') r = { contentType: 'text/csv', raw: csv(payroll(q)) };
-    else if (path === '/api/admin/export/punches.csv') r = { contentType: 'text/csv', raw: csv(punches(q)) };
+    else if (path === '/api/admin/export/timesheet.xlsx') r = { contentType: 'text/csv', raw: csv(sheet(q)) }; // demo: preview rows, not a real .xlsx
     else {
       r = m.handle(method, path, q, body);
       const em = path.match(/^\/api\/admin\/employees(?:\/(\d+))?$/);

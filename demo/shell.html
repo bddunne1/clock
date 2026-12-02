@@ -82,8 +82,8 @@ button{font:inherit;color:inherit}
 <section class="tray" id="tray"></section>
 <div class="ov" id="ov" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ov-t">
-    <header><h3 id="ov-t">CSV</h3><button type="button" id="ov-copy">Copy CSV</button><button type="button" id="ov-x">Close</button></header>
-    <p>In the real app this file downloads for your payroll import. The demo shows it here instead.</p>
+    <header><h3 id="ov-t">Timesheet</h3><button type="button" id="ov-copy">Copy table</button><button type="button" id="ov-x">Close</button></header>
+    <p>In the real app this downloads as a formatted Excel file (bold headers, borders, fits one page wide). The demo shows the same table here.</p>
     <div class="scroll"><table id="ov-tb"></table></div>
   </div>
 </div>
@@ -122,7 +122,7 @@ import { createDemo } from './demo-mock.js';
       $('tray').innerHTML = `<h2>Things to try <span>The admin pages use the same sample data as the kiosk.</span></h2><ul class="tips">
         <li><b>Punch on the kiosk</b>, then come back: the Dashboard shows who's in right now.</li>
         <li><b>Timesheets</b>: worked and holiday hours per pay period. Overtime is off; switch on <b>Calculate overtime</b> in Settings to see it (James works long days).</li>
-        <li><b>Exports</b>: the payroll CSV, with the Holiday Hours column, opens on screen.</li>
+        <li><b>Export</b>: the Excel timesheet for a pay period (a column per day, totals at the end) opens as a preview.</li>
         <li><b>Signed out?</b> Sign back in with any username and password <code>password1</code>.</li></ul>`;
       return;
     }
@@ -166,12 +166,13 @@ import { createDemo } from './demo-mock.js';
   demo.onChange(() => setTimeout(renderTray, 0));
   setInterval(() => view === 'kiosk' && renderTray(), 60e3);
 
-  // CSV viewer for exports (downloads are blocked inside the demo).
-  let csvText = '';
+  // Export preview (downloads are blocked inside the demo).
+  let csvText = '', tsv = '';
   const parse = (t) => t.trim().split(/\r?\n/).map((l) => (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g) || []).slice(0, -1).map((c) => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')));
   window.__pcShowCsv = (name, text) => {
     csvText = text;
     const [head, ...rows] = parse(text);
+    tsv = [head, ...rows].map((r) => r.join('\t')).join('\n');
     $('ov-t').textContent = name;
     $('ov-tb').innerHTML = `<thead><tr>${head.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td${/^-?\d+(\.\d+)?$/.test(c) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td>No rows for this range.</td></tr>`}</tbody>`;
     $('ov').hidden = false; $('ov-x').focus();
@@ -181,8 +182,8 @@ import { createDemo } from './demo-mock.js';
   $('ov').addEventListener('click', (e) => { if (e.target === $('ov')) closeOv(); });
   document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('ov').hidden) closeOv(); });
   $('ov-copy').onclick = async () => {
-    try { await navigator.clipboard.writeText(csvText); $('ov-copy').textContent = 'Copied'; } catch { $('ov-copy').textContent = 'Copy blocked'; }
-    setTimeout(() => { $('ov-copy').textContent = 'Copy CSV'; }, 1800);
+    try { await navigator.clipboard.writeText(tsv || csvText); $('ov-copy').textContent = 'Copied'; } catch { $('ov-copy').textContent = 'Copy blocked'; }
+    setTimeout(() => { $('ov-copy').textContent = 'Copy table'; }, 1800);
   };
 
   show(view);

@@ -27,7 +27,7 @@
     return new Response(text, { status: status, headers: { 'Content-Type': res.contentType || 'application/json' } });
   };
 
-  // Downloads are blocked in the demo frame: show CSV exports on screen instead.
+  // Downloads are blocked in the demo frame: show exports on screen instead.
   document.addEventListener('click', async function (e) {
     var a = e.target && e.target.closest && e.target.closest('a[href*="/api/admin/export/"]');
     if (!a) return;
