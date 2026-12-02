@@ -63,7 +63,7 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);  -- value is 
 ```
 
 ## Settings keys & defaults
-company_name "PunchClock" · announcement "" · week_start_day 0 · pay_period_anchor (most recent week_start_day on first run, YYYY-MM-DD) · ot_enabled false · ot_weekly_threshold_hours 40 (used only when ot_enabled) · rounding_minutes 0 · auto_clockout_time "23:59" · min_punch_interval_seconds 60 · kiosk_confirm_seconds 4 · kiosk_allowed_ips ["127.0.0.1","::1"] · backup_dir "" (empty = `<data>/backups`) · backup_time "02:00" · backup_keep 30 · last_backup {at, ok, path, error}
+company_name "PunchClock" · announcement "" · week_start_day 0 · pay_period_anchor (most recent week_start_day on first run, YYYY-MM-DD) · ot_enabled false · ot_weekly_threshold_hours 40 (used only when ot_enabled) · close_time "17:00" · close_time_friday "14:30" · close_grace_minutes 10 · lunch_minutes 30 · lunch_after_hours 6 · auto_clockout_time "23:59" · min_punch_interval_seconds 60 · kiosk_confirm_seconds 4 · kiosk_allowed_ips ["127.0.0.1","::1"] · backup_dir "" (empty = `<data>/backups`) · backup_time "02:00" · backup_keep 30 · last_backup {at, ok, path, error}
 
 Internal settings keys start with `_` and are hidden from the API (e.g. `_auto_clockout_changed_at`, used so a changed cutoff never applies retroactively).
 
