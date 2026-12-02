@@ -22,7 +22,7 @@ Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output
 `npm test` (250) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. All green at end of session 1.
 
 ## Open questions for user
-- RFID reader output in Notepad (number + Enter? leading zeros?).
+- RFID: HapAttend clock can't be used (standalone). User to buy USB keyboard-emulation reader (125 kHz vs 13.56 MHz per their cards), then Notepad test (number + Enter? leading zeros?).
 - May override QA round 2 product calls in DECISIONS.md (PIN fallback for fast typists, 200-char announcement, last-write-wins, whole-hour OT threshold).
 
 ## Demo
