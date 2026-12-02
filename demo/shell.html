@@ -121,7 +121,7 @@ import { createDemo } from './demo-mock.js';
     if (view === 'admin') {
       $('tray').innerHTML = `<h2>Things to try <span>The admin pages use the same sample data as the kiosk.</span></h2><ul class="tips">
         <li><b>Punch on the kiosk</b>, then come back: the Dashboard shows who's in right now.</li>
-        <li><b>Timesheets</b>: regular, overtime and holiday hours per pay period. James works long days, so he has overtime.</li>
+        <li><b>Timesheets</b>: worked and holiday hours per pay period. Overtime is off; switch on <b>Calculate overtime</b> in Settings to see it (James works long days).</li>
         <li><b>Exports</b>: the payroll CSV, with the Holiday Hours column, opens on screen.</li>
         <li><b>Signed out?</b> Sign back in with any username and password <code>password1</code>.</li></ul>`;
       return;

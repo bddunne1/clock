@@ -74,10 +74,12 @@ export function eligibleHolidays(holidays, employee) {
  * intersected with the range; OT is computed per week on the in-range WORKED hours.
  * `holidays` = the employee's eligible paid holidays [{date,name,hours}]: added per day/week/period
  * as `holiday*`, never counted toward the OT threshold; paid_total = regular + overtime + holiday.
+ * `threshold: null` = overtime off: regular = total, overtime 0 everywhere.
  */
 export function summarize({ entries, start, end, weekStartDay = 0, threshold = 40, rounding = 0, holidays = [] }) {
   const byDay = msByDay(entries, rounding);
   const hol = new Map(holidays.map((h) => [h.date, h]));
+  const limit = threshold === null ? Infinity : threshold;
   const weeks = [];
   for (let ws = weekStart(start, weekStartDay); ws <= end; ws = addDays(ws, 7)) {
     const days = [];
@@ -92,7 +94,7 @@ export function summarize({ entries, start, end, weekStartDay = 0, threshold = 4
       holiday += h ? h.hours : 0;
       days.push({ date, hours: round2(dms / HOUR_MS), holiday_hours: h ? round2(h.hours) : 0, holiday_name: h ? h.name : null });
     }
-    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, threshold), holiday: round2(holiday), days });
+    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, limit), holiday: round2(holiday), days });
   }
   const sum = (k) => round2(weeks.reduce((a, w) => a + w[k], 0));
   const regular = sum('regular');

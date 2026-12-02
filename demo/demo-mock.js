@@ -80,10 +80,11 @@ export function createDemo() {
 
   function payroll(q) {
     const t = m.handle('GET', '/api/admin/reports/timesheet', q, {}).body;
-    const rows = [['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Holiday Hours', 'Total Hours']];
+    const ot = t.ot_enabled !== false && S.settings.ot_enabled !== false;
+    const rows = [['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', ...(ot ? ['Overtime Hours'] : []), 'Holiday Hours', 'Total Hours']];
     for (const e of t.employees) {
       const emp = S.employees.find((x) => x.id === e.employee_id);
-      rows.push([e.employee_code || '', emp.last_name, emp.first_name, t.start, t.end, fx(e.regular), fx(e.overtime), fx(e.holiday), fx(e.paid_total ?? e.total + e.holiday)]);
+      rows.push([e.employee_code || '', emp.last_name, emp.first_name, t.start, t.end, fx(e.regular), ...(ot ? [fx(e.overtime)] : []), fx(e.holiday), fx(e.paid_total ?? e.total + e.holiday)]);
     }
     return rows;
   }

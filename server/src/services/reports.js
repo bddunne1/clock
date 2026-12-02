@@ -32,6 +32,8 @@ export function timesheet(ctx, query) {
   const { db } = ctx;
   const { start, end } = parseRange(query);
   const s = loadSettings(db);
+  const otEnabled = s.ot_enabled === true;
+  const threshold = otEnabled ? s.ot_weekly_threshold_hours : null; // null = no overtime (API "Overtime on/off")
   const employeeId = query.employee_id ? Number(query.employee_id) : null;
   const rows = queryEntryRows(db, { from: start, to: end, employeeId, overlap: true });
   const byEmp = new Map();
@@ -60,7 +62,7 @@ export function timesheet(ctx, query) {
     const list = byEmp.get(e.id) || [];
     const sum = summarize({
       entries: list, start, end,
-      weekStartDay: s.week_start_day, threshold: s.ot_weekly_threshold_hours, rounding: s.rounding_minutes,
+      weekStartDay: s.week_start_day, threshold, rounding: s.rounding_minutes,
       holidays: eligibleHolidays(holidays, e),
     });
     const inRange = list.filter((r) => {
@@ -85,16 +87,18 @@ export function timesheet(ctx, query) {
       flagged_entries: inRange.filter((r) => r.flagged).length,
     };
   });
-  return { start, end, rounding_minutes: s.rounding_minutes, ot_threshold: s.ot_weekly_threshold_hours, holidays, employees };
+  return { start, end, rounding_minutes: s.rounding_minutes, ot_enabled: otEnabled, ot_threshold: threshold, holidays, employees };
 }
 
 export function payrollCsv(ctx, query) {
   const ts = timesheet(ctx, { start: query.start, end: query.end });
-  const header = ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Holiday Hours', 'Total Hours'];
-  // Total Hours = Regular + Overtime + Holiday (paid_total).
+  const ot = ts.ot_enabled;
+  // Total Hours = paid_total = Regular + Overtime + Holiday. Overtime column only when OT is on.
+  const header = ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours',
+    ...(ot ? ['Overtime Hours'] : []), 'Holiday Hours', 'Total Hours'];
   const rows = ts.employees.map((e) => [
     text(e.employee_code), text(e.last_name), text(e.first_name), ts.start, ts.end,
-    e.regular.toFixed(2), e.overtime.toFixed(2), e.holiday.toFixed(2), e.paid_total.toFixed(2),
+    e.regular.toFixed(2), ...(ot ? [e.overtime.toFixed(2)] : []), e.holiday.toFixed(2), e.paid_total.toFixed(2),
   ]);
   return toCsv(header, rows);
 }

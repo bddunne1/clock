@@ -10,6 +10,7 @@ export function defaultSettings(now = new Date()) {
     announcement: '',
     week_start_day: 0,
     pay_period_anchor: mostRecentWeekday(ymd(now), 0),
+    ot_enabled: false,
     ot_weekly_threshold_hours: 40,
     rounding_minutes: 0,
     auto_clockout_time: '23:59',
@@ -64,6 +65,7 @@ const VALIDATORS = {
   announcement: str(200),
   week_start_day: int(0, 6),
   pay_period_anchor: (v) => (isYmd(v) ? [v] : [null, 'must be a date YYYY-MM-DD']),
+  ot_enabled: (v) => (typeof v === 'boolean' ? [v] : [null, 'must be true or false']),
   ot_weekly_threshold_hours: int(1, 168),
   rounding_minutes: (v) => {
     const n = toNumber(v);
