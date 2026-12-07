@@ -1,6 +1,7 @@
 # HANDOFF (overwrite each time a session ends; ≤30 lines)
 
-## Session 2: single exe
+## Session 2: single exe + desktop app
+- User wanted no browser: Electron shell in desktop/ (new agent `desktop`); server exe renamed PunchClockServer.exe; deploy installs app\, Start/Startup shortcuts. Open: verify on Windows (Alt+F4 block, WinSW log names, SmartScreen), pwsh lint.
 - backend: `build/` (esbuild CJS bundle + Node SEA, assets embedded, web files extracted to `<data>/app/<v>-<hash>`), exe subcommands serve/--version/reset-admin/db. deploy: scripts switched to exe, `deploy/package-release.mjs`. test, test:exe, test:real green. Open: unsigned exe; WinSW wrapper also named PunchClock.exe; PS not linted.
 
 ## Session 1: everything through P3

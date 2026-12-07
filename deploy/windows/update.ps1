@@ -1,24 +1,29 @@
 <#
 .SYNOPSIS
-    Updates an installed PunchClock to the PunchClock.exe in the folder this script came with.
+    Updates an installed PunchClock to the version in the release folder this script came with.
 
 .DESCRIPTION
     Run this from the NEW version's extracted release folder (deploy\windows\update.cmd).
-    1. Checks the new PunchClock.exe (SHA256SUMS.txt, "PunchClock.exe --version").
-    2. Stops the service and saves the database to <data>\safety-backups\before-update-<time>.db.
+    1. Checks the new PunchClockServer.exe and app folder (SHA256SUMS.txt, "--version" test runs).
+    2. Closes the PunchClock app, stops the service and saves the database to
+       <data>\safety-backups\before-update-<time>.db.
     3. Keeps a copy of the current program folder in "C:\Program Files\PunchClock-previous".
-    4. Replaces PunchClock.exe and the scripts, refreshes the service config.
+    4. Replaces the server, the app and the scripts, re-registers the service
+       (service\PunchClockService.exe) with a fresh config.
     5. Starts the service and checks /api/health. If that fails, offers to roll back
-       (previous program folder + the database saved in step 2).
-    Also upgrades an older Node.js-based install: the service is switched to PunchClock.exe and
-    the old program files (server, kiosk, admin, shared, node_modules, package*.json) are deleted
-    after the new version runs (they stay in PunchClock-previous for rollback).
+       (previous program folder + service + the database saved in step 2).
+    Also upgrades older installs:
+      - Node.js-based version (server, kiosk, admin, shared, node_modules, package*.json), and
+      - the first single-exe version (PunchClock.exe as the server, wrapper service\PunchClock.exe).
+    Their old program files are deleted after the new version runs (they stay in PunchClock-previous
+    for rollback). Old "PunchClock Kiosk" (Edge) shortcuts are replaced by "PunchClock" app shortcuts.
     Data, settings and backups are never deleted.
 #>
 [CmdletBinding()]
 param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'PunchClock'),
     [string]$ExePath,
+    [string]$AppDir,
     [switch]$NoRollbackPrompt
 )
 
@@ -38,33 +43,53 @@ $log = Start-PCLog -DataDir $DataDir -Name 'update'
 $exitCode = 0
 $dbBackup = $null
 $filesReplaced = $false
+$closedFor = @()
 try {
     Write-Host ''
     Write-Host '===============================================' -ForegroundColor Cyan
     Write-Host '  PunchClock update' -ForegroundColor Cyan
     Write-Host '===============================================' -ForegroundColor Cyan
 
-    $installedExe = Join-Path $InstallDir $AppExeName
+    $installedExe = Join-Path $InstallDir $ServerExeName
     $sourceExe = Find-SourceExe $PSScriptRoot $ExePath
     if ((Test-SamePath $sourceExe $installedExe) -or (Test-SamePath $PSScriptRoot (Join-Path $InstallDir 'deploy\windows'))) {
         throw "This is the installed copy. Extract the NEW PunchClock release to a separate folder (for example C:\PunchClock-new) and run deploy\windows\update.cmd from there."
     }
-    Write-Info "New version from: $sourceExe"
-    Write-Info "Installed in:     $InstallDir"
+    $sourceApp = Find-SourceAppDir $PSScriptRoot $AppDir $sourceExe
+    if (Test-SamePath $sourceApp (Join-Path $InstallDir $AppDirName)) {
+        throw "The app folder given is the installed one. Use the 'app' folder of the NEW release."
+    }
+    Write-Info "New server from: $sourceExe"
+    Write-Info "New app from:    $sourceApp"
+    Write-Info "Installed in:    $InstallDir"
 
-    Write-Step 'Step 1 of 5: Checking the new PunchClock.exe'
+    Write-Step 'Step 1 of 5: Checking the new version'
     $hash = Assert-ExeChecksum $sourceExe
+    $appSums = @(Assert-AppChecksums $sourceApp)
     $newVersion = Get-PCExeVersion $sourceExe $DataDir
+    try {
+        $appVersion = Get-PCAppVersion (Join-Path $sourceApp $AppExeName)
+        Write-Ok "New PunchClock app $appVersion runs on this PC"
+        if ($appVersion -ne $newVersion) { Write-Warn "The app ($appVersion) and the server ($newVersion) have different versions. Use the files of ONE release folder." }
+    } catch {
+        Write-Warn "The new PunchClock app did not start: $($_.Exception.Message)"
+        Write-Warn 'The update continues (the server does not need the app). See README, Troubleshooting ("Smart App Control").'
+    }
     $legacy = Test-LegacyInstall $InstallDir
     $oldVersion = 'unknown'
-    if (Test-Path -LiteralPath $installedExe) {
-        try { $oldVersion = Get-PCExeVersion $installedExe $DataDir } catch { }
-    } elseif ($legacy) {
+    $oldExe = $null
+    foreach ($c in @($installedExe, (Join-Path $InstallDir 'PunchClock.exe'))) {
+        if (Test-Path -LiteralPath $c -PathType Leaf) { $oldExe = $c; break }
+    }
+    if ($oldExe) {
+        try { $oldVersion = Get-PCExeVersion $oldExe $DataDir } catch { }
+    } elseif (Test-Path -LiteralPath (Join-Path $InstallDir 'server')) {
         $oldVersion = 'older Node.js-based version'
     }
     Write-Ok "New version $newVersion runs on this PC (installed: $oldVersion)"
 
-    Write-Step 'Step 2 of 5: Stopping the service and backing up the database'
+    Write-Step 'Step 2 of 5: Stopping PunchClock and backing up the database'
+    $closedFor = @(Stop-PCApp $InstallDir)
     Stop-PCService $DataDir
     $dbBackup = Backup-Database $DataDir 'before-update'
 
@@ -74,36 +99,53 @@ try {
 
     Write-Step 'Step 4 of 5: Installing the new version'
     $filesReplaced = $true
-    Copy-ProgramFiles $sourceExe $PSScriptRoot $InstallDir $hash
+    Remove-PCService $InstallDir
+    Copy-ProgramFiles $sourceExe $sourceApp $PSScriptRoot $InstallDir $hash $appSums
     Get-WinSW -Destination (Join-Path $InstallDir $WrapperRelPath) -ScriptDir $PSScriptRoot
     Write-ServiceConfig -ScriptDir $PSScriptRoot -InstallDir $InstallDir -DataDir $DataDir -Port $Port
-    Write-Ok 'PunchClock.exe, scripts and service config updated'
+    Register-PCService $InstallDir
+    Write-Ok "$ServerExeName, the app, the scripts and the service are updated"
 
     Write-Step 'Step 5 of 5: Starting PunchClock'
     if (-not (Start-PCService -Port $Port -TimeoutSec 90)) { throw 'The new version did not start correctly.' }
 
     if ($legacy) {
-        Write-Step 'Removing the files of the old Node.js-based version'
+        Write-Step 'Removing the files of the older version'
         Remove-LegacyAppFiles $InstallDir
         Write-Ok "Old program files removed (a copy stays in $previousDir until the next update)."
-        Write-Info 'PunchClock no longer needs Node.js. You may uninstall Node.js in Settings > Apps if nothing else uses it.'
+        if ($oldVersion -eq 'older Node.js-based version') {
+            Write-Info 'PunchClock no longer needs Node.js. You may uninstall Node.js in Settings > Apps if nothing else uses it.'
+        }
     }
+
+    Write-Step 'Shortcuts'
+    Set-PCStartMenuShortcut $InstallDir
+    $replaced = Update-KioskShortcuts $InstallDir
+    if ($replaced -eq 0) { Write-Ok 'No old Edge kiosk shortcuts found' }
 
     Write-Host ''
     Write-Host "  Update finished. PunchClock $newVersion is running." -ForegroundColor Green
     if ($dbBackup) { Write-Host "  Database backup from before the update: $dbBackup" }
+    if ($closedFor.Count -gt 0) {
+        Write-Host ("  The PunchClock app was closed for: {0}." -f ($closedFor -join ', ')) -ForegroundColor Yellow
+        Write-Host '  Open it again: Start menu > PunchClock (as that user), or sign that user out and in again.' -ForegroundColor Yellow
+    }
 } catch {
     Write-Fail $_.Exception.Message
     $exitCode = 1
     if ($filesReplaced -and (Test-Path -LiteralPath $previousDir)) {
         $doRollback = $false
-        if (-not $NoRollbackPrompt) { $doRollback = Read-YesNo 'Roll back to the previous version (program files and database from before the update)?' }
+        if (-not $NoRollbackPrompt) { $doRollback = Read-YesNo 'Roll back to the previous version (program files, service and database from before the update)?' }
         if ($doRollback) {
             try {
                 Write-Step 'Rolling back'
-                Stop-PCService $DataDir
+                [void](Stop-PCApp $InstallDir)
+                Remove-PCService $InstallDir
                 Invoke-Robocopy $previousDir $InstallDir
                 Write-Ok 'Previous program folder put back'
+                Register-PCService $InstallDir
+                Write-Ok 'Previous service registered again'
+                if (-not (Test-Path -LiteralPath (Join-Path (Join-Path $InstallDir $AppDirName) $AppExeName))) { Remove-PCStartMenuShortcut }
                 if ($dbBackup) { Restore-DatabaseFile $dbBackup $DataDir; Write-Ok 'Database restored from before the update' }
                 if (Start-PCService -Port $Port -TimeoutSec 90) {
                     Write-Host '  Rolled back. The previous version is running again.' -ForegroundColor Yellow

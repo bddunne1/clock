@@ -1,16 +1,17 @@
 <#
 .SYNOPSIS
-    Makes the PunchClock kiosk page open full screen automatically when the kiosk user signs in.
+    Makes the PunchClock app open full screen automatically when the kiosk user signs in.
 
 .DESCRIPTION
     Run this while signed in AS THE KIOSK WINDOWS USER (no administrator rights needed).
-    It creates a "PunchClock Kiosk" shortcut in that user's Startup folder and on the desktop
-    (to reopen the kiosk if it was closed). The shortcut runs kiosk-launch.ps1, which waits for
-    the PunchClock service and then starts:
-      msedge --kiosk http://localhost:8080/ --edge-kiosk-type=fullscreen --no-first-run
-               --autoplay-policy=no-user-gesture-required  (Edge flags live in kiosk-launch.ps1)
+    It creates a "PunchClock" shortcut in that user's Startup folder and on the desktop (to reopen
+    the app after it was closed). Both point at C:\Program Files\PunchClock\app\PunchClock.exe.
+    The app waits for the PunchClock service by itself (it may still be starting after a reboot)
+    and finds the port in the install settings, so the shortcut needs no options.
+    Old "PunchClock Kiosk" (Edge kiosk mode) shortcuts are removed.
     -DisableSleep also turns off sleep, screen-off and the screensaver.
-    -AllUsers puts the shortcut in the Startup folder for ALL users (needs administrator).
+    -AllUsers puts the shortcuts in the Startup/desktop folders for ALL users (needs administrator).
+    -Port <n> adds --port=<n> to the shortcut (only needed for unusual setups).
     -Remove deletes the shortcuts again. Safe to run more than once.
 
 .EXAMPLE
@@ -41,45 +42,45 @@ try {
         $desktopDir = [Environment]::GetFolderPath('Desktop')
         $who = "user '$($env:USERNAME)'"
     }
+
+    # Old Edge kiosk shortcuts (replaced by the app) and the Edge kiosk profile folder.
+    $removedOld = 0
+    foreach ($d in @($startupDir, $desktopDir)) {
+        $old = Join-Path $d $LegacyShortcutName
+        if (Test-Path -LiteralPath $old) {
+            try { Remove-Item -LiteralPath $old -Force; $removedOld++ } catch { Write-Warn "Could not remove $old" }
+        }
+    }
+    if ($removedOld -gt 0) { Write-Ok "Removed $removedOld old Edge kiosk shortcut(s)" }
+    if (-not $AllUsers -and $env:LOCALAPPDATA) {
+        $edgeProfile = Join-Path $env:LOCALAPPDATA 'PunchClock\EdgeKiosk'
+        if (Test-Path -LiteralPath $edgeProfile) {
+            try { Remove-Item -LiteralPath $edgeProfile -Recurse -Force } catch { }
+        }
+    }
+
     $startupLink = Join-Path $startupDir $ShortcutName
     $desktopLink = Join-Path $desktopDir $ShortcutName
 
     if ($Remove) {
         foreach ($l in @($startupLink, $desktopLink)) { if (Test-Path -LiteralPath $l) { Remove-Item -LiteralPath $l -Force } }
-        Write-Ok "Kiosk shortcuts removed for $who. The kiosk will no longer open at sign-in."
+        Write-Ok "PunchClock shortcuts removed for $who. The app will no longer open at sign-in."
         exit 0
     }
 
-    if ($Port -eq 0) {
-        $settings = $null
-        try { $settings = Read-InstallSettings $InstallDir } catch { }
-        if ($settings) { $Port = [int]$settings.Port } else { $Port = $DefaultPort }
+    $appExe = Join-Path (Join-Path $InstallDir $AppDirName) $AppExeName
+    if (-not (Test-Path -LiteralPath $appExe -PathType Leaf)) {
+        throw "The PunchClock app is not installed ($appExe not found). Run install.cmd (or update.cmd from the new release folder) first, as administrator."
     }
+    $appArgs = ''
+    if ($Port -gt 0) { $appArgs = "--port=$Port" }
 
-    $launcher = Join-Path $InstallDir 'deploy\windows\kiosk-launch.ps1'
-    if (-not (Test-Path -LiteralPath $launcher)) {
-        throw "PunchClock does not seem to be installed ($launcher not found). Run install.cmd first (as administrator)."
-    }
-
-    Write-Step "Creating the kiosk shortcut for $who"
+    Write-Step "Creating the PunchClock shortcuts for $who"
     if (-not $AllUsers -and (Test-IsAdmin)) {
         Write-Warn "This window runs as administrator. The shortcut goes to the Startup folder of '$($env:USERNAME)'. If the kiosk uses a different Windows account, sign in as that account and run kiosk-autostart.cmd there."
     }
-    $psExe = Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe'
-    $pf86 = ${env:ProgramFiles(x86)}
-    if (-not $pf86) { $pf86 = $env:ProgramFiles }
-    $edgeIcon = Join-Path $pf86 'Microsoft\Edge\Application\msedge.exe'
-    $shell = New-Object -ComObject WScript.Shell
     foreach ($l in @($startupLink, $desktopLink)) {
-        New-Item -ItemType Directory -Force -Path (Split-Path -Parent $l) | Out-Null
-        $sc = $shell.CreateShortcut($l)
-        $sc.TargetPath = $psExe
-        $sc.Arguments = "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$launcher`" -Port $Port"
-        $sc.WorkingDirectory = Split-Path -Parent $launcher
-        $sc.WindowStyle = 7   # minimized: no console window flashing up
-        $sc.Description = 'Opens the PunchClock time clock full screen (Edge kiosk mode)'
-        if (Test-Path -LiteralPath $edgeIcon) { $sc.IconLocation = "$edgeIcon,0" }
-        $sc.Save()
+        New-PCShortcut $l $appExe $appArgs
         Write-Ok "Shortcut: $l"
     }
 
@@ -102,8 +103,8 @@ try {
     }
 
     Write-Host ''
-    Write-Host '  Done. The kiosk opens automatically the next time this user signs in.' -ForegroundColor Green
-    Write-Host '  To test now, double-click "PunchClock Kiosk" on the desktop. Close it with Alt+F4.'
+    Write-Host '  Done. PunchClock opens full screen the next time this user signs in.' -ForegroundColor Green
+    Write-Host '  To test now, double-click "PunchClock" on the desktop. Close it with Ctrl+Shift+Q.'
 } catch {
     Write-Fail $_.Exception.Message
     $exitCode = 1

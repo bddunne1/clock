@@ -5,7 +5,7 @@
 .DESCRIPTION
     Run on the kiosk PC as Administrator (double-click reset-admin.cmd). It asks for the admin
     username and the new password (typed twice, hidden), then runs
-    "PunchClock.exe reset-admin <username> <password>" with PUNCHCLOCK_DATA_DIR set to the
+    "PunchClockServer.exe reset-admin <username> <password>" with PUNCHCLOCK_DATA_DIR set to the
     installed data folder. If the username does not exist, a new admin with that name is created.
     That admin is signed out everywhere. The change is written to the audit log.
     PunchClock can keep running while you do this.
@@ -37,9 +37,9 @@ try {
     Write-Host '  PunchClock - reset an admin password' -ForegroundColor Cyan
     Write-Host '===============================================' -ForegroundColor Cyan
 
-    $pcExe = Join-Path $InstallDir $AppExeName
+    $pcExe = Join-Path $InstallDir $ServerExeName
     if (-not (Test-Path -LiteralPath $pcExe)) {
-        throw "PunchClock is not installed in '$InstallDir' (missing $AppExeName). Run install.cmd first, or update.cmd from the new release folder."
+        throw "PunchClock is not installed in '$InstallDir' (missing $ServerExeName). Run install.cmd first, or update.cmd from the new release folder."
     }
     $settings = Read-InstallSettings $InstallDir
     if ($settings) { $DataDir = [string]$settings.DataDir; $Port = [int]$settings.Port }
@@ -91,7 +91,8 @@ try {
     }
 
     Write-Host ''
-    Write-Host "  Done. Sign in at http://localhost:$Port/admin/ as '$Username' with the new password." -ForegroundColor Green
+    Write-Host "  Done. In the PunchClock app press Ctrl+Shift+M (or open http://localhost:$Port/admin/)" -ForegroundColor Green
+    Write-Host "  and sign in as '$Username' with the new password." -ForegroundColor Green
 } catch {
     Write-Fail $_.Exception.Message
     $exitCode = 1
