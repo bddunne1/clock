@@ -1,10 +1,10 @@
-// Command dispatcher shared by `node server/src/main.js ...` and `PunchClock.exe ...`.
+// Command dispatcher shared by `node server/src/main.js ...` and `PunchClockServer.exe ...`.
 // main(argv, io) → exit code (number), or undefined for `serve` (keeps running until a stop signal).
 import { appVersion, defaultDataDir } from '../resources.js';
 import { resetAdmin } from './reset-admin.js';
 import { adminNames, backupDir, quickCheck } from './dbtools.js';
 
-export const USAGE = `Usage: PunchClock [command]
+export const USAGE = `Usage: PunchClockServer [command]
   (no command) | serve                 run the time clock server (env PORT, HOST, PUNCHCLOCK_DATA_DIR)
   --version                            print the version
   reset-admin <username> <newpassword> reset (or create) an admin login
@@ -44,7 +44,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
   if (cmd === 'reset-admin') {
     const [username, password, ...extra] = rest;
     if (!username || !password || extra.length) {
-      err('Usage: PunchClock reset-admin <username> <newpassword>');
+      err('Usage: PunchClockServer reset-admin <username> <newpassword>');
       return 2;
     }
     const dataDir = defaultDataDir(env);
@@ -61,7 +61,7 @@ export async function main(argv, { stdout = process.stdout, stderr = process.std
     const [sub, file, ...extra] = rest;
     const run = Object.hasOwn(DB_COMMANDS, sub ?? '') ? DB_COMMANDS[sub] : null;
     if (!run || !file || extra.length) {
-      err('Usage: PunchClock db quick-check|backup-dir|admins <file>');
+      err('Usage: PunchClockServer db quick-check|backup-dir|admins <file>');
       return 2;
     }
     try {

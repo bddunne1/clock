@@ -1,5 +1,5 @@
 // App resources: version, migration SQL, web roots, default data dir.
-// Dev (ESM sources): read from the repo. Single executable (PunchClock.exe, Node SEA): read from the
+// Dev (ESM sources): read from the repo. Single executable (PunchClockServer.exe, Node SEA): read from the
 // embedded SEA assets (see build/build-exe.mjs); web files are extracted once per version+content hash
 // to <dataDir>/app/<version>-<hash>/ and then served by the normal express.static + staticGuard path.
 import { isSea as nodeIsSea, getAsset } from 'node:sea';
@@ -27,7 +27,7 @@ export function isSea() {
 }
 
 function devRoot() {
-  if (typeof SOURCE_URL !== 'string') throw new Error('This bundle only runs inside the PunchClock executable');
+  if (typeof SOURCE_URL !== 'string') throw new Error('This bundle only runs inside the PunchClockServer executable');
   return path.resolve(path.dirname(fileURLToPath(SOURCE_URL)), '../..');
 }
 

@@ -1,4 +1,4 @@
-// Command dispatcher shared by `node server/src/main.js` and PunchClock.exe (no exe needed).
+// Command dispatcher shared by `node server/src/main.js` and PunchClockServer.exe (no exe needed).
 import './helpers/tz.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

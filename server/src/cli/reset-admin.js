@@ -2,7 +2,7 @@
 //   node server/src/cli/reset-admin.js <username> <newpassword>      (or: npm run reset-admin -- <u> <p>)
 // Creates the admin if missing, signs out that admin's sessions, writes audit row admin.reset_cli.
 // Uses PUNCHCLOCK_DATA_DIR (default ./data). Safe to run while the service is running (SQLite WAL).
-// Same as `node server/src/main.js reset-admin <u> <p>` / `PunchClock.exe reset-admin <u> <p>`.
+// Same as `node server/src/main.js reset-admin <u> <p>` / `PunchClockServer.exe reset-admin <u> <p>`.
 // node:sqlite is loaded lazily (after quiet.js) so a direct run on Node 22 prints no ExperimentalWarning.
 import '../quiet.js';
 import { mkdirSync } from 'node:fs';
@@ -43,7 +43,7 @@ export async function resetAdmin({ dataDir, username, password, now = new Date()
 }
 
 // Direct run (deploy scripts before the exe): delegate to the dispatcher. The bundle replaces
-// import.meta.url with undefined, so this never fires inside PunchClock.exe.
+// import.meta.url with undefined, so this never fires inside PunchClockServer.exe.
 const SELF = import.meta.url;
 if (typeof SELF === 'string' && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(SELF)) {
   import('./dispatch.js')

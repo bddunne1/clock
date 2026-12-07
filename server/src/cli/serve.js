@@ -1,5 +1,5 @@
 // Run the HTTP server + scheduler until a stop signal (env: PORT, HOST, PUNCHCLOCK_DATA_DIR).
-// Used by `node server/src/index.js`, `node server/src/main.js [serve]` and `PunchClock.exe [serve]`.
+// Used by `node server/src/index.js`, `node server/src/main.js [serve]` and `PunchClockServer.exe [serve]`.
 import { createApp } from '../app.js';
 import { startScheduler } from '../jobs/scheduler.js';
 

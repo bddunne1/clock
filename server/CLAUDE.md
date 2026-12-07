@@ -20,7 +20,7 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- `npm test` 265 pass (Node 22 + 24). Exe: `npm run build:exe [-- --target linux-x64]`, `npm run test:exe` (17 checks on the real linux binary). `build/` owned by backend (see build/README.md; Node pinned in build/lib/node-dist.mjs).
+- `npm test` 265 pass (Node 22 + 24). Exe: `npm run build:exe [-- --target linux-x64]`, `npm run test:exe` (18 checks on the real linux binary `dist/punchclock-server`). Exe names: `dist/PunchClockServer.exe` (win) / `dist/punchclock-server`; `PunchClock.exe` is the desktop app (desktop/). `build/` owned by backend (see build/README.md; Node pinned in build/lib/node-dist.mjs).
 - Entries: `src/main.js` = single dispatcher entry (exe + dev) → `cli/dispatch.js` main(argv, io): serve | --version | --help | reset-admin u p | db quick-check|backup-dir|admins <file> (`cli/dbtools.js`, readOnly; exit 1 on error, 2 on usage). `index.js` = serve only; `cli/serve.js` = listen + graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force). `cli/reset-admin.js` direct run still works.
 - No top-level await anywhere in the entry chain (bundle is CJS); quiet.js first, then dynamic import of anything touching node:sqlite.
 - `src/resources.js`: isSea (node:sea, guarded), appRoot (repo / exe folder), appVersion, defaultDataDir (env, else <root>/data), migrations(), webRoots(dataDir) (dev: repo folders; exe: extractWeb to <data>/app/<ver>-<hash>), webHash (shared with build). Only place that uses import.meta.url (build defines it as undefined).

@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 
-// Pinned runtime for PunchClock.exe (latest Node 24 LTS "Krypton" at the time of pinning).
+// Pinned runtime for PunchClockServer.exe (latest Node 24 LTS "Krypton" at the time of pinning).
 export const NODE_VERSION = '24.23.0';
 const DIST = `https://nodejs.org/dist/v${NODE_VERSION}`;
 

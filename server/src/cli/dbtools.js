@@ -1,4 +1,4 @@
-// Read-only DB helpers for the Windows maintenance scripts (`PunchClock.exe db <cmd> <file>`).
+// Read-only DB helpers for the Windows maintenance scripts (`PunchClockServer.exe db <cmd> <file>`).
 // Every helper opens the file readOnly and throws on any error (missing file, not a DB, no table).
 import { DatabaseSync } from 'node:sqlite';
 import { existsSync, statSync } from 'node:fs';

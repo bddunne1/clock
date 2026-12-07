@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Build PunchClock as ONE executable (Node Single Executable Application). No Node.js needed on the PC.
-//   npm run build:exe                         → dist/PunchClock.exe   (Windows x64, default)
-//   npm run build:exe -- --target linux-x64   → dist/punchclock       (local testing)
+//   npm run build:exe                         → dist/PunchClockServer.exe   (Windows x64, default)
+//   npm run build:exe -- --target linux-x64   → dist/punchclock-server       (local testing)
 //   options: --target <win-x64|linux-x64|...>  --out <dir> (default dist)
 // Steps: esbuild bundle (server/src/main.js → one CJS file) · collect SEA assets (web files, migrations,
 // manifest with version) · download + SHA256-verify Node (pinned) · generate the blob with a Node of the
@@ -18,7 +18,7 @@ import { peSignature, stripPeSignature } from './lib/pe.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CACHE = path.join(ROOT, 'build/.cache');
 const SENTINEL_FUSE = 'NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2';
-export const exeName = (target) => (target.startsWith('win-') ? 'PunchClock.exe' : 'punchclock');
+export const exeName = (target) => (target.startsWith('win-') ? 'PunchClockServer.exe' : 'punchclock-server');
 
 const log = (msg) => console.log(`[build-exe] ${msg}`);
 const mb = (n) => `${(n / 1048576).toFixed(1)} MB`;
@@ -44,11 +44,18 @@ async function bundle(outfile) {
   return Object.keys(result.metafile.inputs).length;
 }
 
+// Updates the server exe lines in SHA256SUMS.txt; lines for other files (e.g. the desktop app) are kept.
+const SERVER_EXES = ['PunchClockServer.exe', 'punchclock-server'];
 function writeSums(outDir) {
-  const names = readdirSync(outDir).filter((f) => f === 'PunchClock.exe' || f === 'punchclock').sort();
-  const lines = names.map((f) => `${sha256(readFileSync(path.join(outDir, f)))}  ${f}`);
-  writeFileSync(path.join(outDir, 'SHA256SUMS.txt'), `${lines.join('\n')}\n`);
-  return lines;
+  const file = path.join(outDir, 'SHA256SUMS.txt');
+  const keep = existsSync(file)
+    ? readFileSync(file, 'utf8').split('\n').filter((l) => l.trim() && !SERVER_EXES.includes(l.replace(/^[0-9a-f]{64}\s+\*?/, '')))
+    : [];
+  const ours = SERVER_EXES.filter((f) => existsSync(path.join(outDir, f)))
+    .map((f) => `${sha256(readFileSync(path.join(outDir, f)))}  ${f}`);
+  const lines = [...keep, ...ours].sort((a, b) => (a.slice(66) < b.slice(66) ? -1 : 1));
+  writeFileSync(file, `${lines.join('\n')}\n`);
+  return ours;
 }
 
 export async function buildExe({ target = 'win-x64', out = 'dist' } = {}) {

@@ -1,14 +1,15 @@
-# build/ — single executable (PunchClock.exe)
+# build/ — server executable (PunchClockServer.exe)
 
-PunchClock ships as ONE Windows executable built with Node's Single Executable Application (SEA)
-feature. The PC needs no Node.js or npm.
+The PunchClock server ships as ONE Windows executable, `PunchClockServer.exe`, built with Node's Single
+Executable Application (SEA) feature. The PC needs no Node.js or npm. (`PunchClock.exe` is the separate
+Electron desktop app in `desktop/`.)
 
 ## Build
 
 ```sh
 npm ci                                   # once: installs the dev tools (esbuild, postject)
-npm run build:exe                        # → dist/PunchClock.exe   (Windows x64)
-npm run build:exe -- --target linux-x64  # → dist/punchclock       (for local testing)
+npm run build:exe                        # → dist/PunchClockServer.exe   (Windows x64)
+npm run build:exe -- --target linux-x64  # → dist/punchclock-server       (for local testing)
 npm run test:exe                         # smoke-tests the real linux binary (builds it if stale)
 ```
 
@@ -34,8 +35,9 @@ non-Windows targets). Behind an HTTPS proxy set `NODE_USE_ENV_PROXY=1`.
    SEA warning disabled.
 5. **Inject** with postject (`NODE_SEA_BLOB`, fuse `NODE_SEA_FUSE_fce680ab2cc467b6e072b8b5df1996b2`).
    For Windows the Authenticode signature of node.exe is stripped first (injecting would invalidate it), so
-   PunchClock.exe is **unsigned**. postject prints harmless `Can't find string offset` warnings for ELF.
-6. **Output**: `dist/PunchClock.exe` / `dist/punchclock` + `dist/SHA256SUMS.txt` (gitignored).
+   PunchClockServer.exe is **unsigned**. postject prints harmless `Can't find string offset` warnings for ELF.
+6. **Output**: `dist/PunchClockServer.exe` / `dist/punchclock-server` + `dist/SHA256SUMS.txt` (only the server exe lines are
+   rewritten; other lines, e.g. the desktop app, are kept). `dist/` is gitignored.
 
 ## Runtime (inside the exe)
 
@@ -43,5 +45,5 @@ non-Windows targets). Behind an HTTPS proxy set `NODE_USE_ENV_PROXY=1`.
 - Web files are extracted once to `<data>\app\<version>-<hash>\` (verified/repaired each start, old
   versions removed) and served by the normal express.static + static guard. `backup_dir` may not point into
   `<data>\app` nor be the exe folder.
-- CLI: `PunchClock.exe [serve] | --version | --help | reset-admin <user> <pass> |
+- CLI: `PunchClockServer.exe [serve] | --version | --help | reset-admin <user> <pass> |
   db quick-check|backup-dir|admins <file>` (same as `node server/src/main.js ...` in dev).

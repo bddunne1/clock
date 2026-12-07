@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Smoke test of the REAL single executable (linux-x64 build of the same code as PunchClock.exe).
-//   npm run test:exe            (builds dist/punchclock first when missing or older than the sources)
+// Smoke test of the REAL single executable (linux-x64 build of the same code as PunchClockServer.exe).
+//   npm run test:exe            (builds dist/punchclock-server first when missing or older than the sources)
 //   npm run test:exe -- --rebuild
 // Copies the binary to a temp folder, runs it with a temp data dir on a random port and checks:
 // health, kiosk/admin/shared static files (+ content types), blocked paths, extracted web folder,
@@ -16,7 +16,7 @@ import path from 'node:path';
 import { buildExe } from './build-exe.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BIN = path.join(ROOT, 'dist/punchclock');
+const BIN = path.join(ROOT, 'dist/punchclock-server');
 const VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
 let passed = 0;
 const ok = (name) => {
@@ -56,12 +56,12 @@ async function main() {
   const sources = Math.max(...['server/src', 'kiosk', 'admin', 'shared', 'build'].map((d) => newestSource(path.join(ROOT, d))),
     statSync(path.join(ROOT, 'package.json')).mtimeMs);
   if (process.argv.includes('--rebuild') || !existsSync(BIN) || statSync(BIN).mtimeMs < sources) {
-    console.log('# building dist/punchclock (linux-x64)');
+    console.log('# building dist/punchclock-server (linux-x64)');
     await buildExe({ target: 'linux-x64', out: 'dist' });
   }
 
   const tmp = mkdtempSync(path.join(tmpdir(), 'punchclock-exe-'));
-  const exe = path.join(tmp, 'app', 'punchclock');
+  const exe = path.join(tmp, 'app', 'punchclock-server');
   const dataDir = path.join(tmp, 'data');
   let child;
   try {
@@ -69,6 +69,11 @@ async function main() {
     copyFileSync(BIN, exe);
     const port = await freePort();
     const env = { ...process.env, PORT: String(port), HOST: '127.0.0.1', PUNCHCLOCK_DATA_DIR: dataDir };
+
+    const help = runCli(exe, ['--help'], env);
+    assert.equal(help.code, 0);
+    assert.match(help.out, /^Usage: PunchClockServer \[command\]/);
+    ok('--help names PunchClockServer');
 
     const v = runCli(exe, ['--version'], env);
     assert.equal(v.code, 0);
