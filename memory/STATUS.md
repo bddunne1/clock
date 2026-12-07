@@ -15,16 +15,15 @@ Updated: 2026-12-07 · Session 2 (single exe)
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Walk the user through P4 using deploy/README.md with the release zip (`npm run build:exe && npm run build:desktop && npm run package`; exes unsigned: SmartScreen/Smart App Control; PS scripts not linted - no pwsh here). Ask for the RFID Notepad output first. Remind: payroll import mapping needs the new Holiday Hours column.
+Walk the user through P4 using deploy/README.md with the release zip (`npm run build:exe && npm run build:desktop && npm run package`; exes unsigned: SmartScreen/Smart App Control; PS scripts not linted - no pwsh here). Remind: payroll import mapping needs the new Holiday Hours column.
 
 ## Backlog
-- Badge timing (50ms/100ms/4 chars) + leading zeros: tune after user's Notepad test.
+- Badge: user's reader types 8 digits + Enter (2026-12-07). Current reader settings handle it (tests cover 8 digits + Enter, leading zeros). Only retune interKeyMs (50 ms) if scans land in the PIN box on the real PC.
 
 ## Tests
 `npm test` (250) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. `npm run test:exe` (server exe, 18) · `npm run test:desktop` (app under xvfb, 19). All green at end of session 1.
 
 ## Open questions for user
-- RFID reader output in Notepad (number + Enter? leading zeros?).
 - Backups: USB/OneDrive OK? (service runs as LocalSystem; network share needs a service account.)
 - May override QA round 2 product calls in DECISIONS.md (PIN fallback for fast typists, 200-char announcement, last-write-wins, whole-hour OT threshold).
 
