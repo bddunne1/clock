@@ -22,6 +22,7 @@ Front-office time clock for a 15–50 person office. Windows PC kiosk, RFID badg
 | admin-ui | `admin/` | `admin/CLAUDE.md` |
 | qa | `server/test/`, e2e | `server/test/CLAUDE.md` |
 | deploy | `deploy/` | `deploy/CLAUDE.md` |
+| desktop | `desktop/` | `desktop/CLAUDE.md` |
 
 ## Stack (decided)
 Node.js 22.13+/24 LTS · Express 5 · built-in `node:sqlite` (no native deps) · vanilla HTML/CSS/ES modules (no build step) · `node:test` for tests · `crypto.scrypt` for hashes · Edge `--kiosk` on Windows · app runs as a Windows service.
