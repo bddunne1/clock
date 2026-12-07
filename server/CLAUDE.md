@@ -20,19 +20,18 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- P3.6 holidays backend done: `npm test` 250 pass / 0 todo. Guards: `test/api.{p3,r2,holidays}.test.js`, `test/hours.holidays.test.js`. Root `e2e` script = qa-xss + qa2-ui.
-- Holidays: `services/holidays.js` (CRUD, INVALID_HOLIDAY+field, 409 DUPLICATE_HOLIDAY, audit holiday.create/update/delete, reason optional). `lib/hours.js` holidayEligible/eligibleHolidays + summarize({holidays}) → day holiday_hours (0)/holiday_name (null when not paid), week/emp `holiday`, `paid_total`; OT on worked hours only. Timesheet also lists inactive employees owed holiday pay in range. payroll.csv Total = paid_total. Kiosk status `holiday`.
-- employees.deactivated_at: set on active→false (or POST active:false), cleared on reactivation, unchanged on repeat false.
-- Layout: `src/app.js` createApp({dataDir, now, mono, clientIp, staticRoots, dbFile}) → {app, ctx, close}; ctx.appRoot/protectedDirs for backup_dir checks. `index.js` graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force).
-- `lib/` pure: time (nextLocalTime = first wall-clock occurrence, DST-aware), hours, settings (strict numbers: JSON number or digit string; OT int 1–168; company_name trimmed 1–80; announcement ≤200; isAbsoluteDir), auth, ip, csv, rateLimit, staticGuard (also blocks *.db/-wal/-shm/-journal/.sqlite).
-- Limiters run on a monotonic clock (`mono`, default performance.now; with injected `now` → monotonicFrom(now); test helper passes a fake mono that only moves forward). Login: reserve() slot → commit() on failure, succeed() on success clears committed failures (in-flight slots stay). PIN limiter: success never resets.
-- Kiosk: 127.0.0.1/::1 always allowed; unknown badge of 4–6 digits retried as PIN (source 'pin', WRONG_PIN counts toward lockout).
-- backup_dir: validated on PATCH only when changed (lib type/absolute check + `jobs/backup.js checkBackupDir`: exists, dir, temp-file write, not app root nor inside kiosk/admin/shared/server/node_modules/static roots, realpath). Never resolved relative; runBackup refuses non-absolute stored values.
-- Auto clock-out: history `_auto_clockout_changes` [{at,from,to}] (last 50; future-dated ignored), replayed per entry by `entryCutoff`: new time still ahead → it rules; already passed → min(old pending, next new occurrence); a cutoff due before a change still applies; cap 24 h after clock-in.
-- Entries: strict ISO-8601 date-time regex + calendar check (no Feb 30/24:00) before Date.parse; years 2000–2100 else INVALID_RANGE.
-- `services/` DB logic (employees, entries, punch, reports, admins, sessions, store); `routes/` thin. '_'-keys hidden from loadSettings/API (`getInternal`).
-- Employees: `active:false` nulls pin_hmac+badge_id; PATCH pin/badge on inactive → 409 EMPLOYEE_INACTIVE.
-- Reports: timesheet flagged/open count by clock-in date in range; punches.csv Date = rounded clock-in date. `GET entries?flagged=1` w/o range → all flagged newest first.
-- Migrations 001_init, 002_audit_admin_fk, 003_holidays (backfill deactivated_at = latest employee.deactivate audit ts, else updated_at). jobs: autoClockout (every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler. `cli/reset-admin.js`.
-- Tests: `helpers/tz.js` first, `helpers/server.js` (temp dir, fake clock + fake mono, X-Test-IP). Sessions expire after 12 h fake time.
-- Extras beyond contract: booleans in JSON; entry.hours + punches.csv rounded; errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).
+- `npm test` 265 pass (Node 22 + 24). Exe: `npm run build:exe [-- --target linux-x64]`, `npm run test:exe` (17 checks on the real linux binary). `build/` owned by backend (see build/README.md; Node pinned in build/lib/node-dist.mjs).
+- Entries: `src/main.js` = single dispatcher entry (exe + dev) → `cli/dispatch.js` main(argv, io): serve | --version | --help | reset-admin u p | db quick-check|backup-dir|admins <file> (`cli/dbtools.js`, readOnly; exit 1 on error, 2 on usage). `index.js` = serve only; `cli/serve.js` = listen + graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force). `cli/reset-admin.js` direct run still works.
+- No top-level await anywhere in the entry chain (bundle is CJS); quiet.js first, then dynamic import of anything touching node:sqlite.
+- `src/resources.js`: isSea (node:sea, guarded), appRoot (repo / exe folder), appVersion, defaultDataDir (env, else <root>/data), migrations(), webRoots(dataDir) (dev: repo folders; exe: extractWeb to <data>/app/<ver>-<hash>), webHash (shared with build). Only place that uses import.meta.url (build defines it as undefined).
+- app.js: createApp({dataDir, now, mono, clientIp, staticRoots, dbFile}); staticRoots default = webRoots (kiosk/admin/shared). ctx.appRoot = repo/exe folder; protectedDirs = repo code dirs (dev) + web.base + static roots.
+- Holidays: `services/holidays.js` CRUD/audit; `lib/hours.js` holidayEligible/summarize({holidays}) → holiday_hours, paid_total; OT on worked hours only. Timesheet lists inactive employees owed holiday pay. Kiosk status `holiday`.
+- employees.deactivated_at: set on active→false, cleared on reactivation. `active:false` nulls pin_hmac+badge_id; PATCH pin/badge on inactive → 409 EMPLOYEE_INACTIVE.
+- `lib/` pure: time (nextLocalTime DST-aware), hours, settings (strict numbers; OT int 1–168; company_name 1–80; announcement ≤200; isAbsoluteDir), auth, ip, csv, rateLimit, staticGuard (also *.db/-wal/-shm/-journal/.sqlite).
+- Limiters on monotonic clock (`mono`). Login: reserve() → commit() on failure, succeed() clears. PIN limiter: success never resets. Kiosk: loopback always allowed; unknown 4–6 digit badge retried as PIN.
+- backup_dir: validated on PATCH when changed (`jobs/backup.js checkBackupDir`: exists, dir, write probe, not app root, not inside protectedDirs, realpath). runBackup refuses non-absolute values.
+- Auto clock-out: `_auto_clockout_changes` history replayed per entry by `entryCutoff`; earliest of old/new cutoff after clock-in; cap 24 h.
+- Entries: strict ISO-8601 + calendar check; years 2000–2100 else INVALID_RANGE. Reports: flagged/open by clock-in date; punches.csv Date = rounded clock-in date.
+- `services/` DB logic; `routes/` thin. '_'-keys hidden (`getInternal`). Migrations 001–003. jobs: autoClockout, backup (VACUUM INTO, prune, catch-up), scheduler.
+- Tests: `helpers/tz.js` first, `helpers/server.js` (temp dir, fake clock + mono, X-Test-IP); sessions expire after 12 h fake time. New: `resources.test.js`, `cli.test.js`.
+- Extras beyond contract: booleans in JSON; entry.hours rounded; errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).

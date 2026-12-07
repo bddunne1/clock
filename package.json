@@ -15,10 +15,16 @@
     "test:ui": "node kiosk/test/e2e-mock.cjs && node admin/test/smoke.mjs",
     "e2e": "node e2e/qa-xss.e2e.mjs && node e2e/qa2-ui.e2e.mjs",
     "reset-admin": "node --no-warnings=ExperimentalWarning server/src/cli/reset-admin.js",
+    "build:exe": "node build/build-exe.mjs",
+    "test:exe": "node build/smoke-exe.mjs",
     "test:real": "node kiosk/test/e2e-real.cjs /tmp/kiosk-real-shots && node admin/test/e2e-real.mjs && npm run e2e",
     "test:all": "npm test && npm run test:ui && npm run test:real"
   },
   "dependencies": {
     "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6"
   }
 }
