@@ -1,6 +1,9 @@
 # HANDOFF (overwrite each time a session ends; ≤30 lines)
 
-## Last session (1): everything through P3
+## Session 2: single exe
+- backend: `build/` (esbuild CJS bundle + Node SEA, assets embedded, web files extracted to `<data>/app/<v>-<hash>`), exe subcommands serve/--version/reset-admin/db. deploy: scripts switched to exe, `deploy/package-release.mjs`. test, test:exe, test:real green. Open: unsigned exe; WinSW wrapper also named PunchClock.exe; PS not linted.
+
+## Session 1: everything through P3
 - Interview → spec → P1 build → UI v2 (frontend-design skill, dark "Night shift") → P2 integration → P3 two QA rounds (18 bugs fixed). Branch `claude/zealous-ptolemy-g7an5z`, `npm run test:all` green.
 - Agents are registered (`subagent_type`: backend, kiosk-ui, admin-ui, qa, deploy). Each reads its area CLAUDE.md + Notes. Give them backlog lines verbatim and ask for ≤15-line reports.
 - Lessons:

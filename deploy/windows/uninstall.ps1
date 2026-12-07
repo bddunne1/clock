@@ -5,7 +5,8 @@
 .DESCRIPTION
     Stops and removes the Windows service, the firewall rule, the kiosk startup/desktop
     shortcuts and the program folder. The DATA folder (C:\ProgramData\PunchClock: database,
-    backups, logs) is KEPT unless you add -RemoveData. Node.js is not removed.
+    backups, logs) is KEPT unless you add -RemoveData. (Node.js, if an older PunchClock
+    version needed it, is not removed; PunchClock.exe does not need it.)
     Safe to run more than once.
 
 .EXAMPLE

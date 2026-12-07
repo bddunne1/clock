@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-01 · Session 1 (holidays done)
+Updated: 2026-12-07 · Session 2 (single exe)
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -10,16 +10,17 @@ Updated: 2026-12-01 · Session 1 (holidays done)
 - [x] P3 QA: round 1 (8 bugs) + round 2 (10 bugs) all fixed; tests are regression guards
 - [x] P3.5 Leftovers: kiosk announcement 3 lines; company_name ≤ 80
 - [x] P3.6 Holidays: calendar, paid hours for active staff (not in OT), payroll CSV Holiday Hours, kiosk line
+- [x] P3.7 Single executable: `npm run build:exe` -> dist/PunchClock.exe (Node 24.23.0 SEA); `npm run package` -> release zip; deploy scripts use the exe (no Node on PC)
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output first. Remind: payroll import mapping needs the new Holiday Hours column.
+Walk the user through P4 using deploy/README.md with the release zip (exe unsigned: SmartScreen/Smart App Control; PS scripts not linted - no pwsh here). Ask for the RFID Notepad output first. Remind: payroll import mapping needs the new Holiday Hours column.
 
 ## Backlog
 - Badge timing (50ms/100ms/4 chars) + leading zeros: tune after user's Notepad test.
 
 ## Tests
-`npm test` (250) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. All green at end of session 1.
+`npm test` (250) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. `npm run test:exe` (linux exe smoke, 17). All green at end of session 1.
 
 ## Open questions for user
 - RFID reader output in Notepad (number + Enter? leading zeros?).

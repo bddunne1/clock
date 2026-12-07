@@ -16,7 +16,14 @@ $DefaultPort       = 8080
 $DbFileName        = 'punchclock.db'
 $FirewallRuleName  = 'PunchClock-HTTP-In'
 $ShortcutName      = 'PunchClock Kiosk.lnk'
-$MinNodeText       = '22.13'   # node:sqlite without a flag: 22.13+, 23.4+, 24+
+$AppExeName        = 'PunchClock.exe'     # the app itself: <install>\PunchClock.exe (Node SEA, no Node.js needed)
+$SumsFileName      = 'SHA256SUMS.txt'
+# The service wrapper (WinSW) lives at <install>\service\PunchClock.exe: WinSW must be named like its
+# config file (service\PunchClock.xml). It is NOT the app; it starts <install>\PunchClock.exe.
+$WrapperRelPath    = 'service\PunchClock.exe'
+# Program files of the old Node.js-based PunchClock (before PunchClock.exe). update/install remove
+# them once the exe version runs (update keeps a copy in PunchClock-previous for rollback).
+$LegacyAppItems    = @('server', 'kiosk', 'admin', 'shared', 'node_modules', 'package.json', 'package-lock.json')
 
 # ---------------------------------------------------------------------------
 # WinSW (Windows Service Wrapper) - pinned release, verified by SHA256.
@@ -91,21 +98,32 @@ function Stop-PCLog {
 # Paths and install settings
 # ---------------------------------------------------------------------------
 
-# Returns the app folder (two levels above deploy\windows) after checking it looks right.
-function Get-AppSourceRoot([string]$ScriptDir) {
-    $root = (Resolve-Path (Join-Path $ScriptDir '..\..')).Path
-    $entry = Join-Path $root 'server\src\index.js'
-    $pkg = Join-Path $root 'package.json'
-    if (-not (Test-Path -LiteralPath $entry) -or -not (Test-Path -LiteralPath $pkg)) {
-        throw "The folder '$root' does not look like the PunchClock app (missing package.json or server\src\index.js). Run this script from inside the extracted PunchClock folder (deploy\windows)."
-    }
-    return $root
-}
-
 function Test-SamePath([string]$A, [string]$B) {
     $fa = [IO.Path]::GetFullPath($A).TrimEnd('\', '/')
     $fb = [IO.Path]::GetFullPath($B).TrimEnd('\', '/')
     return ($fa -ieq $fb)
+}
+
+# Finds the PunchClock.exe to install. Order: -ExePath; the release folder layout
+# (<release>\PunchClock.exe, scripts in <release>\deploy\windows); a source checkout (dist\PunchClock.exe).
+function Find-SourceExe([string]$ScriptDir, [string]$ExePath) {
+    if ($ExePath) {
+        if (-not (Test-Path -LiteralPath $ExePath -PathType Leaf)) { throw "PunchClock.exe not found: $ExePath" }
+        return (Resolve-Path -LiteralPath $ExePath).Path
+    }
+    $root = [IO.Path]::GetFullPath((Join-Path $ScriptDir '..\..'))
+    foreach ($c in @((Join-Path $root $AppExeName), (Join-Path $root ('dist\' + $AppExeName)))) {
+        if (Test-Path -LiteralPath $c -PathType Leaf) { return $c }
+    }
+    throw "PunchClock.exe was not found in '$root'. Use the extracted release folder (PunchClock.exe sits next to the 'deploy' folder) and run the script from its deploy\windows folder, or give the path: -ExePath <path of PunchClock.exe>."
+}
+
+# Returns the PunchClock.exe for maintenance commands: the installed one, else the one next to
+# these scripts (release folder), else $null.
+function Find-PCExe([string]$InstallDir, [string]$ScriptDir) {
+    $c = Join-Path $InstallDir $AppExeName
+    if (Test-Path -LiteralPath $c -PathType Leaf) { return $c }
+    try { return (Find-SourceExe $ScriptDir '') } catch { return $null }
 }
 
 function Get-SettingsPath([string]$InstallDir) { return (Join-Path $InstallDir 'service\install-settings.json') }
@@ -135,74 +153,115 @@ function Read-InstallSettings([string]$InstallDir) {
 }
 
 # ---------------------------------------------------------------------------
-# Node.js
+# Running PunchClock.exe
 # ---------------------------------------------------------------------------
-function Update-SessionPath {
-    $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
-    $user = [Environment]::GetEnvironmentVariable('Path', 'User')
-    $env:Path = (@($machine, $user) | Where-Object { $_ }) -join ';'
+
+# Quotes one argument for the Windows command line (CommandLineToArgvW rules), so passwords
+# and paths with spaces, quotes or backslashes reach PunchClock.exe unchanged (PS 5.1 and 7).
+function ConvertTo-CmdLineArg([string]$Value) {
+    if ($Value.Length -gt 0 -and $Value -notmatch '[\s"]') { return $Value }
+    $sb = New-Object Text.StringBuilder
+    [void]$sb.Append('"')
+    $slashes = 0
+    foreach ($ch in $Value.ToCharArray()) {
+        if ($ch -eq '\') { $slashes++; continue }
+        if ($ch -eq '"') { [void]$sb.Append('\' * ($slashes * 2 + 1)); [void]$sb.Append('"') }
+        else { [void]$sb.Append('\' * $slashes); [void]$sb.Append($ch) }
+        $slashes = 0
+    }
+    [void]$sb.Append('\' * ($slashes * 2))
+    [void]$sb.Append('"')
+    return $sb.ToString()
 }
 
-function Find-NodeExe {
-    Update-SessionPath
-    $cmd = Get-Command node.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($cmd) { return $cmd.Source }
-    $candidates = @((Join-Path $env:ProgramFiles 'nodejs\node.exe'))
-    if (${env:ProgramFiles(x86)}) { $candidates += (Join-Path ${env:ProgramFiles(x86)} 'nodejs\node.exe') }
-    foreach ($c in $candidates) { if (Test-Path -LiteralPath $c) { return $c } }
-    return $null
-}
-
-function Get-NodeVersion([string]$NodeExe) {
+# Runs PunchClock.exe with the given arguments and waits for it. Output is read as UTF-8.
+# Returns an object with ExitCode, Out (stdout, trimmed) and Err (stderr, trimmed).
+# $DataDir (optional) is passed as PUNCHCLOCK_DATA_DIR.
+function Invoke-PCExe([string]$Exe, [string[]]$Arguments, [string]$DataDir = '') {
+    $psi = New-Object Diagnostics.ProcessStartInfo
+    $psi.FileName = $Exe
+    $psi.Arguments = (@($Arguments | ForEach-Object { ConvertTo-CmdLineArg $_ }) -join ' ')
+    $psi.WorkingDirectory = Split-Path -Parent $Exe
+    $psi.UseShellExecute = $false
+    $psi.CreateNoWindow = $true
+    $psi.RedirectStandardOutput = $true
+    $psi.RedirectStandardError = $true
+    $utf8 = New-Object Text.UTF8Encoding($false)
+    $psi.StandardOutputEncoding = $utf8
+    $psi.StandardErrorEncoding = $utf8
+    if ($DataDir) { $psi.EnvironmentVariables['PUNCHCLOCK_DATA_DIR'] = $DataDir }
     try {
-        $out = (& $NodeExe --version) | Select-Object -First 1
-        if ($out -match '^v?(\d+)\.(\d+)\.(\d+)') {
-            return New-Object Version([int]$Matches[1], [int]$Matches[2], [int]$Matches[3])
+        $p = [Diagnostics.Process]::Start($psi)
+    } catch {
+        throw "Windows could not start $Exe ($($_.Exception.Message)). If Smart App Control or an antivirus program blocked it, see README, Troubleshooting."
+    }
+    $outTask = $p.StandardOutput.ReadToEndAsync()
+    $errTask = $p.StandardError.ReadToEndAsync()
+    $p.WaitForExit()
+    $result = New-Object PSObject -Property @{
+        ExitCode = $p.ExitCode
+        Out      = ([string]$outTask.Result).Trim()
+        Err      = ([string]$errTask.Result).Trim()
+    }
+    $p.Dispose()
+    return $result
+}
+
+# Runs "PunchClock.exe --version" (sanity check that the exe works on this PC). Returns e.g. "0.1.0".
+function Get-PCExeVersion([string]$Exe, [string]$DataDir = '') {
+    $r = Invoke-PCExe $Exe @('--version') $DataDir
+    $first = ''
+    if ($r.Out) { $first = ($r.Out -split "`r?`n")[0].Trim() }
+    if ($r.ExitCode -ne 0 -or $first -notmatch '^\d+\.\d+\.\d+') {
+        throw "$Exe did not run correctly (exit code $($r.ExitCode)). $($r.Err) Make sure it is the Windows 64-bit PunchClock.exe from the release folder."
+    }
+    return $first
+}
+
+# Checks PunchClock.exe against SHA256SUMS.txt in its folder (when that file is there).
+# Throws on a mismatch. Returns the SHA256 (upper case).
+function Assert-ExeChecksum([string]$Exe) {
+    $hash = (Get-FileHash -LiteralPath $Exe -Algorithm SHA256).Hash
+    $sums = Join-Path (Split-Path -Parent $Exe) $SumsFileName
+    if (-not (Test-Path -LiteralPath $sums)) {
+        Write-Warn "No $SumsFileName next to PunchClock.exe; skipping the checksum check."
+        return $hash
+    }
+    $leaf = Split-Path -Leaf $Exe
+    $expected = $null
+    foreach ($line in @(Get-Content -LiteralPath $sums)) {
+        if ($line -match '^\s*([0-9A-Fa-f]{64})\s+\*?(.+?)\s*$' -and $Matches[2] -ieq $leaf) { $expected = $Matches[1]; break }
+    }
+    if (-not $expected) {
+        Write-Warn "$SumsFileName has no line for $leaf; skipping the checksum check."
+        return $hash
+    }
+    if ($hash -ne $expected) {
+        throw "PunchClock.exe is damaged or was changed: its SHA256 is $hash but $SumsFileName expects $($expected.ToUpper()). Copy the release folder again (or rebuild it) and retry."
+    }
+    Write-Ok "PunchClock.exe checksum matches $SumsFileName"
+    return $hash
+}
+
+# Runs "PunchClock.exe db <Command> <file>" (opens the DB read-only). Returns the output,
+# or $null on any error (the error text is shown).
+function Invoke-PCDb([string]$Exe, [string]$Command, [string]$DbPath) {
+    if (-not $Exe -or -not (Test-Path -LiteralPath $DbPath)) { return $null }
+    try {
+        $r = Invoke-PCExe $Exe @('db', $Command, $DbPath)
+        if ($r.ExitCode -ne 0) {
+            if ($r.Err) { Write-Info $r.Err }
+            return $null
         }
-    } catch { }
-    return $null
-}
-
-function Test-NodeVersionOk($Version) {
-    if ($null -eq $Version) { return $false }
-    if ($Version.Major -eq 22) { return ($Version.Minor -ge 13) }
-    if ($Version.Major -eq 23) { return ($Version.Minor -ge 4) }
-    return ($Version.Major -ge 24)
-}
-
-# Makes sure a suitable Node.js is installed (installs/upgrades the LTS with winget if needed).
-# Returns the full path of node.exe.
-function Install-NodeIfNeeded {
-    $manual = "Please install Node.js LTS yourself: open https://nodejs.org, download the Windows Installer (.msi, 64-bit) for the LTS version ($MinNodeText or newer), install it with the default options, then run this script again."
-    $exe = Find-NodeExe
-    if ($exe) {
-        $v = Get-NodeVersion $exe
-        if (Test-NodeVersionOk $v) { Write-Ok "Node.js $v found ($exe)"; return $exe }
-        Write-Warn "Node.js $v at $exe is too old (PunchClock needs $MinNodeText or newer)."
-    } else {
-        Write-Info 'Node.js is not installed.'
+        return $r.Out
+    } catch {
+        Write-Info $_.Exception.Message
+        return $null
     }
-
-    $winget = Get-Command winget.exe -ErrorAction SilentlyContinue | Select-Object -First 1
-    if (-not $winget) { throw "winget (App Installer) is not available on this PC, so Node.js cannot be installed automatically. $manual" }
-
-    Write-Info 'Installing Node.js LTS with winget. This can take a few minutes...'
-    & $winget.Source install --id OpenJS.NodeJS.LTS --exact --silent --accept-package-agreements --accept-source-agreements
-    $exe = Find-NodeExe
-    if (-not ($exe -and (Test-NodeVersionOk (Get-NodeVersion $exe)))) {
-        Write-Info 'Trying winget upgrade...'
-        & $winget.Source upgrade --id OpenJS.NodeJS.LTS --exact --silent --accept-package-agreements --accept-source-agreements
-        $exe = Find-NodeExe
-    }
-    if (-not $exe) { throw "Node.js installation did not succeed. $manual" }
-    $v = Get-NodeVersion $exe
-    if (-not (Test-NodeVersionOk $v)) { throw "Node.js $v is still too old after trying to update it. $manual" }
-    Write-Ok "Node.js $v installed ($exe)"
-    return $exe
 }
 
 # ---------------------------------------------------------------------------
-# App files and dependencies
+# Program files
 # ---------------------------------------------------------------------------
 function Invoke-Robocopy([string]$Source, [string]$Destination, [string[]]$Extra = @()) {
     $roboArgs = @($Source, $Destination, '/MIR', '/R:2', '/W:2', '/NFL', '/NDL', '/NJH', '/NJS', '/NP') + $Extra
@@ -210,94 +269,50 @@ function Invoke-Robocopy([string]$Source, [string]$Destination, [string[]]$Extra
     if ($LASTEXITCODE -ge 8) { throw "Copying '$Source' to '$Destination' failed (robocopy exit code $LASTEXITCODE)." }
 }
 
-# Runtime manifest: only these folders/files go to the program folder. Development files
-# (tests, screenshots, docs, agent notes) must not be there: the web server serves the kiosk,
-# admin and shared folders, and Windows path aliases could expose extra files inside them.
-# deploy\windows is kept because the maintenance scripts (restore, reset-admin, uninstall,
-# kiosk-autostart, kiosk-launch) run from the installed copy.
-$AppCopyDirs    = @('server\src', 'kiosk', 'admin', 'shared', 'deploy\windows')
-$AppCopyFiles   = @('package.json', 'package-lock.json')
-# Never copied, and deleted from the program folder if an older install left them behind.
-$DevDirNames    = @('test', 'tests', 'screenshots', 'node_modules', '.git', '.claude', 'docs', 'memory', 'e2e')
-$DevFileNames   = @('CLAUDE.md', '.gitignore', '.gitattributes')
-# Top-level items of the program folder that are development-only.
-$DevTopLevel    = @('docs', 'memory', 'e2e', '.claude', '.git', '.github', 'test', 'tests', 'screenshots',
-                    'CLAUDE.md', 'README.md', '.gitignore', '.gitattributes')
-# Inside these folders only the listed children belong to the app; anything else is removed.
-$AppKeepChildren = @{ 'server' = @('src'); 'deploy' = @('windows') }
-
-# Deletes development files from a program folder (also cleans up older installs that copied them).
-# Never touches node_modules at the top level, the service folder, or files outside the app folders.
-function Remove-DevFiles([string]$InstallDir) {
-    if (-not (Test-Path -LiteralPath $InstallDir)) { return }
-    foreach ($n in $DevTopLevel) {
-        $p = Join-Path $InstallDir $n
-        if (Test-Path -LiteralPath $p) { Remove-Item -LiteralPath $p -Recurse -Force }
-    }
-    foreach ($parent in $AppKeepChildren.Keys) {
-        $pdir = Join-Path $InstallDir $parent
-        if (-not (Test-Path -LiteralPath $pdir)) { continue }
-        $keep = $AppKeepChildren[$parent]
-        foreach ($item in @(Get-ChildItem -LiteralPath $pdir -Force)) {
-            if ($keep -notcontains $item.Name) { Remove-Item -LiteralPath $item.FullName -Recurse -Force }
-        }
-    }
-    foreach ($d in $AppCopyDirs) {
-        $root = Join-Path $InstallDir $d
-        if (-not (Test-Path -LiteralPath $root)) { continue }
-        foreach ($dir in @(Get-ChildItem -LiteralPath $root -Recurse -Force -Directory | Where-Object { $DevDirNames -contains $_.Name })) {
-            if (Test-Path -LiteralPath $dir.FullName) { Remove-Item -LiteralPath $dir.FullName -Recurse -Force }
-        }
-        foreach ($file in @(Get-ChildItem -LiteralPath $root -Recurse -Force -File | Where-Object { $DevFileNames -contains $_.Name })) {
-            Remove-Item -LiteralPath $file.FullName -Force
-        }
-    }
-}
-
-# Copies only the runtime files (see $AppCopyDirs / $AppCopyFiles) from $SourceRoot to $InstallDir,
-# then removes development files that an older install may have left. node_modules (npm ci) and
-# service\ (WinSW + settings) in $InstallDir are left alone.
-function Copy-AppFiles([string]$SourceRoot, [string]$InstallDir) {
+# Puts the program files in $InstallDir:
+#   PunchClock.exe, SHA256SUMS.txt (for later repairs), deploy\windows\ (maintenance scripts:
+#   update, restore, reset-admin, uninstall, kiosk-autostart, kiosk-launch, service template).
+# $Hash is the verified SHA256 of $SourceExe. Leaves service\ and everything else alone.
+function Copy-ProgramFiles([string]$SourceExe, [string]$ScriptDir, [string]$InstallDir, [string]$Hash) {
     New-Item -ItemType Directory -Force -Path $InstallDir | Out-Null
-    $exclude = @('/XD') + $DevDirNames + @('/XF') + $DevFileNames
-    foreach ($d in $AppCopyDirs) {
-        $src = Join-Path $SourceRoot $d
-        $dst = Join-Path $InstallDir $d
-        if (Test-Path -LiteralPath $src) {
-            Invoke-Robocopy $src $dst $exclude
-        } elseif (Test-Path -LiteralPath $dst) {
-            Remove-Item -LiteralPath $dst -Recurse -Force
+    $destExe = Join-Path $InstallDir $AppExeName
+    if (-not (Test-SamePath $SourceExe $destExe)) {
+        try {
+            Copy-Item -LiteralPath $SourceExe -Destination $destExe -Force
+        } catch {
+            throw "Could not replace $destExe ($($_.Exception.Message)). Is PunchClock.exe still running (Task Manager)? Close it or restart the PC, then try again."
         }
     }
-    foreach ($f in $AppCopyFiles) {
-        $src = Join-Path $SourceRoot $f
-        $dst = Join-Path $InstallDir $f
-        if (Test-Path -LiteralPath $src) { Copy-Item -LiteralPath $src -Destination $dst -Force }
-        elseif (Test-Path -LiteralPath $dst) { Remove-Item -LiteralPath $dst -Force }
+    $destScripts = Join-Path $InstallDir 'deploy\windows'
+    if (-not (Test-SamePath $ScriptDir $destScripts)) {
+        Invoke-Robocopy $ScriptDir $destScripts @('/XF', 'CLAUDE.md')
     }
-    Remove-DevFiles $InstallDir
+    # Remove the "downloaded from the internet" mark so Windows does not warn on every run.
+    try {
+        Unblock-File -LiteralPath $destExe
+        Get-ChildItem -LiteralPath $destScripts -Recurse -File -Force | Unblock-File
+    } catch { }
+    $copied = (Get-FileHash -LiteralPath $destExe -Algorithm SHA256).Hash
+    if ($copied -ne $Hash) { throw "Copying PunchClock.exe to $InstallDir failed (the copy has a different SHA256). Try again." }
+    $line = '{0}  {1}' -f $Hash.ToLower(), $AppExeName
+    [IO.File]::WriteAllText((Join-Path $InstallDir $SumsFileName), ($line + "`n"), [Text.Encoding]::ASCII)
 }
 
-# Runs "npm ci --omit=dev" (or "npm install" when there is no package-lock.json) in $InstallDir.
-function Install-AppDependencies([string]$InstallDir, [string]$NodeExe) {
-    $npm = Join-Path (Split-Path -Parent $NodeExe) 'npm.cmd'
-    if (-not (Test-Path -LiteralPath $npm)) {
-        $c = Get-Command npm.cmd -ErrorAction SilentlyContinue | Select-Object -First 1
-        if (-not $c) { throw 'npm was not found next to node.exe. Reinstall Node.js LTS from https://nodejs.org and try again.' }
-        $npm = $c.Source
+# True if $InstallDir still has program files of the old Node.js-based version.
+function Test-LegacyInstall([string]$InstallDir) {
+    foreach ($n in $LegacyAppItems) {
+        if (Test-Path -LiteralPath (Join-Path $InstallDir $n)) { return $true }
     }
-    $hasLock = Test-Path -LiteralPath (Join-Path $InstallDir 'package-lock.json')
-    Push-Location -LiteralPath $InstallDir
-    try {
-        if ($hasLock) {
-            & $npm ci --omit=dev --no-audit --no-fund
-        } else {
-            Write-Warn 'package-lock.json not found; using "npm install" instead of "npm ci".'
-            & $npm install --omit=dev --no-audit --no-fund
-        }
-        if ($LASTEXITCODE -ne 0) { throw "npm failed (exit code $LASTEXITCODE). Check the internet connection and the messages above." }
-    } finally {
-        Pop-Location
+    return $false
+}
+
+# Deletes the old Node.js-based program files (server, kiosk, admin, shared, node_modules, package*.json).
+function Remove-LegacyAppFiles([string]$InstallDir) {
+    foreach ($n in $LegacyAppItems) {
+        $p = Join-Path $InstallDir $n
+        if (-not (Test-Path -LiteralPath $p)) { continue }
+        try { Remove-Item -LiteralPath $p -Recurse -Force }
+        catch { Write-Warn "Could not delete $p ($($_.Exception.Message)). It is no longer used; delete it later." }
     }
 }
 
@@ -306,6 +321,8 @@ function Install-AppDependencies([string]$InstallDir, [string]$NodeExe) {
 # ---------------------------------------------------------------------------
 
 # Creates the data folder and restricts it to SYSTEM + Administrators (it holds the DB and secret.key).
+# The service (LocalSystem) must be able to write here: PunchClock.exe also unpacks its web files
+# to <data>\app\ on start.
 function Initialize-DataDir([string]$DataDir) {
     New-Item -ItemType Directory -Force -Path $DataDir | Out-Null
     New-Item -ItemType Directory -Force -Path (Join-Path $DataDir 'logs') | Out-Null
@@ -368,36 +385,6 @@ function Restore-DatabaseFile([string]$SourceDb, [string]$DataDir) {
     Copy-Item -LiteralPath $SourceDb -Destination $db -Force
     if (Test-Path -LiteralPath ($SourceDb + '-wal')) { Copy-Item -LiteralPath ($SourceDb + '-wal') -Destination ($db + '-wal') -Force }
 }
-
-# Runs a short read-only JavaScript snippet with node:sqlite against a DB file.
-# Returns the script output (string) or $null on any error.
-function Invoke-NodeSqlite([string]$NodeExe, [string]$DbPath, [string]$Js) {
-    if (-not $NodeExe -or -not (Test-Path -LiteralPath $DbPath)) { return $null }
-    try {
-        $prev = $ErrorActionPreference
-        $ErrorActionPreference = 'Continue'
-        $out = & $NodeExe --disable-warning=ExperimentalWarning -e $Js $DbPath 2>$null
-        $code = $LASTEXITCODE
-        $ErrorActionPreference = $prev
-        if ($code -ne 0) { return $null }
-        return (@($out) -join "`n").Trim()
-    } catch {
-        $ErrorActionPreference = 'Stop'
-        return $null
-    }
-}
-
-# The JS snippets avoid double quotes because PS 5.1 mangles them when calling native programs.
-$JsQuickCheck = @'
-const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync(process.argv[1],{readOnly:true});
-const ok=db.prepare('PRAGMA quick_check').get();const t=db.prepare(`SELECT count(*) AS n FROM sqlite_master WHERE type='table' AND name IN ('employees','time_entries','settings')`).get();
-process.stdout.write(Object.values(ok)[0]+'|'+t.n);
-'@
-
-$JsBackupDir = @'
-const {DatabaseSync}=require('node:sqlite');const db=new DatabaseSync(process.argv[1],{readOnly:true});
-const r=db.prepare(`SELECT value FROM settings WHERE key='backup_dir'`).get();if(r){const v=JSON.parse(r.value);if(v)process.stdout.write(String(v));}
-'@
 
 # ---------------------------------------------------------------------------
 # Windows service (WinSW)
@@ -478,12 +465,14 @@ function Get-WinSW([string]$Destination, [string]$ScriptDir) {
 }
 
 # Writes <install>\service\PunchClock.xml from the template next to this script.
-function Write-ServiceConfig([string]$ScriptDir, [string]$InstallDir, [string]$DataDir, [int]$Port, [string]$NodeExe) {
+# The service runs <install>\PunchClock.exe (no Node.js).
+function Write-ServiceConfig([string]$ScriptDir, [string]$InstallDir, [string]$DataDir, [int]$Port) {
     $template = Join-Path $ScriptDir 'PunchClock.xml'
     if (-not (Test-Path -LiteralPath $template)) { throw "Service template not found: $template" }
     $esc = { param($v) [Security.SecurityElement]::Escape([string]$v) }
+    $exe = Join-Path $InstallDir $AppExeName
     $xml = Get-Content -LiteralPath $template -Raw
-    $xml = $xml.Replace('@NODE_EXE@', (& $esc $NodeExe)).Replace('@APP_DIR@', (& $esc $InstallDir)).Replace('@DATA_DIR@', (& $esc $DataDir)).Replace('@PORT@', (& $esc $Port))
+    $xml = $xml.Replace('@EXE@', (& $esc $exe)).Replace('@APP_DIR@', (& $esc $InstallDir)).Replace('@DATA_DIR@', (& $esc $DataDir)).Replace('@PORT@', (& $esc $Port))
     $out = Join-Path $InstallDir 'service\PunchClock.xml'
     New-Item -ItemType Directory -Force -Path (Split-Path -Parent $out) | Out-Null
     [IO.File]::WriteAllText($out, $xml, (New-Object Text.UTF8Encoding($false)))
@@ -493,8 +482,8 @@ function Write-ServiceConfig([string]$ScriptDir, [string]$InstallDir, [string]$D
 function Remove-PCService([string]$InstallDir) {
     if (-not (Get-PCService)) { return }
     Stop-PCService ''
-    $exe = Join-Path $InstallDir 'service\PunchClock.exe'
-    if (Test-Path -LiteralPath $exe) { & $exe uninstall | Out-Null }
+    $wrapper = Join-Path $InstallDir $WrapperRelPath
+    if (Test-Path -LiteralPath $wrapper) { & $wrapper uninstall | Out-Null }
     if (Get-PCService) { & sc.exe delete $ServiceName | Out-Null }
     for ($i = 0; $i -lt 30 -and (Get-PCService); $i++) { Start-Sleep -Seconds 1 }
     if (Get-PCService) {

@@ -18,7 +18,8 @@
     "build:exe": "node build/build-exe.mjs",
     "test:exe": "node build/smoke-exe.mjs",
     "test:real": "node kiosk/test/e2e-real.cjs /tmp/kiosk-real-shots && node admin/test/e2e-real.mjs && npm run e2e",
-    "test:all": "npm test && npm run test:ui && npm run test:real"
+    "test:all": "npm test && npm run test:ui && npm run test:real",
+    "package": "node deploy/package-release.mjs"
   },
   "dependencies": {
     "express": "^5.1.0"

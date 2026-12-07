@@ -1,20 +1,24 @@
 <#
 .SYNOPSIS
-    Updates an installed PunchClock to the version in the folder this script is in.
+    Updates an installed PunchClock to the PunchClock.exe in the folder this script came with.
 
 .DESCRIPTION
-    Run this from the NEW version's extracted folder (deploy\windows\update.cmd).
-    1. Checks Node.js (installs/updates the LTS with winget if needed).
+    Run this from the NEW version's extracted release folder (deploy\windows\update.cmd).
+    1. Checks the new PunchClock.exe (SHA256SUMS.txt, "PunchClock.exe --version").
     2. Stops the service and saves the database to <data>\safety-backups\before-update-<time>.db.
-    3. Keeps a copy of the current program files in "C:\Program Files\PunchClock-previous".
-    4. Replaces the program files, runs "npm ci --omit=dev", refreshes the service config.
+    3. Keeps a copy of the current program folder in "C:\Program Files\PunchClock-previous".
+    4. Replaces PunchClock.exe and the scripts, refreshes the service config.
     5. Starts the service and checks /api/health. If that fails, offers to roll back
-       (previous program files + the database saved in step 2).
+       (previous program folder + the database saved in step 2).
+    Also upgrades an older Node.js-based install: the service is switched to PunchClock.exe and
+    the old program files (server, kiosk, admin, shared, node_modules, package*.json) are deleted
+    after the new version runs (they stay in PunchClock-previous for rollback).
     Data, settings and backups are never deleted.
 #>
 [CmdletBinding()]
 param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'PunchClock'),
+    [string]$ExePath,
     [switch]$NoRollbackPrompt
 )
 
@@ -40,38 +44,53 @@ try {
     Write-Host '  PunchClock update' -ForegroundColor Cyan
     Write-Host '===============================================' -ForegroundColor Cyan
 
-    $sourceRoot = Get-AppSourceRoot $PSScriptRoot
-    if (Test-SamePath $sourceRoot $InstallDir) {
-        throw "This is the installed copy. Extract the NEW PunchClock version to a separate folder (for example C:\PunchClock-new) and run deploy\windows\update.cmd from there."
+    $installedExe = Join-Path $InstallDir $AppExeName
+    $sourceExe = Find-SourceExe $PSScriptRoot $ExePath
+    if ((Test-SamePath $sourceExe $installedExe) -or (Test-SamePath $PSScriptRoot (Join-Path $InstallDir 'deploy\windows'))) {
+        throw "This is the installed copy. Extract the NEW PunchClock release to a separate folder (for example C:\PunchClock-new) and run deploy\windows\update.cmd from there."
     }
-    Write-Info "New version from: $sourceRoot"
+    Write-Info "New version from: $sourceExe"
     Write-Info "Installed in:     $InstallDir"
 
-    Write-Step 'Step 1 of 5: Checking Node.js'
-    $nodeExe = Install-NodeIfNeeded
+    Write-Step 'Step 1 of 5: Checking the new PunchClock.exe'
+    $hash = Assert-ExeChecksum $sourceExe
+    $newVersion = Get-PCExeVersion $sourceExe $DataDir
+    $legacy = Test-LegacyInstall $InstallDir
+    $oldVersion = 'unknown'
+    if (Test-Path -LiteralPath $installedExe) {
+        try { $oldVersion = Get-PCExeVersion $installedExe $DataDir } catch { }
+    } elseif ($legacy) {
+        $oldVersion = 'older Node.js-based version'
+    }
+    Write-Ok "New version $newVersion runs on this PC (installed: $oldVersion)"
 
     Write-Step 'Step 2 of 5: Stopping the service and backing up the database'
     Stop-PCService $DataDir
     $dbBackup = Backup-Database $DataDir 'before-update'
 
-    Write-Step 'Step 3 of 5: Replacing program files'
-    Invoke-Robocopy $InstallDir $previousDir @('/XD', 'node_modules', (Join-Path $InstallDir 'service'))
-    Remove-DevFiles $previousDir
+    Write-Step 'Step 3 of 5: Keeping the current version for rollback'
+    Invoke-Robocopy $InstallDir $previousDir
     Write-Ok "Current version kept in $previousDir"
-    $filesReplaced = $true
-    Copy-AppFiles $sourceRoot $InstallDir
-    Write-Ok 'New files copied'
 
-    Write-Step 'Step 4 of 5: Installing app dependencies (npm ci)'
-    Install-AppDependencies $InstallDir $nodeExe
-    Write-ServiceConfig -ScriptDir $PSScriptRoot -InstallDir $InstallDir -DataDir $DataDir -Port $Port -NodeExe $nodeExe
-    Write-Ok 'Dependencies and service config updated'
+    Write-Step 'Step 4 of 5: Installing the new version'
+    $filesReplaced = $true
+    Copy-ProgramFiles $sourceExe $PSScriptRoot $InstallDir $hash
+    Get-WinSW -Destination (Join-Path $InstallDir $WrapperRelPath) -ScriptDir $PSScriptRoot
+    Write-ServiceConfig -ScriptDir $PSScriptRoot -InstallDir $InstallDir -DataDir $DataDir -Port $Port
+    Write-Ok 'PunchClock.exe, scripts and service config updated'
 
     Write-Step 'Step 5 of 5: Starting PunchClock'
     if (-not (Start-PCService -Port $Port -TimeoutSec 90)) { throw 'The new version did not start correctly.' }
 
+    if ($legacy) {
+        Write-Step 'Removing the files of the old Node.js-based version'
+        Remove-LegacyAppFiles $InstallDir
+        Write-Ok "Old program files removed (a copy stays in $previousDir until the next update)."
+        Write-Info 'PunchClock no longer needs Node.js. You may uninstall Node.js in Settings > Apps if nothing else uses it.'
+    }
+
     Write-Host ''
-    Write-Host '  Update finished. PunchClock is running.' -ForegroundColor Green
+    Write-Host "  Update finished. PunchClock $newVersion is running." -ForegroundColor Green
     if ($dbBackup) { Write-Host "  Database backup from before the update: $dbBackup" }
 } catch {
     Write-Fail $_.Exception.Message
@@ -83,8 +102,8 @@ try {
             try {
                 Write-Step 'Rolling back'
                 Stop-PCService $DataDir
-                Copy-AppFiles $previousDir $InstallDir
-                Install-AppDependencies $InstallDir $nodeExe
+                Invoke-Robocopy $previousDir $InstallDir
+                Write-Ok 'Previous program folder put back'
                 if ($dbBackup) { Restore-DatabaseFile $dbBackup $DataDir; Write-Ok 'Database restored from before the update' }
                 if (Start-PCService -Port $Port -TimeoutSec 90) {
                     Write-Host '  Rolled back. The previous version is running again.' -ForegroundColor Yellow
@@ -95,7 +114,7 @@ try {
                 Write-Fail "Rollback failed: $($_.Exception.Message)"
             }
         } else {
-            Write-Host "The previous program files are in $previousDir"
+            Write-Host "The previous program folder is in $previousDir"
             if ($dbBackup) { Write-Host "The database from before the update is $dbBackup (use restore.cmd to put it back)." }
         }
     } else {

@@ -1,7 +1,9 @@
 # PunchClock: install guide for Windows
 
 This guide sets up PunchClock on the front-office PC (the "kiosk"). Follow the steps in order.
-It takes about 20 minutes. You need the Windows administrator password and an internet connection.
+It takes about 15 minutes. You need the Windows administrator password. PunchClock is a single program,
+`PunchClock.exe`: nothing else (no Node.js) has to be installed. An internet connection is needed once, to download
+the small Windows service helper (WinSW), unless the release folder already contains `deploy\windows\bin\WinSW.NET461.exe`.
 
 **Quick reference**
 
@@ -10,9 +12,9 @@ It takes about 20 minutes. You need the Windows administrator password and an in
 | Kiosk screen (on the kiosk PC) | `http://localhost:8080/` |
 | Admin pages (on the kiosk PC) | `http://localhost:8080/admin/` |
 | Admin pages (from another office PC) | `http://KIOSK-PC-NAME:8080/admin/` |
-| Program files | `C:\Program Files\PunchClock` |
+| Program | `C:\Program Files\PunchClock\PunchClock.exe` (runs as the **PunchClock** Windows service; do not start it by hand) |
 | Data (database, backups, logs) | `C:\ProgramData\PunchClock` (Administrators only) |
-| Scripts | `deploy\windows\` in the PunchClock folder |
+| Scripts | `C:\Program Files\PunchClock\deploy\windows\` (and `deploy\windows\` in the release folder) |
 
 ---
 
@@ -23,7 +25,8 @@ It takes about 20 minutes. You need the Windows administrator password and an in
 - A second, **standard** Windows account for the kiosk screen, for example `Kiosk`
   (Settings > Accounts > Other users > Add account). Staff never need the admin account.
 - The RFID badge reader plugged into a USB port.
-- The PunchClock folder (usually a `.zip` file).
+- The PunchClock release: a file named like `PunchClock-0.1.0-win-x64.zip`. It contains `PunchClock.exe`,
+  `SHA256SUMS.txt`, this `README.md` and the `deploy\windows` scripts.
 
 ## 2. Unpack the files
 
@@ -31,15 +34,19 @@ It takes about 20 minutes. You need the Windows administrator password and an in
 2. Right-click the `.zip` file > **Properties**. If there is an **Unblock** box at the bottom, tick it and click **OK**.
    (This stops Windows from warning about every script.)
 3. Right-click the `.zip` file > **Extract All...** > choose `C:\PunchClock-setup` > **Extract**.
+   You now have `C:\PunchClock-setup\PunchClock-0.1.0-win-x64\` with `PunchClock.exe` and a `deploy` folder in it.
+   Keep `PunchClock.exe` next to the `deploy` folder: the scripts look for it there.
 
 ## 3. Install
 
-1. Open `C:\PunchClock-setup\...\deploy\windows` (the folder that contains `install.cmd`).
+1. Open `C:\PunchClock-setup\PunchClock-0.1.0-win-x64\deploy\windows` (the folder that contains `install.cmd`).
 2. Double-click **`install.cmd`**. Click **Yes** when Windows asks for permission.
-   - If a blue "Windows protected your PC" box appears: click **More info** > **Run anyway**.
+   - If a blue **"Windows protected your PC"** box appears: click **More info** > **Run anyway**.
+     This is expected: `PunchClock.exe` is not digitally signed (signing certificates are costly), so Windows
+     SmartScreen does not know it yet. The installer checks the file against `SHA256SUMS.txt` before using it.
 3. Wait. The installer:
-   - installs Node.js (the engine PunchClock runs on) if it is missing or too old,
-   - copies PunchClock to `C:\Program Files\PunchClock`,
+   - checks `PunchClock.exe` (fingerprint and a test run),
+   - copies `PunchClock.exe` and the scripts to `C:\Program Files\PunchClock`,
    - creates the data folder `C:\ProgramData\PunchClock`,
    - sets PunchClock up as a Windows service that starts with Windows and restarts itself if it stops,
    - allows other office PCs to open the admin pages (port 8080, private networks only).
@@ -127,9 +134,8 @@ This works **only on the kiosk PC**, signed in with the Windows administrator ac
 Manual way (technical staff): open **Windows PowerShell as administrator** and run
 
 ```powershell
-cd "C:\Program Files\PunchClock"
 $env:PUNCHCLOCK_DATA_DIR = 'C:\ProgramData\PunchClock'
-npm run reset-admin -- USERNAME NEWPASSWORD
+& "C:\Program Files\PunchClock\PunchClock.exe" reset-admin USERNAME NEWPASSWORD
 ```
 
 (Use your own data folder if PunchClock was installed with `-DataDir`. Avoid this way for passwords that contain
@@ -137,14 +143,21 @@ spaces or quotes; `reset-admin.cmd` handles those.)
 
 ## 10. Update to a new version
 
-1. Unpack the new version to a **new** folder (see step 2), for example `C:\PunchClock-new`.
-2. Open its `deploy\windows` folder and double-click **`update.cmd`**. Click **Yes**.
-3. The updater stops PunchClock, saves the database to `safety-backups`, keeps the old program in
-   `C:\Program Files\PunchClock-previous`, installs the new files and starts PunchClock again.
+1. Unpack the new release `.zip` to a **new** folder (see step 2, including **Unblock**), for example `C:\PunchClock-new`.
+2. Open its `deploy\windows` folder (next to the new `PunchClock.exe`) and double-click **`update.cmd`**. Click **Yes**
+   (and **More info** > **Run anyway** if SmartScreen asks).
+3. The updater checks the new `PunchClock.exe`, stops PunchClock, saves the database to `safety-backups`, keeps the
+   old program folder in `C:\Program Files\PunchClock-previous`, puts the new `PunchClock.exe` and scripts in place
+   and starts PunchClock again.
 4. If the new version does not start, it asks **"Roll back to the previous version?"**: type `Y` to go back
    to the old version and the database from before the update.
 
 Do the update outside work hours: the kiosk cannot take punches for the minute or two it takes.
+
+**Updating from an older version that used Node.js** (the program folder has `server`, `node_modules` ... folders):
+use `update.cmd` the same way. It switches the service to `PunchClock.exe` and, once the new version runs,
+deletes the old program files (a copy stays in `PunchClock-previous`, so rollback still works). The kiosk shortcut
+keeps working. Node.js is no longer needed; you may remove it in Settings > Apps if nothing else uses it.
 
 ## 11. Troubleshooting
 
@@ -158,7 +171,10 @@ Do the update outside work hours: the kiosk cannot take punches for the minute o
 | Kiosk does not open at sign-in | Run `kiosk-autostart.cmd` again **while signed in as the kiosk user**. Test with the desktop icon. |
 | No sound on punch | Check the PC volume and speakers. The kiosk launcher already allows sound without a click. |
 | "Port 8080 is already used" | Another program uses that port. Close it, or install with another port: open "Windows PowerShell (Admin)" in `deploy\windows` and run `.\install.ps1 -Port 8081` (then use `:8081` in all addresses and run `kiosk-autostart.cmd` again). |
-| "Node.js ... cannot be installed automatically" | Install Node.js **LTS** from https://nodejs.org (Windows Installer, 64-bit), then run `install.cmd` again. |
+| "Windows protected your PC" when running a `.cmd` or `PunchClock.exe` | Expected (the program is not signed): click **More info** > **Run anyway**. Unblocking the `.zip` before extracting (step 2) avoids most of these. |
+| "Windows could not start ...PunchClock.exe" / "This app has been blocked" / antivirus alert | Windows 11 **Smart App Control** or an antivirus program blocked the unsigned `PunchClock.exe`. For an antivirus: allow (exclude) `C:\Program Files\PunchClock\PunchClock.exe`. Smart App Control (Windows Security > App & browser control) only allows signed apps; it must be turned **off** to run PunchClock, and Windows cannot turn it back on without a reset, so decide with your IT person. |
+| "PunchClock.exe is damaged or was changed" | The file does not match `SHA256SUMS.txt`: the download or copy was incomplete. Copy/extract the release again. |
+| "PunchClock.exe was not found" | Run the scripts from the extracted release folder, where `PunchClock.exe` sits next to the `deploy` folder (do not move the `deploy\windows` folder elsewhere). |
 | "running scripts is disabled on this system" | Use the `.cmd` files instead of the `.ps1` files. If your company blocks scripts by policy, ask IT. |
 | WinSW "security check" error | The service helper download did not match its expected fingerprint. Try again later; do not change the script unless you are technical (see comments in `common.ps1`). |
 | Forgot the admin password | See [step 9](#9-forgot-the-admin-password). |
@@ -169,20 +185,35 @@ Do the update outside work hours: the kiosk cannot take punches for the minute o
 Double-click `C:\Program Files\PunchClock\deploy\windows\uninstall.cmd` and type `YES`.
 This removes the service, firewall rule, kiosk shortcuts and program files. **Your data is kept** in
 `C:\ProgramData\PunchClock`. To delete the data too (cannot be undone): run
-`uninstall.ps1 -RemoveData` from "Windows PowerShell (Admin)". Node.js stays installed (remove it in Settings > Apps if wanted).
+`uninstall.ps1 -RemoveData` from "Windows PowerShell (Admin)".
 
 ---
 
 ### For technical staff
 
-- Scripts (`deploy\windows`): `install.ps1 [-Port 8080] [-InstallDir ...] [-DataDir ...] [-FirewallProfile Private[,Domain]] [-NoFirewall]`,
-  `update.ps1`, `restore.ps1 [-BackupFile path] [-BackupDir path] [-Yes]`, `uninstall.ps1 [-RemoveData] [-Yes]`,
-  `reset-admin.ps1 [-Username name]` (runs `node server\src\cli\reset-admin.js <user> <pass>` with `PUNCHCLOCK_DATA_DIR` from the install settings),
+- Scripts (`deploy\windows`): `install.ps1 [-Port 8080] [-InstallDir ...] [-DataDir ...] [-FirewallProfile Private[,Domain]] [-NoFirewall] [-ExePath ...]`,
+  `update.ps1 [-ExePath ...] [-NoRollbackPrompt]`, `restore.ps1 [-BackupFile path] [-BackupDir path] [-Yes]`, `uninstall.ps1 [-RemoveData] [-Yes]`,
+  `reset-admin.ps1 [-Username name]` (runs `PunchClock.exe reset-admin <user> <pass>` with `PUNCHCLOCK_DATA_DIR` from the install settings),
   `kiosk-autostart.ps1 [-DisableSleep] [-AllUsers] [-Remove] [-Port n]`, `kiosk-launch.ps1` (run by the shortcut).
   Each `.cmd` runs the matching `.ps1` with `-ExecutionPolicy Bypass` (and asks for elevation where needed).
-- Service: WinSW v2.12.0 (`WinSW.NET461.exe`, SHA256 pinned in `common.ps1`) at `C:\Program Files\PunchClock\service\PunchClock.exe`,
-  config `PunchClock.xml` (generated from `deploy\windows\PunchClock.xml`), install choices in `service\install-settings.json`.
-  Runs `node server\src\index.js` as LocalSystem with `PUNCHCLOCK_DATA_DIR=C:\ProgramData\PunchClock`, `PORT=8080`. Offline install:
-  put `WinSW.NET461.exe` in `deploy\windows\bin\`.
-- Requires Node.js 22.13+ (or 24 LTS and newer) for the built-in `node:sqlite`.
+- The scripts find the exe at `..\..\PunchClock.exe` (release layout), else `..\..\dist\PunchClock.exe` (source checkout), or `-ExePath`.
+  If `SHA256SUMS.txt` is next to the exe, the exe must match it. Installed layout: `PunchClock.exe`, `SHA256SUMS.txt`,
+  `deploy\windows\` (maintenance scripts), `service\` (WinSW + config + `install-settings.json`).
+- Service: WinSW v2.12.0 (`WinSW.NET461.exe`, SHA256 pinned in `common.ps1`) renamed to `C:\Program Files\PunchClock\service\PunchClock.exe`
+  (the wrapper, not the app), config `service\PunchClock.xml` (generated from `deploy\windows\PunchClock.xml`).
+  It runs `C:\Program Files\PunchClock\PunchClock.exe serve` as LocalSystem with `PUNCHCLOCK_DATA_DIR=C:\ProgramData\PunchClock`, `PORT=8080`;
+  stop = Ctrl+C (clean database close). On first start the exe unpacks its web files to `<data>\app\<version>-<hash>\`.
+  Offline install: put `WinSW.NET461.exe` in `deploy\windows\bin\` (or build the release with `--winsw`).
+- `PunchClock.exe` commands: `--version`, `--help`, `reset-admin <user> <pass>`, `db quick-check|backup-dir|admins <file>` (read-only;
+  used by restore/reset-admin). Without `PUNCHCLOCK_DATA_DIR` it uses `<exe folder>\data`, so do not double-click it.
+- **Building the release** (any Windows, macOS or Linux machine with Node.js 22.13+ and internet for the first build), from the source folder:
+
+  ```sh
+  npm ci                              # once: build tools
+  npm run build:exe                   # dist/PunchClock.exe + dist/SHA256SUMS.txt (unsigned)
+  node deploy/package-release.mjs     # dist/PunchClock-<version>-win-x64.zip (+ the same as a folder)
+  ```
+
+  `package-release.mjs` options: `--exe <file>`, `--out <dir>`, `--winsw <WinSW.NET461.exe>` (bundle the service helper for
+  offline installs; must match the pinned SHA256). It keeps CRLF line endings in the scripts. Details: `build/README.md`.
 - Stronger lockdown than Edge kiosk mode (no Alt+F4, no Ctrl+Alt+Del menu): Windows "Assigned Access" (kiosk) settings, configured by IT.
