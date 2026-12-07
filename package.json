@@ -11,7 +11,7 @@
   "scripts": {
     "start": "node --no-warnings=ExperimentalWarning server/src/index.js",
     "dev": "node --no-warnings=ExperimentalWarning --watch-path=server/src server/src/index.js",
-    "test": "node --no-warnings=ExperimentalWarning --test \"server/test/**/*.test.js\" \"kiosk/test/*.test.mjs\"",
+    "test": "node --no-warnings=ExperimentalWarning --test \"server/test/**/*.test.js\" \"kiosk/test/*.test.mjs\" \"desktop/test/*.test.cjs\"",
     "test:ui": "node kiosk/test/e2e-mock.cjs && node admin/test/smoke.mjs",
     "e2e": "node e2e/qa-xss.e2e.mjs && node e2e/qa2-ui.e2e.mjs",
     "reset-admin": "node --no-warnings=ExperimentalWarning server/src/cli/reset-admin.js",
@@ -19,7 +19,9 @@
     "test:exe": "node build/smoke-exe.mjs",
     "test:real": "node kiosk/test/e2e-real.cjs /tmp/kiosk-real-shots && node admin/test/e2e-real.mjs && npm run e2e",
     "test:all": "npm test && npm run test:ui && npm run test:real",
-    "package": "node deploy/package-release.mjs"
+    "package": "node deploy/package-release.mjs",
+    "build:desktop": "node desktop/build.mjs",
+    "test:desktop": "node desktop/build.mjs --target linux-x64 && xvfb-run -a -s \"-screen 0 1920x1080x24\" node desktop/test/desktop.e2e.cjs"
   },
   "dependencies": {
     "express": "^5.1.0"

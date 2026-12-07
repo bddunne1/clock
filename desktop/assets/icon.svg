@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- PunchClock app icon: teal clock face on the "Night shift" ink tile (colors from shared/tokens.css). -->
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="#0F1A2B"/>
+  <rect x="8" y="8" width="240" height="240" rx="54" fill="none" stroke="#2A3A57" stroke-width="6"/>
+  <circle cx="128" cy="128" r="80" fill="#17243A" stroke="#6FE3CF" stroke-width="20"/>
+  <g stroke="#93A3BF" stroke-width="8" stroke-linecap="round">
+    <path d="M128 64v8M192 128h-8M128 192v-8M64 128h8"/>
+  </g>
+  <path d="M128 128V82M128 128l34 22" fill="none" stroke="#E8EDF5" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="128" cy="128" r="12" fill="#F3B65C"/>
+</svg>

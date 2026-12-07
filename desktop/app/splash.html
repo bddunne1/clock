@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'">
+  <title>PunchClock</title>
+  <link rel="stylesheet" href="splash.css">
+</head>
+<body>
+  <main class="card" aria-live="polite">
+    <img class="logo" src="icon.png" alt="" width="96" height="96">
+    <h1 id="title">Starting PunchClock…</h1>
+    <p id="text">Waiting for the time clock server on this PC.</p>
+    <div id="progress" class="progress"><span class="pulse" aria-hidden="true"></span><span id="elapsed">Connecting…</span></div>
+    <button id="retry" type="button" hidden>Try again</button>
+    <p id="hint" class="hint" hidden></p>
+  </main>
+  <script src="splash.js"></script>
+</body>
+</html>
