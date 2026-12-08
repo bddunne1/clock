@@ -12,10 +12,11 @@ Updated: 2026-12-07 · Session 2 (single exe)
 - [x] P3.6 Holidays: calendar, paid hours for active staff (not in OT), payroll CSV Holiday Hours, kiosk line
 - [x] P3.7 Single executable: `npm run build:exe` -> dist/PunchClock.exe (Node 24.23.0 SEA); `npm run package` -> release zip; deploy scripts use the exe (no Node on PC)
 - [x] P3.8 Desktop app: Electron `PunchClock.exe` (desktop/, `npm run build:desktop`, `test:desktop` 19), server renamed `PunchClockServer.exe`, WinSW `service\PunchClockService.exe`; release zip has server + app\ + scripts; Edge kiosk removed
+- [x] P3.9 One-file installer `PunchClock-Setup-<v>.exe` (NSIS, `npm run installer`, needs makensis; ~6.5 min) + app never fails silently (log %APPDATA%\PunchClock\logs\app.log, zip-temp/missing-files dialog). User's first try: ran exe inside zip -> nothing.
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Walk the user through P4 using deploy/README.md with the release zip (`npm run build:exe && npm run build:desktop && npm run package`; exes unsigned: SmartScreen/Smart App Control; PS scripts not linted - no pwsh here). Remind: payroll import mapping needs the new Holiday Hours column.
+Walk the user through P4 using deploy/README.md with Setup.exe (`npm run build:exe && npm run build:desktop && npm run installer`; exes unsigned: SmartScreen/Smart App Control; PS scripts not linted - no pwsh here). Remind: payroll import mapping needs the new Holiday Hours column.
 
 ## Backlog
 - Badge: user's reader types 8 digits + Enter (2026-12-07). Current reader settings handle it (tests cover 8 digits + Enter, leading zeros). Only retune interKeyMs (50 ms) if scans land in the PIN box on the real PC.
