@@ -11,7 +11,7 @@ async function check(appDir, repo) {
   assert.deepEqual(fs.readdirSync(res), ['app.asar'], 'only app.asar in resources (no default_app.asar)');
   const archive = path.join(res, 'app.asar');
   const files = asar.listPackage(archive).map((f) => f.replace(/\\/g, '/'));
-  for (const f of ['/package.json', '/main.cjs', '/config.cjs', '/guards.cjs', '/health.cjs', '/windows.cjs', '/splash.html', '/splash.js', '/splash.css', '/icon.png']) {
+  for (const f of ['/package.json', '/main.cjs', '/config.cjs', '/guards.cjs', '/health.cjs', '/windows.cjs', '/log.cjs', '/startup.cjs', '/splash.html', '/splash.js', '/splash.css', '/icon.png']) {
     assert.ok(files.includes(f), `app.asar contains ${f}`);
   }
   assert.ok(!files.some((f) => /node_modules|sqlite|server/.test(f)), 'no server code / node_modules in app.asar');

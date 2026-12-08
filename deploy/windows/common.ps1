@@ -736,6 +736,20 @@ function Set-PCStartMenuShortcut([string]$InstallDir) {
     }
 }
 
+# "Apps & features" entry written by PunchClock-Setup-<version>.exe (NSIS; 64-bit registry view).
+# install/update keep its version current when it exists; uninstall removes it.
+$UninstallRegKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\PunchClock'
+function Update-PCUninstallEntry([string]$Version) {
+    if (-not $Version -or -not (Test-Path -LiteralPath $UninstallRegKey)) { return }
+    try { Set-ItemProperty -LiteralPath $UninstallRegKey -Name 'DisplayVersion' -Value $Version } catch { Write-Warn "Could not update the Apps & features entry: $($_.Exception.Message)" }
+}
+function Remove-PCUninstallEntry {
+    if (Test-Path -LiteralPath $UninstallRegKey) {
+        try { Remove-Item -LiteralPath $UninstallRegKey -Recurse -Force; Write-Ok 'Apps & features entry removed' }
+        catch { Write-Warn "Could not remove the Apps & features entry: $($_.Exception.Message)" }
+    }
+}
+
 function Remove-PCStartMenuShortcut {
     $link = Get-StartMenuShortcutPath
     if (Test-Path -LiteralPath $link) { Remove-Item -LiteralPath $link -Force -ErrorAction SilentlyContinue }

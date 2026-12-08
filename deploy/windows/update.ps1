@@ -12,6 +12,8 @@
        (service\PunchClockService.exe) with a fresh config.
     5. Starts the service and checks /api/health. If that fails, offers to roll back
        (previous program folder + service + the database saved in step 2).
+       -AutoRollback rolls back without asking (used by PunchClock-Setup.exe); -NoRollbackPrompt
+       never rolls back. Exit code: 0 = updated, 3 = failed and rolled back (old version runs), 1 = failed.
     Also upgrades older installs:
       - Node.js-based version (server, kiosk, admin, shared, node_modules, package*.json), and
       - the first single-exe version (PunchClock.exe as the server, wrapper service\PunchClock.exe).
@@ -24,7 +26,8 @@ param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'PunchClock'),
     [string]$ExePath,
     [string]$AppDir,
-    [switch]$NoRollbackPrompt
+    [switch]$NoRollbackPrompt,
+    [switch]$AutoRollback
 )
 
 . (Join-Path $PSScriptRoot 'common.ps1')
@@ -120,6 +123,7 @@ try {
 
     Write-Step 'Shortcuts'
     Set-PCStartMenuShortcut $InstallDir
+    Update-PCUninstallEntry $newVersion
     $replaced = Update-KioskShortcuts $InstallDir
     if ($replaced -eq 0) { Write-Ok 'No old Edge kiosk shortcuts found' }
 
@@ -135,7 +139,8 @@ try {
     $exitCode = 1
     if ($filesReplaced -and (Test-Path -LiteralPath $previousDir)) {
         $doRollback = $false
-        if (-not $NoRollbackPrompt) { $doRollback = Read-YesNo 'Roll back to the previous version (program files, service and database from before the update)?' }
+        if ($AutoRollback) { $doRollback = $true }
+        elseif (-not $NoRollbackPrompt) { $doRollback = Read-YesNo 'Roll back to the previous version (program files, service and database from before the update)?' }
         if ($doRollback) {
             try {
                 Write-Step 'Rolling back'
@@ -149,6 +154,7 @@ try {
                 if ($dbBackup) { Restore-DatabaseFile $dbBackup $DataDir; Write-Ok 'Database restored from before the update' }
                 if (Start-PCService -Port $Port -TimeoutSec 90) {
                     Write-Host '  Rolled back. The previous version is running again.' -ForegroundColor Yellow
+                    $exitCode = 3
                 } else {
                     Write-Fail 'Rollback finished but the service still does not answer. See README, Troubleshooting.'
                 }

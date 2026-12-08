@@ -12,6 +12,9 @@
     -DisableSleep also turns off sleep, screen-off and the screensaver.
     -AllUsers puts the shortcuts in the Startup/desktop folders for ALL users (needs administrator).
     -Port <n> adds --port=<n> to the shortcut (only needed for unusual setups).
+    -ForSignedInUser (needs administrator) makes the shortcuts for the user signed in on this screen
+    even when the script runs as another (administrator) account, e.g. from PunchClock Setup when a
+    standard user typed an administrator password. -DisableSleep then turns off that user's screensaver.
     -Remove deletes the shortcuts again. Safe to run more than once.
 
 .EXAMPLE
@@ -25,18 +28,67 @@ param(
     [string]$InstallDir = (Join-Path $env:ProgramFiles 'PunchClock'),
     [switch]$DisableSleep,
     [switch]$AllUsers,
-    [switch]$Remove
+    [switch]$Remove,
+    [switch]$ForSignedInUser
 )
 
 . (Join-Path $PSScriptRoot 'common.ps1')
-if ($AllUsers) { Assert-Admin }
+if ($AllUsers -or $ForSignedInUser) { Assert-Admin }
+
+# A folder of another user's profile from "User Shell Folders" (unexpanded: %USERPROFILE% must be
+# that user's profile folder, not ours). Falls back to <profile>\<Default>.
+function Get-UserShellFolder([string]$RegRoot, [string]$ProfileDir, [string]$Name, [string]$Default) {
+    $fallback = Join-Path $ProfileDir $Default
+    try {
+        $key = Get-Item -LiteralPath "$RegRoot\Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders" -ErrorAction Stop
+        $raw = [string]$key.GetValue($Name, '', [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        if (-not $raw) { return $fallback }
+        $p = $raw -ireplace '%USERPROFILE%', $ProfileDir.Replace('$', '$$')
+        if ($p -match '%') { return $fallback }
+        return $p
+    } catch {
+        return $fallback
+    }
+}
+
+# The user signed in on this screen (owner of explorer.exe in this session), even when this script
+# runs elevated as another account. Returns Name, IsSelf, Startup, Desktop and RegRoot (their HKCU).
+function Get-SignedInUserFolders {
+    $sessionId = [Diagnostics.Process]::GetCurrentProcess().SessionId
+    $shells = @(Get-CimInstance -ClassName Win32_Process -Filter "Name = 'explorer.exe' AND SessionId = $sessionId")
+    if ($shells.Count -eq 0) { throw 'No Windows user is signed in on this screen (explorer.exe is not running).' }
+    $owner = Invoke-CimMethod -InputObject $shells[0] -MethodName GetOwner
+    $sid = [string](Invoke-CimMethod -InputObject $shells[0] -MethodName GetOwnerSid).Sid
+    if (-not $sid -or -not $owner.User) { throw 'Could not find out which Windows user is signed in on this screen.' }
+    $name = [string]$owner.User
+    if ([Security.Principal.WindowsIdentity]::GetCurrent().User.Value -eq $sid) {
+        return @{ Name = $name; IsSelf = $true; RegRoot = 'HKCU:'
+                  Startup = [Environment]::GetFolderPath('Startup'); Desktop = [Environment]::GetFolderPath('Desktop') }
+    }
+    $profileKey = "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\ProfileList\$sid"
+    $profileDir = [string](Get-ItemProperty -LiteralPath $profileKey -Name ProfileImagePath -ErrorAction Stop).ProfileImagePath
+    if (-not $profileDir -or -not (Test-Path -LiteralPath $profileDir)) { throw "The profile folder of '$name' was not found." }
+    $regRoot = "Registry::HKEY_USERS\$sid"
+    return @{ Name = $name; IsSelf = $false; RegRoot = $regRoot
+              Startup = (Get-UserShellFolder $regRoot $profileDir 'Startup' 'AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup')
+              Desktop = (Get-UserShellFolder $regRoot $profileDir 'Desktop' 'Desktop') }
+}
 
 $exitCode = 0
 try {
+    $userReg = 'HKCU:'
+    $isSelf = $true
     if ($AllUsers) {
         $startupDir = [Environment]::GetFolderPath('CommonStartup')
         $desktopDir = [Environment]::GetFolderPath('CommonDesktopDirectory')
         $who = 'all users'
+    } elseif ($ForSignedInUser) {
+        $u = Get-SignedInUserFolders
+        $startupDir = $u.Startup
+        $desktopDir = $u.Desktop
+        $userReg = $u.RegRoot
+        $isSelf = $u.IsSelf
+        $who = "user '$($u.Name)'"
     } else {
         $startupDir = [Environment]::GetFolderPath('Startup')
         $desktopDir = [Environment]::GetFolderPath('Desktop')
@@ -52,7 +104,7 @@ try {
         }
     }
     if ($removedOld -gt 0) { Write-Ok "Removed $removedOld old Edge kiosk shortcut(s)" }
-    if (-not $AllUsers -and $env:LOCALAPPDATA) {
+    if (-not $AllUsers -and $isSelf -and $env:LOCALAPPDATA) {
         $edgeProfile = Join-Path $env:LOCALAPPDATA 'PunchClock\EdgeKiosk'
         if (Test-Path -LiteralPath $edgeProfile) {
             try { Remove-Item -LiteralPath $edgeProfile -Recurse -Force } catch { }
@@ -76,7 +128,7 @@ try {
     if ($Port -gt 0) { $appArgs = "--port=$Port" }
 
     Write-Step "Creating the PunchClock shortcuts for $who"
-    if (-not $AllUsers -and (Test-IsAdmin)) {
+    if (-not $AllUsers -and -not $ForSignedInUser -and (Test-IsAdmin)) {
         Write-Warn "This window runs as administrator. The shortcut goes to the Startup folder of '$($env:USERNAME)'. If the kiosk uses a different Windows account, sign in as that account and run kiosk-autostart.cmd there."
     }
     foreach ($l in @($startupLink, $desktopLink)) {
@@ -94,9 +146,10 @@ try {
         if ($failed) { Write-Warn 'Some power settings could not be changed (try again as administrator, or set Settings > System > Power to "Never").' }
         else { Write-Ok 'PC will not sleep or turn the screen off while plugged in' }
         try {
-            Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaveActive' -Value '0'
-            Set-ItemProperty -Path 'HKCU:\Control Panel\Desktop' -Name 'ScreenSaverIsSecure' -Value '0'
-            Write-Ok "Screensaver turned off for $($env:USERNAME)"
+            $desk = "$userReg\Control Panel\Desktop"
+            Set-ItemProperty -LiteralPath $desk -Name 'ScreenSaveActive' -Value '0'
+            Set-ItemProperty -LiteralPath $desk -Name 'ScreenSaverIsSecure' -Value '0'
+            Write-Ok "Screensaver turned off for $who"
         } catch {
             Write-Warn "Could not turn off the screensaver: $($_.Exception.Message)"
         }

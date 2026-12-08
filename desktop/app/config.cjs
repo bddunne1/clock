@@ -40,13 +40,15 @@ function resolveConfig(argv, appDir) {
   const args = parseArgs(argv);
   let port = toPort(args.port);
   let portSource = port ? '--port' : null;
+  const explicitSettings = typeof args.settings === 'string' && args.settings ? path.resolve(args.settings) : null;
+  let settingsFile = explicitSettings;
   if (!port) {
-    const candidates = typeof args.settings === 'string' && args.settings
-      ? [path.resolve(args.settings)]
+    const candidates = explicitSettings
+      ? [explicitSettings]
       : [path.join(appDir, '..', 'service', 'install-settings.json'), path.join(appDir, 'service', 'install-settings.json')];
     for (const file of candidates) {
       const p = readSettingsPort(file);
-      if (p) { port = p; portSource = file; break; }
+      if (p) { port = p; portSource = file; settingsFile = file; break; }
     }
   }
   if (!port) { port = DEFAULT_PORT; portSource = 'default'; }
@@ -54,6 +56,7 @@ function resolveConfig(argv, appDir) {
   return {
     port,
     portSource,
+    settingsFile, // --settings file, or the install-settings.json the port came from (null if none)
     origin: `http://127.0.0.1:${port}`,
     windowed: args.windowed === true,
     dev: args.dev === true,

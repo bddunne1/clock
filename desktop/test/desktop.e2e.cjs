@@ -9,6 +9,7 @@ const assert = require('node:assert/strict');
 const { _electron } = require('playwright');
 const { REPO, sleep, freePort, waitFor, Server, seed } = require('./helpers.cjs');
 const packaged = require('./packaged.cjs');
+const startup = require('./startup.e2e.cjs');
 
 const APP_DIR = path.join(REPO, 'dist', 'desktop', 'PunchClock-linux-x64');
 const EXE = path.join(APP_DIR, 'PunchClock');
@@ -199,13 +200,17 @@ const pageAt = (app, prefix) => waitFor(() => app.windows().find((p) => p.url().
     assert.equal(app.process().exitCode, null);
   });
 
-  await check('single instance: a second launch exits and the first keeps running', async () => {
+  await check('single instance: a second launch exits; the first shows its window even if it was hidden', async () => {
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0].hide());
+    assert.equal((await windows(app))[0].visible, false);
     const second = spawn(EXE, ['--no-sandbox', ...argsA], { env: ENV, stdio: 'ignore' });
     const code = await Promise.race([new Promise((r) => second.once('exit', (c) => r(c))), sleep(20000).then(() => 'timeout')]);
     if (code === 'timeout') second.kill('SIGKILL');
     assert.equal(code, 0);
     assert.equal((await windows(app)).length, 1);
     assert.equal(app.process().exitCode, null);
+    await waitFor(async () => (await windows(app))[0].visible, { timeout: 5000, what: 'kiosk window shown again' });
+    assert.match(startup.readLog(userData), /second launch: focusing the kiosk window \(visible: false\)/);
   });
 
   await check('punch flow inside the app: badge scan -> Clocked in', async () => {
@@ -271,6 +276,24 @@ const pageAt = (app, prefix) => waitFor(() => app.windows().find((p) => p.url().
   });
   await serverA.stop();
 
+  await check('app.log: version, exe, args, port source, health wait, window events, renderer crash', async () => {
+    const log = startup.readLog(userData);
+    const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const { version } = JSON.parse(fs.readFileSync(path.join(REPO, 'package.json'), 'utf8'));
+    for (const re of [
+      new RegExp(`INFO  ---- PunchClock ${esc(version)} \\(Electron `),
+      new RegExp(`INFO  exe ${esc(EXE)}\n`),
+      /INFO  args \[.*--settings=/,
+      new RegExp(`port from ${esc(settings)}`),
+      /INFO  waiting for http:\/\/127\.0\.0\.1:\d+\/api\/health/,
+      /INFO  server healthy after [\d.]+ s/,
+      /INFO  kiosk window created \(kiosk mode\)/, /INFO  kiosk window shown/,
+      /INFO  manager window opened/, /INFO  manager window closed/,
+      /ERROR kiosk renderer gone \(crashed\)/, /INFO  close asked: No/, /INFO  close asked: Yes/, /INFO  quitting/,
+    ]) assert.match(log, re);
+    assert.match(fs.readdirSync(path.join(userData, 'logs')).join(','), /^app\.log$/);
+  });
+
   // ---- Run B: --windowed, --port beats --settings, health timeout -> error page -> Retry ----------
   const portB = await freePort();
   const serverB = new Server(portB, DATA);
@@ -289,6 +312,7 @@ const pageAt = (app, prefix) => waitFor(() => app.windows().find((p) => p.url().
     await win.waitForSelector('body.error #retry', { timeout: 15000 });
     assert.match(await win.locator('#title').textContent(), /Can’t reach the time clock server/);
     assert.match(await win.locator('#text').textContent(), new RegExp(`port ${portB}`));
+    assert.equal(await win.locator('#log').textContent(), `Details are saved in ${path.join(userData, 'logs', 'app.log')}`);
     await serverB.start();
     await win.locator('#retry').click();
     await waitFor(() => win.url() === `${serverB.base}/`, { timeout: 20000, what: 'kiosk after retry' });
@@ -297,6 +321,9 @@ const pageAt = (app, prefix) => waitFor(() => app.windows().find((p) => p.url().
   await appB.close();
   electronApp = null;
   await serverB.stop();
+
+  // ---- Startup: run from a zip / files missing -> dialog; server not installed -> error page ----------
+  await startup.run({ check, appDir: APP_DIR, exeName: path.basename(EXE), env: ENV, tmp: TMP, launch, freePort });
 
   console.log(failures.length ? `\n${failures.length} desktop check(s) FAILED` : '\nall desktop checks passed');
   process.exit(failures.length ? 1 : 0);

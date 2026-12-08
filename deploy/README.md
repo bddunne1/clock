@@ -3,16 +3,17 @@
 This guide sets up PunchClock on the front-office PC (the "kiosk PC"). Follow the steps in order.
 It takes about 15 minutes. You need the Windows administrator password.
 
-PunchClock has two parts, both in the release folder:
+> **Install with `PunchClock-Setup-<version>.exe`.** Do not open files from inside the zip; always use Setup or Extract All.
+
+PunchClock has two parts; Setup installs both:
 
 - **PunchClock** (the app): the full-screen time clock staff see. It is its own program, not a web browser.
   Managers open the manager pages from it with **Ctrl+Shift+M**.
 - **PunchClock server**: runs quietly in the background as a Windows service and keeps the data. It starts with
   Windows; nobody needs to open it.
 
-Nothing else (no Node.js, no browser setup) has to be installed. An internet connection is needed once, to
-download the small Windows service helper (WinSW), unless the release folder already contains
-`deploy\windows\bin\WinSW.NET461.exe`.
+Nothing else (no Node.js, no browser setup) has to be installed, and no internet connection is needed:
+Setup contains everything.
 
 **Quick reference**
 
@@ -24,7 +25,9 @@ download the small Windows service helper (WinSW), unless the release folder alr
 | Close the PunchClock app | **Ctrl+Shift+Q**, then **Yes** |
 | Program | `C:\Program Files\PunchClock` (app in `app\PunchClock.exe`, server `PunchClockServer.exe`) |
 | Data (database, backups, logs) | `C:\ProgramData\PunchClock` (Administrators only) |
-| Scripts | `C:\Program Files\PunchClock\deploy\windows\` (and `deploy\windows\` in the release folder) |
+| Scripts | `C:\Program Files\PunchClock\deploy\windows\` |
+| Install / update | Run `PunchClock-Setup-<version>.exe` (same file for both) |
+| Uninstall | Settings > Apps > Installed apps > **PunchClock** > Uninstall |
 
 ---
 
@@ -35,37 +38,44 @@ download the small Windows service helper (WinSW), unless the release folder alr
 - A second, **standard** Windows account for the kiosk screen, for example `Kiosk`
   (Settings > Accounts > Other users > Add account). Staff never need the admin account.
 - The RFID badge reader plugged into a USB port.
-- The PunchClock release: a file named like `PunchClock-0.1.0-win-x64.zip` (about 180 MB). It contains
-  `PunchClockServer.exe`, an `app` folder (the PunchClock app), `SHA256SUMS.txt`, this `README.md` and the
-  `deploy\windows` scripts.
+- The PunchClock installer: one file named like `PunchClock-Setup-0.1.0.exe` (about 125 MB).
+  (There is also a `.zip` for manual installs by technical staff: see [Appendix A](#appendix-a-manual-install-from-the-zip).
+  You do not need it.)
 
-## 2. Unpack the files
+## 2. Get the Setup file onto the kiosk PC
 
-1. Copy the PunchClock `.zip` file to the kiosk PC, for example to the Desktop.
-2. Right-click the `.zip` file > **Properties**. If there is an **Unblock** box at the bottom, tick it and click **OK**.
-   (This stops Windows from warning about every file.)
-3. Right-click the `.zip` file > **Extract All...** > choose `C:\PunchClock-setup` > **Extract**.
-   You now have `C:\PunchClock-setup\PunchClock-0.1.0-win-x64\` with `PunchClockServer.exe`, an `app` folder and a
-   `deploy` folder in it. Keep them together: the scripts look for them there.
+1. Copy `PunchClock-Setup-0.1.0.exe` to the kiosk PC, for example to the Desktop or the Downloads folder
+   (USB stick, e-mail or download all work).
+2. Sign in with the account you will use for the install (it needs the administrator password; see step 5 for which
+   account to use if you want PunchClock to start automatically for the kiosk user right away).
 
-## 3. Install
+## 3. Install with Setup
 
-1. Open `C:\PunchClock-setup\PunchClock-0.1.0-win-x64\deploy\windows` (the folder that contains `install.cmd`).
-2. Double-click **`install.cmd`**. Click **Yes** when Windows asks for permission.
+1. Double-click **`PunchClock-Setup-0.1.0.exe`**. Click **Yes** when Windows asks for permission
+   (type the administrator password if asked).
    - If a blue **"Windows protected your PC"** box appears: click **More info** > **Run anyway**.
      This is expected: PunchClock is not digitally signed (signing certificates are costly), so Windows
-     SmartScreen does not know it yet. The installer checks every program file against `SHA256SUMS.txt` first.
-3. Wait (a minute or two). The installer:
+     SmartScreen does not know it yet.
+   - If Windows says **"This app has been blocked"** or **"Smart App Control blocked an app"**: Windows 11 Smart App
+     Control only allows signed apps. See [Troubleshooting](#11-troubleshooting) ("Smart App Control") before going on.
+2. **Welcome** page: click **Next**.
+3. Setup installs PunchClock (a minute or two; the box shows each step). It:
    - checks the program files (fingerprints and a short test run of the server and the app),
    - copies everything to `C:\Program Files\PunchClock`,
    - creates the data folder `C:\ProgramData\PunchClock`,
    - sets up the PunchClock server as a Windows service that starts with Windows and restarts itself if it stops,
    - allows other office PCs to open the manager pages (port 8080, private networks only),
-   - adds **PunchClock** to the Start menu for all users.
-4. When you see **"PunchClock is installed and running."** press any key to close the window.
+   - adds **PunchClock** to the Start menu for all users and to Settings > Apps (for uninstalling).
+   When it says **"PunchClock is ready"**, click **Next**.
+4. **Finish** page:
+   - **Open PunchClock now** (ticked): opens the time clock when you click Finish. Then continue with section 4.
+   - **Start PunchClock automatically when *NAME* signs in** (not ticked): tick it only if *NAME* is the kiosk
+     Windows user (see step 5). It also keeps the PC awake (no sleep, screen-off or screensaver).
+   - Click **Finish**.
 
-If it shows **ERROR**, read the message: it says what to do. See [Troubleshooting](#11-troubleshooting).
-Running `install.cmd` again is safe; it repairs the installation and never deletes data.
+If Setup shows an error, read the message: it says what went wrong, and the full log is in
+`C:\ProgramData\PunchClock\logs\setup-<date>-<time>.log`. Fix the problem and run Setup again: running it again
+is always safe (it repairs or updates PunchClock and never deletes data). See [Troubleshooting](#11-troubleshooting).
 
 ## 4. Create the first manager (admin) account
 
@@ -82,6 +92,10 @@ This works **only on the kiosk PC itself** and only the first time.
 Every time the manager window opens, you sign in again; closing it signs you out.
 
 ## 5. Make the time clock start automatically
+
+**Shortcut through Setup:** if you ran Setup while signed in **as the kiosk user** (typing the administrator
+password when Windows asked) and ticked **"Start PunchClock automatically when *Kiosk* signs in"** on the Finish
+page, this step is already done: go on with item 4 below. Otherwise:
 
 1. Sign out of the admin account and sign in as the **kiosk** user (for example `Kiosk`).
 2. Open File Explorer and go to `C:\Program Files\PunchClock\deploy\windows`.
@@ -170,20 +184,21 @@ spaces or quotes; `reset-admin.cmd` handles those.)
 
 ## 10. Update to a new version
 
-1. Unpack the new release `.zip` to a **new** folder (see step 2, including **Unblock**), for example `C:\PunchClock-new`.
-2. Open its `deploy\windows` folder and double-click **`update.cmd`**. Click **Yes**
-   (and **More info** > **Run anyway** if SmartScreen asks).
-3. The updater checks the new files, closes the PunchClock app, stops the server, saves the database to
-   `safety-backups`, keeps the old program folder in `C:\Program Files\PunchClock-previous`, puts the new
-   server, app and scripts in place and starts the server again.
-4. If the new version does not start, it asks **"Roll back to the previous version?"**: type `Y` to go back
-   to the old version and the database from before the update.
-5. Open the PunchClock app again on the kiosk: sign the kiosk user out and in, or use the **PunchClock** desktop icon.
+1. Copy the new `PunchClock-Setup-<new version>.exe` to the kiosk PC and double-click it (signed in with the
+   administrator account; **More info** > **Run anyway** if SmartScreen asks).
+2. The Welcome page says **"PunchClock is already installed ... Setup will update it"**. Click **Next**.
+3. Setup checks the new files, closes the PunchClock app, stops the server, saves the database to
+   `C:\ProgramData\PunchClock\safety-backups`, keeps the old program folder in `C:\Program Files\PunchClock-previous`,
+   puts the new server, app and scripts in place and starts the server again. Your data and settings are kept.
+4. If the new version does not start, Setup **puts the previous version back by itself** (program files and the
+   database from before the update) and tells you so. Send the log it names to whoever supports PunchClock.
+5. On the Finish page leave **Open PunchClock now** ticked, or sign the kiosk user out and in again.
 
 Do the update outside work hours: the kiosk cannot take punches for the few minutes it takes.
+(Manual update from the zip with `update.cmd`: see [Appendix A](#appendix-a-manual-install-from-the-zip).)
 
 **Updating from an older version** (one that opened the time clock in Microsoft Edge, or used Node.js):
-use `update.cmd` the same way. It switches to the new layout, replaces the old **PunchClock Kiosk** (Edge)
+run the new Setup the same way (or `update.cmd` from the zip). It switches to the new layout, replaces the old **PunchClock Kiosk** (Edge)
 shortcuts with **PunchClock** app shortcuts, and once the new version runs it deletes the old program files
 (a copy stays in `PunchClock-previous`, so rollback still works). If the time clock does not open at sign-in
 afterwards, run `kiosk-autostart.cmd` again as the kiosk user (step 5). Node.js is no longer needed; you may
@@ -195,37 +210,69 @@ remove it in Settings > Apps if nothing else uses it.
 |---|---|
 | App shows **"Can't reach the time clock server"** (or keeps showing "Starting PunchClock...") | The server is not running. Wait a minute after a restart and click **Retry**. Still failing: check the service (next row). |
 | Is the server running? | Windows key + R > `services.msc` > find **PunchClock** > Status should be **Running**. If not: right-click > **Start** (or **Restart**). You can also open `http://localhost:8080/api/health` in a browser on the kiosk PC: it should show `"ok":true`. |
-| Service will not start | Look at the newest files in `C:\ProgramData\PunchClock\logs` (as administrator): `PunchClockService.err.log`, `PunchClockService.out.log`, `PunchClockService.wrapper.log` (older versions wrote `PunchClock.*.log`). Send them to support. Running `install.cmd` again often fixes it. |
+| Service will not start | Look at the newest files in `C:\ProgramData\PunchClock\logs` (as administrator): `PunchClockService.err.log`, `PunchClockService.out.log`, `PunchClockService.wrapper.log` (older versions wrote `PunchClock.*.log`). Send them to support. Running Setup again often fixes it. |
 | Manager pages do not open from another PC | Use the kiosk PC's name: `http://KIOSK-PC-NAME:8080/admin/` (name is in Settings > System > About). The kiosk PC's network must be **Private**: Settings > Network & Internet > (Wi-Fi or Ethernet) > your network > **Private network**. On a company domain network, ask IT, or reinstall with `install.ps1 -FirewallProfile Private,Domain`. |
 | Badge scan does nothing on the time clock | Do the Notepad test (step 6). Make sure the PunchClock app is in front (click it once). Check the badge is added to an employee in the manager pages. |
 | Time clock does not open at sign-in | Run `kiosk-autostart.cmd` again **while signed in as the kiosk user**. Test with the **PunchClock** desktop icon. |
 | No sound on punch | Check the PC volume and speakers. The app plays sound without needing a click. |
-| "Port 8080 is already used" | Another program uses that port. Close it, or install with another port: open "Windows PowerShell (Admin)" in `deploy\windows` and run `.\install.ps1 -Port 8081` (then use `:8081` in the manager address on other PCs; the app finds the new port by itself). |
-| "Windows protected your PC" when running a `.cmd`, `PunchClockServer.exe` or `PunchClock.exe` | Expected (the programs are not signed): click **More info** > **Run anyway**. Unblocking the `.zip` before extracting (step 2) avoids most of these. |
-| "Windows could not start ...PunchClockServer.exe", "The PunchClock app did not start", "This app has been blocked" or an antivirus alert | Windows 11 **Smart App Control** or an antivirus program blocked an unsigned PunchClock program. For an antivirus: allow (exclude) the folder `C:\Program Files\PunchClock`. Smart App Control (Windows Security > App & browser control > Smart App Control) only allows signed apps; it must be turned **off** to run PunchClock (both the server and the app), and Windows cannot turn it back on without a reset, so decide with your IT person. Then run `install.cmd` again. |
+| "Port 8080 is already used" | Another program uses that port. Close it, or install with another port from the zip (Appendix A): open "Windows PowerShell (Admin)" in the extracted `deploy\windows` and run `.\install.ps1 -Port 8081` (then use `:8081` in the manager address on other PCs; the app finds the new port by itself; later Setup updates keep it). |
+| Double-clicked `PunchClock.exe` (or `install.cmd`) inside the zip and **nothing happened** | Windows runs a file from inside a zip without the files next to it. Use `PunchClock-Setup-<version>.exe` instead (or, for the zip: right-click > **Extract All**, then use the extracted folder; [Appendix A](#appendix-a-manual-install-from-the-zip)). |
+| Setup says it failed | Read the message and the last **ERROR** line in the Setup window. Full log: `C:\ProgramData\PunchClock\logs\setup-*.log` (newest). Fix the problem, then run Setup again (safe). If an **update** failed, Setup already put the previous version back. |
+| "Windows protected your PC" when running Setup, a `.cmd`, `PunchClockServer.exe` or `PunchClock.exe` | Expected (the programs are not signed): click **More info** > **Run anyway**. For the zip: unblocking it before extracting (Appendix A) avoids most of these. |
+| "Windows could not start ...PunchClockServer.exe", "The PunchClock app did not start", "This app has been blocked" or an antivirus alert | Windows 11 **Smart App Control** or an antivirus program blocked an unsigned PunchClock program. For an antivirus: allow (exclude) the folder `C:\Program Files\PunchClock`. Smart App Control (Windows Security > App & browser control > Smart App Control) only allows signed apps; it must be turned **off** to run PunchClock (Setup, the server and the app), and Windows cannot turn it back on without a reset, so decide with your IT person. Then run Setup again. |
 | "... is damaged or was changed" / "The app folder is incomplete" | A file does not match `SHA256SUMS.txt`: the download or copy was incomplete. Copy/extract the whole release again. |
-| "PunchClockServer.exe was not found" / "The PunchClock app folder was not found" | Run the scripts from the extracted release folder, where `PunchClockServer.exe` and the `app` folder sit next to the `deploy` folder (do not move the `deploy\windows` folder elsewhere). |
+| "PunchClockServer.exe was not found" / "The PunchClock app folder was not found" | Use Setup. Or run the scripts from the extracted release folder, where `PunchClockServer.exe` and the `app` folder sit next to the `deploy` folder (do not move the `deploy\windows` folder elsewhere). |
 | "A file may be in use" during install/update | Close the PunchClock app on every signed-in account (Ctrl+Shift+Q), or restart the PC, then run the script again. |
 | "running scripts is disabled on this system" | Use the `.cmd` files instead of the `.ps1` files. If your company blocks scripts by policy, ask IT. |
-| WinSW "security check" error | The service helper download did not match its expected fingerprint. Try again later; do not change the script unless you are technical (see comments in `common.ps1`). |
+| WinSW "security check" error | The service helper (included in Setup and the zip) did not match its expected fingerprint: the file is damaged. Download the release again; do not change the script unless you are technical (see comments in `common.ps1`). |
 | Forgot the admin password | See [step 9](#9-forgot-the-admin-password). |
-| Every install/update/restore writes a log | `C:\ProgramData\PunchClock\logs\install-*.log`, `update-*.log`, `restore-*.log`. Uninstall logs go to `%TEMP%`. |
+| Every install/update/restore writes a log | `C:\ProgramData\PunchClock\logs\setup-*.log` (Setup: everything), `install-*.log`, `update-*.log`, `restore-*.log`. Uninstall logs go to `%TEMP%`. |
 
 ## 12. Uninstall
 
-Double-click `C:\Program Files\PunchClock\deploy\windows\uninstall.cmd` and type `YES`.
+Settings > Apps > Installed apps (Windows 10: Apps & features) > **PunchClock** > **Uninstall**, then click **Yes**.
 This closes the PunchClock app and removes the service, firewall rule, PunchClock shortcuts (Start menu, desktop,
-sign-in) and program files. **Your data is kept** in `C:\ProgramData\PunchClock`. To delete the data too (cannot
-be undone): run `uninstall.ps1 -RemoveData` from "Windows PowerShell (Admin)".
+sign-in) and program files. **Your data is kept** in `C:\ProgramData\PunchClock` unless you tick
+**"Also delete all time clock data"** (cannot be undone; you are asked again).
+
+Without Setup (installed from the zip): double-click `C:\Program Files\PunchClock\deploy\windows\uninstall.cmd` and
+type `YES`. To delete the data too, run `uninstall.ps1 -RemoveData` from "Windows PowerShell (Admin)".
+
+---
+
+## Appendix A: Manual install from the zip
+
+For technical staff, or if Setup cannot be used. The zip `PunchClock-0.1.0-win-x64.zip` holds the same files as Setup.
+**Do not open files from inside the zip; always use Setup or Extract All.** (`README.txt` in the zip says the same.)
+
+1. Copy the `.zip` to the kiosk PC. Right-click it > **Properties**. If there is an **Unblock** box at the bottom,
+   tick it and click **OK** (this stops Windows from warning about every file).
+2. Right-click the `.zip` > **Extract All...** > choose `C:\PunchClock-setup` > **Extract**. You now have
+   `C:\PunchClock-setup\PunchClock-0.1.0-win-x64\` with `PunchClockServer.exe`, an `app` folder and a `deploy` folder.
+   Keep them together: the scripts look for them there.
+3. **Install:** open its `deploy\windows` folder and double-click **`install.cmd`**, click **Yes** (and **More info** >
+   **Run anyway** if SmartScreen asks). It does the same as Setup (section 3). When you see
+   **"PunchClock is installed and running."** press any key. Then continue with section 4.
+4. **Update:** extract the new zip to a **new** folder (for example `C:\PunchClock-new`), open its `deploy\windows`
+   folder and double-click **`update.cmd`**. If the new version does not start, it asks
+   **"Roll back to the previous version?"**: type `Y` to go back to the old version and the database from before the update.
+
+Running `install.cmd` again is safe; it repairs the installation and never deletes data.
 
 ---
 
 ### For technical staff
 
 - Scripts (`deploy\windows`): `install.ps1 [-Port 8080] [-InstallDir ...] [-DataDir ...] [-FirewallProfile Private[,Domain]] [-NoFirewall] [-ExePath ...] [-AppDir ...]`,
-  `update.ps1 [-ExePath ...] [-AppDir ...] [-NoRollbackPrompt]`, `restore.ps1 [-BackupFile path] [-BackupDir path] [-Yes]`, `uninstall.ps1 [-RemoveData] [-Yes]`,
+  `update.ps1 [-ExePath ...] [-AppDir ...] [-NoRollbackPrompt | -AutoRollback]` (exit 3 = failed and rolled back), `restore.ps1 [-BackupFile path] [-BackupDir path] [-Yes]`, `uninstall.ps1 [-RemoveData] [-Yes]`,
   `reset-admin.ps1 [-Username name]` (runs `PunchClockServer.exe reset-admin <user> <pass>` with `PUNCHCLOCK_DATA_DIR` from the install settings),
-  `kiosk-autostart.ps1 [-DisableSleep] [-AllUsers] [-Remove] [-Port n]` (shortcuts to `app\PunchClock.exe`; removes old "PunchClock Kiosk" Edge shortcuts).
+  `kiosk-autostart.ps1 [-DisableSleep] [-AllUsers | -ForSignedInUser] [-Remove] [-Port n]` (shortcuts to `app\PunchClock.exe`; removes old "PunchClock Kiosk" Edge shortcuts;
+  `-ForSignedInUser` = admin run for the user signed in on the screen, used by Setup's Finish page).
+- Setup (`PunchClock-Setup-<v>.exe`, NSIS, `deploy\installer\PunchClock.nsi`): unpacks the release to a temp folder and runs
+  `deploy\installer\setup.ps1` with 64-bit Windows PowerShell; that runs `install.ps1` (port 8080, firewall Private), or
+  `update.ps1 -AutoRollback` when the service and `service\install-settings.json` exist. Log `<data>\logs\setup-*.log`.
+  Silent: `PunchClock-Setup-<v>.exe /S` (exit code 0 = OK). Registers `Uninstall PunchClock.exe` in Apps & features
+  (HKLM 64-bit `...\Uninstall\PunchClock`); the uninstaller runs `uninstall.ps1 -Yes [-RemoveData]` (silent: `/S`, keeps data).
   Each `.cmd` runs the matching `.ps1` with `-ExecutionPolicy Bypass` (and asks for elevation where needed).
 - Release layout: `PunchClockServer.exe`, `app\` (Electron app, `PunchClock.exe`), `SHA256SUMS.txt` (server + every file under `app/`),
   `README.md`, `deploy\windows\`. The scripts find `..\..\PunchClockServer.exe` and `..\..\app` (release), else `..\..\dist\PunchClockServer.exe`
@@ -237,7 +284,7 @@ be undone): run `uninstall.ps1 -RemoveData` from "Windows PowerShell (Admin)".
   config generated from `deploy\windows\PunchClockService.xml`. Service name **PunchClock**. It runs `PunchClockServer.exe serve` as
   LocalSystem with `PUNCHCLOCK_DATA_DIR=C:\ProgramData\PunchClock`, `PORT=8080`; stop = Ctrl+C (clean database close).
   Logs `<data>\logs\PunchClockService.{out,err,wrapper}.log`. On first start the server unpacks its web files to `<data>\app\<version>-<hash>\`.
-  Offline install: put `WinSW.NET461.exe` in `deploy\windows\bin\` (or build the release with `--winsw`).
+  Setup and the zip include it (`deploy\windows\bin\WinSW.NET461.exe`); without it the scripts download it.
 - App (`app\PunchClock.exe`): `[--port=N] [--settings=FILE] [--windowed] [--dev] [--health-timeout=S] [--user-data-dir=DIR] [--version]`.
   Without options it reads the port from `..\service\install-settings.json` (else 8080), waits for `/api/health` (180 s) and opens the
   kiosk full screen. Per-user app data: `%APPDATA%\PunchClock`. Ctrl+Shift+M = manager window, Ctrl+Shift+Q = quit (asks), Alt+F4 blocked.
@@ -247,16 +294,22 @@ be undone): run `uninstall.ps1 -RemoveData` from "Windows PowerShell (Admin)".
 - Update from older layouts: Node.js-based (`server`, `node_modules`, ...) and the first single-exe layout (`PunchClock.exe` as the server,
   wrapper `service\PunchClock.exe`). `update.ps1` re-registers the service with the new wrapper and removes the old files after a healthy
   start; rollback mirrors `PunchClock-previous` back and re-registers the old wrapper.
-- **Building the release** (any Windows, macOS or Linux machine with Node.js 22.13+ and internet for the first build), from the source folder:
+- **Building the release** (any Windows, macOS or Linux machine with Node.js 22.13+ and internet for the first build;
+  Setup also needs NSIS 3: `apt-get install nsis` / `makensis` on PATH), from the source folder:
 
   ```sh
   npm ci                              # once: build tools
   npm run build:exe                   # dist/PunchClockServer.exe + dist/SHA256SUMS.txt (unsigned)
   npm run build:desktop               # dist/desktop/PunchClock-win32-x64/ (PunchClock.exe + Electron files, unsigned)
-  node deploy/package-release.mjs     # dist/PunchClock-<version>-win-x64.zip (+ the same as a folder)
+  node deploy/build-installer.mjs     # dist/PunchClock-Setup-<version>.exe (main artifact; ~6 min LZMA)
+  node deploy/package-release.mjs     # dist/PunchClock-<version>-win-x64.zip (+ the same as a folder; manual installs)
   ```
 
+  `build-installer.mjs` downloads WinSW once into `deploy/windows/bin/` (git-ignored; checked against the SHA256 pinned in
+  `common.ps1`; behind a proxy set `NODE_USE_ENV_PROXY=1` or pass `--winsw <file>`), stages the release in `dist/installer-stage/`
+  and runs `makensis -WX`. Options: `--server`, `--app`, `--out`, `--winsw`, `--makensis <path>`, `--keep-stage`.
+
   `package-release.mjs` options: `--server <file>`, `--app <dir>`, `--out <dir>`, `--winsw <WinSW.NET461.exe>` (bundle the service helper for
-  offline installs; must match the pinned SHA256). It keeps CRLF line endings in the scripts and removes older release folders/zips in
+  offline installs; must match the pinned SHA256; by default the `deploy/windows/bin/` copy is bundled when present). It keeps CRLF line endings in the scripts and removes older release folders/zips in
   the output folder. Details: `build/README.md`, `desktop/CLAUDE.md`.
 - Stronger lockdown than the app's full-screen mode (no Ctrl+Alt+Del menu, no other apps): Windows "Assigned Access" (kiosk) settings, configured by IT.

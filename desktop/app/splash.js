@@ -9,12 +9,15 @@
     $('progress').hidden = error;
     $('retry').hidden = !error;
     $('hint').hidden = !error;
+    if (!error) $('log').hidden = true;
     if (error) {
-      $('title').textContent = 'Can’t reach the time clock server';
-      $('text').textContent = s.manager
-        ? 'The manager pages couldn’t be loaded because the PunchClock server on this PC isn’t answering.'
-        : `PunchClock couldn’t connect to the server on this PC (port ${s.port}). It may still be starting, or the PunchClock service is stopped.`;
-      $('hint').textContent = 'If this keeps happening, restart the PC or ask your manager to check the PunchClock service.';
+      // Texts come from the main process (startup.cjs serverErrorState); defaults for safety.
+      $('title').textContent = s.title || 'Can’t reach the time clock server';
+      $('text').textContent = s.text || `PunchClock couldn’t connect to the server on this PC (port ${s.port}).`;
+      $('hint').textContent = s.hint || 'If this keeps happening, restart the PC or ask your manager to check the PunchClock service.';
+      $('log').textContent = s.log || '';
+      $('log').hidden = !s.log;
+      document.body.dataset.kind = s.kind || '';
       if (document.activeElement !== $('retry')) $('retry').focus();
     } else {
       $('title').textContent = 'Starting PunchClock…';

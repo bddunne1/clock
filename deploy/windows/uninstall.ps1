@@ -5,7 +5,8 @@
 .DESCRIPTION
     Closes the PunchClock app, stops and removes the Windows service, the firewall rule, the
     PunchClock shortcuts (Start menu, Startup and desktop of every user, and old "PunchClock Kiosk"
-    Edge shortcuts) and the program folder. The DATA folder (C:\ProgramData\PunchClock: database,
+    Edge shortcuts), the "Apps & features" entry of PunchClock Setup and the program folder.
+    -Yes skips the questions (used by the Setup uninstaller). The DATA folder (C:\ProgramData\PunchClock: database,
     backups, logs) is KEPT unless you add -RemoveData. (Node.js, if an older PunchClock
     version needed it, is not removed; PunchClock does not need it.)
     Safe to run more than once.
@@ -80,6 +81,7 @@ try {
         }
     }
     Write-Ok "$removed shortcut(s) removed"
+    Remove-PCUninstallEntry
 
     Write-Step 'Removing program files'
     foreach ($d in @($InstallDir, $previousDir)) {

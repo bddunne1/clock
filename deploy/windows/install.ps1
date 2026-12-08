@@ -113,6 +113,7 @@ try {
     }
     Set-PCStartMenuShortcut $InstallDir
     [void](Update-KioskShortcuts $InstallDir)
+    Update-PCUninstallEntry $version
 
     if (Test-LegacyInstall $InstallDir) {
         Write-Step 'Removing the files of the older version'
