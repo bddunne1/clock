@@ -3,9 +3,9 @@
 //   npm run test:exe            (builds dist/punchclock-server first when missing or older than the sources)
 //   npm run test:exe -- --rebuild
 // Copies the binary to a temp folder, runs it with a temp data dir on a random port and checks:
-// health, kiosk/admin/shared static files (+ content types), blocked paths, extracted web folder,
-// db quick-check / admins / backup-dir, reset-admin (also with the default <exe dir>/data), --version,
-// and a clean exit 0 on SIGINT.
+// health, startup banner, kiosk/admin/shared static files (+ content types), blocked paths, extracted web
+// folder, db quick-check / admins / backup-dir, reset-admin (also with the default <exe dir>/data), --version,
+// Excel timesheet export (old CSV exports 404) and a clean exit 0 on SIGINT.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
@@ -14,6 +14,7 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { buildExe } from './build-exe.mjs';
+import { unzip } from '../server/test/helpers/xlsx.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN = path.join(ROOT, 'dist/punchclock-server');
@@ -96,6 +97,12 @@ async function main() {
     assert.deepEqual(health, { ok: true, version: VERSION }, `server did not start: ${stdout}${stderr}`);
     ok('GET /api/health');
 
+    for (let i = 0; i < 50 && !/listening on /.test(stdout); i++) await new Promise((r) => setTimeout(r, 100));
+    const open = `http://127.0.0.1:${port}`;
+    assert.ok(stdout.includes(`[punchclock] v${VERSION} running. Open ${open}/ (kiosk) or ${open}/admin/ (admin)  (data: ${dataDir})\n`), stdout);
+    assert.ok(stdout.includes(`[punchclock] listening on 127.0.0.1:${port}\n`), stdout);
+    ok('startup banner on stdout (kiosk/admin URLs + bind address)');
+
     const statics = [
       ['/', 'kiosk/index.html', 'text/html'],
       ['/admin/', 'admin/index.html', 'text/html'],
@@ -157,6 +164,21 @@ async function main() {
     ok('running server accepts the reset admin login');
 
     const cookie = (login.headers.get('set-cookie') || '').split(';')[0];
+    const xr = await fetch(`${base}/api/admin/export/timesheet.xlsx?start=2026-11-29&end=2026-12-05`, { headers: { cookie } });
+    assert.equal(xr.status, 200, await xr.clone().text());
+    assert.equal(xr.headers.get('content-type'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    assert.match(xr.headers.get('content-disposition') || '', /attachment; filename="timesheet-2026-11-29-to-2026-12-05\.xlsx"/);
+    const xlsx = Buffer.from(await xr.arrayBuffer());
+    assert.equal(xlsx.subarray(0, 2).toString('latin1'), 'PK');
+    const parts = unzip(xlsx);
+    assert.ok(parts.has('xl/worksheets/sheet1.xml'), [...parts.keys()].join(', '));
+    assert.match(parts.get('xl/worksheets/sheet1.xml').toString('utf8'), /<sheetData>/);
+    ok('GET /api/admin/export/timesheet.xlsx 200, valid xlsx zip with sheet1.xml');
+    for (const url of ['/api/admin/export/payroll.csv', '/api/admin/export/punches.csv']) {
+      const r = await fetch(`${base}${url}?start=2026-11-29&end=2026-12-05`, { headers: { cookie } });
+      assert.equal(r.status, 404, url);
+    }
+    ok('old CSV exports (payroll.csv, punches.csv) 404');
     const patch = (backup_dir) => fetch(`${base}/api/admin/settings`, {
       method: 'PATCH', headers: { 'content-type': 'application/json', cookie }, body: JSON.stringify({ backup_dir }),
     });

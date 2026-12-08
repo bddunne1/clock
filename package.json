@@ -1,7 +1,7 @@
 {
   "name": "punchclock",
   "version": "0.1.0",
-  "description": "Front-office time clock kiosk: RFID badge + PIN punches, timesheets, payroll CSV export.",
+  "description": "Front-office time clock kiosk: RFID badge + PIN punches, timesheets, Excel timesheet export.",
   "private": true,
   "type": "module",
   "main": "server/src/index.js",

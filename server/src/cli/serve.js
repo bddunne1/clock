@@ -2,15 +2,18 @@
 // Used by `node server/src/index.js`, `node server/src/main.js [serve]` and `PunchClockServer.exe [serve]`.
 import { createApp } from '../app.js';
 import { startScheduler } from '../jobs/scheduler.js';
+import { startupLines } from '../lib/startupLog.js';
 
 export function serve({ env = process.env } = {}) {
   const port = Number(env.PORT) || 8080;
-  const host = env.HOST || '0.0.0.0';
+  const host = env.HOST?.trim() || '0.0.0.0';
   const { app, ctx, close } = createApp();
   const stopScheduler = startScheduler(ctx);
 
-  const server = app.listen(port, host, () => {
-    console.log(`[punchclock] v${ctx.version} listening on http://${host}:${port}  (data: ${ctx.dataDir})`);
+  // Express 5 also calls this callback with a listen error; the 'error' handler below reports it.
+  const server = app.listen(port, host, (err) => {
+    if (err) return;
+    for (const line of startupLines({ version: ctx.version, host, port, dataDir: ctx.dataDir })) console.log(line);
   });
   server.on('error', (err) => {
     console.error(`[punchclock] could not start server on port ${port}:`, err.message);
