@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-08 · Sessions 2a (demo, OT switch, pay rules, Excel) + 2b (exe, desktop app, Setup.exe) merged; Setup rebuilt 12-08 after merge + admin 1024px fix (sent)
+Updated: 2026-12-08 · admin full-width + large-screen zoom; Setup rebuilt 23:16 (sent as .exe + .zip; user had trouble downloading chat attachments; GitHub releases are blocked for this session type)
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
