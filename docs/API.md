@@ -82,3 +82,30 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 - `GET /api/kiosk/status` adds `holiday: { name } | null` for today's local date.
 - Employee object adds `deactivated_at`.
 - Details (agreed): per-day `holiday_hours` is 0 when unpaid; `holiday_name` non-null only when that employee is paid. Timesheet and payroll.csv include inactive employees owed holiday pay in range. Holiday `hours` accepts a number or numeric string; dates 2000–2100; `?year=` 4 digits else 400 `BAD_REQUEST`; optional `reason` goes to the audit row.
+
+## Overtime on/off (added 2026-12-02)
+- New setting `ot_enabled` (boolean, **default `false`**). PATCH accepts JSON `true`/`false` only; anything else → 400 `INVALID_SETTING` (`field: "ot_enabled"`). `ot_weekly_threshold_hours` is kept and validated as before, and used only when `ot_enabled` is true. Changes are audited like any setting.
+- Reports use the setting **at request time** (any period, past or present, is recomputed).
+- Timesheet adds top-level `ot_enabled`. When false: `ot_threshold: null`; every week and employee has `regular = total` (worked hours) and `overtime: 0`; `paid_total = regular + holiday`. Field shape is unchanged.
+- payroll.csv when `ot_enabled` is false: `Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Holiday Hours,Total Hours` (no Overtime column; Total = Regular + Holiday). When true: unchanged (with Overtime Hours).
+- Admin UI when off: no overtime anywhere (timesheets columns/labels/meta/print, exports text and column list, holidays help text, settings hints). Settings shows a "Calculate overtime" switch; the threshold field shows only when it is on (its value is kept). Dashboard and kiosk never show overtime.
+
+## Pay rules + Excel timesheet (added 2026-12-02; supersedes rounding and all CSV exports)
+**Settings** (replace `rounding_minutes`, which is removed: not returned, PATCH with it → 400 `INVALID_SETTING`):
+- `close_time` "17:00" (every day except Friday) · `close_time_friday` "14:30" — HH:MM.
+- `close_grace_minutes` 10 (whole 0–120; 0 = no early rounding).
+- `lunch_minutes` 30 (whole 0–120; 0 = lunch rule off) · `lunch_after_hours` 6 (whole 0–24).
+
+**Rules** (reports, Excel export and kiosk `hours_today` only; stored punches are never changed). Per employee per local day (entries grouped by clock-in local date; only closed entries whose clock-out is on that same date are rounded):
+1. *End of day* — the day's **last** clock-out, with close = `close_time_friday` on Fridays else `close_time`: if it is in [close − grace, close) it becomes close − grace (4:50 / 2:20); if it is ≥ close it becomes close (5:00 / 2:30), but never earlier than that entry's clock-in (an entry started after closing counts 0). Earlier clock-outs are unchanged.
+2. *Lunch* (not on Fridays) — after rule 1, if the day's worked time is **more than** `lunch_after_hours`, break = sum of gaps between that day's consecutive entries; if break < `lunch_minutes`, deduct (`lunch_minutes` − break) from the day.
+- Weekly OT (when on), holiday hours and totals all use the paid (after-rules) hours. Open entries are not rounded.
+
+**Timesheet response changes:** remove `rounding_minutes`; add `rules: { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours }`. Per day: `hours` = paid hours after rules; add `punched_hours` (before rules), `lunch_deducted_minutes` (int, 0 if none), `clock_out_rounded: { entry_id, from, to } | null` (ISO times). Each entry in `entries` adds `paid_clock_out` (ISO; equals `clock_out` unless rounded; null if open). Week/employee totals use paid hours.
+
+**Exports:** `GET /api/admin/export/payroll.csv` and `/punches.csv` are **removed** (404). The only export is
+`GET /api/admin/export/timesheet.xlsx?start=YYYY-MM-DD&end=YYYY-MM-DD` (admin session; 400 `BAD_REQUEST` on bad dates) → `Content-Type: application/vnd.openxmlformats-officedocument.spreadsheetml.sheet`, `Content-Disposition: attachment; filename="timesheet-<start>-to-<end>.xlsx"`. Generated without new npm dependencies. One sheet "Timesheet":
+- Row 1 company name (bold, large); row 2 `Pay period: <Mon D> – <Mon D, YYYY>`; row 3 blank; row 4 header: `Employee`, one column per date in range (`Sun 11/29`; a holiday date adds its name on a second line), then `Worked`, `Holiday`, `Total` — or, when `ot_enabled`, `Regular`, `Overtime`, `Holiday`, `Total`.
+- One row per timesheet employee (`Last, First`, sorted like the timesheet): paid hours per day (blank when 0), then the totals; `Total` = worked (or regular + overtime) + holiday. Last row `Total` sums every numeric column.
+- Hours are numeric cells with format `0.00`; header and total rows bold with borders; header row and first column frozen; landscape, fit to one page wide.
+- Clarifications (agreed 2026-12-02): a day that still has an open entry skips rule 1 (the gap before the open entry still counts as break). Lunch deduction is whole minutes, taken from the clock-in date first (an overnight shift's remainder from the next date; `lunch_deducted_minutes` reported on the date it came from); overnight shifts over the threshold get the rule too. `entry.hours` everywhere is punched (raw) hours; paid hours exist only in the timesheet and xlsx. Auto-closed 23:59 entries are rounded to closing time like any last clock-out (they stay flagged). xlsx Total row = SUM formulas with cached values; all text is inline strings, so text starting with "=" is never a formula.

@@ -1,8 +1,8 @@
 // Kiosk punch: identify employee (badge or PIN), toggle IN/OUT, enforce debounce + PIN lockout.
 import { tx } from '../db/index.js';
 import { hmacPin, isValidPinFormat } from '../lib/auth.js';
-import { hoursOnDate } from '../lib/hours.js';
-import { ymd } from '../lib/time.js';
+import { hoursOnDate, payRules } from '../lib/hours.js';
+import { ymd, addDays } from '../lib/time.js';
 import { loadSettings } from './store.js';
 import { queryEntryRows } from './entries.js';
 import { fail, badRequest } from './http.js';
@@ -69,7 +69,8 @@ export function punch(ctx, body, ip) {
       entryId = Number(r.lastInsertRowid);
     }
     const today = ymd(now);
-    const rows = queryEntryRows(db, { from: today, to: today, employeeId: emp.id, overlap: true });
+    // From yesterday so a shift that crossed midnight is evaluated as a whole day (pay rules).
+    const rows = queryEntryRows(db, { from: addDays(today, -1), to: today, employeeId: emp.id, overlap: true });
     return {
       action,
       time: ts,
@@ -77,7 +78,7 @@ export function punch(ctx, body, ip) {
       employee: { id: emp.id, first_name: emp.first_name, last_name: emp.last_name },
       message: emp.message || null,
       announcement: settings.announcement || null,
-      hours_today: hoursOnDate(rows, today, settings.rounding_minutes),
+      hours_today: hoursOnDate(rows, today, payRules(settings)),
     };
   });
 }

@@ -48,3 +48,6 @@ export async function loadEmployees(active = 'all') {
 }
 
 export const fullName = (e) => `${e.last_name}, ${e.first_name}`;
+
+/** Overtime on? (setting `ot_enabled`, docs/API.md "Overtime on/off"). Missing = an older server that always calculates OT. */
+export const otEnabled = (obj = state.settings) => !obj || obj.ot_enabled !== false;

@@ -1,6 +1,6 @@
 // DOM helpers: element builder, table, modal, reason prompt, toast, form fields.
 // All data goes through textContent (never innerHTML) to stay XSS-safe.
-import { downloadCsv, errorText, ApiError } from './api.js';
+import { downloadFile, errorText, ApiError } from './api.js';
 
 /** h('div.card#id', { onclick, class, ... }, ...children) */
 export function h(tag, attrs, ...children) {
@@ -187,6 +187,15 @@ export function field(label, input, ...extra) {
   return h('div.field', h('label', { for: input.id }, label), input, ...extra);
 }
 
+/** On/off switch: <label.switch> holding a checkbox (role=switch), its label and a live "On"/"Off"; `.input` is the checkbox. */
+export function switchControl(name, checked, label) {
+  const input = h('input', { type: 'checkbox', role: 'switch', name, checked: !!checked });
+  const st = h('span.switch-state', { 'aria-hidden': 'true' });
+  const sync = () => { st.textContent = input.checked ? 'On' : 'Off'; };
+  input.addEventListener('change', sync); sync();
+  return Object.assign(h('label.switch', input, h('span.switch-label', label), st), { input });
+}
+
 /** Shorten text to n characters with an ellipsis (for option labels; keep the full text in a title). */
 export function clip(text, n = 40) {
   const s = String(text ?? '');
@@ -231,17 +240,17 @@ export function pageHead(title, ...right) {
 export function loading() { return h('div.loading', { role: 'status' }, 'Loading'); }
 
 /**
- * Link to a CSV export. A plain click checks the session first (see downloadCsv) so an expired
- * session goes to the login page rather than saving an error as a CSV file.
+ * Link to an export file. A plain click checks the session first (see downloadFile) so an expired
+ * session goes to the login page rather than saving an error as the file.
  */
-export function csvLink(label, cls = '') {
+export function downloadLink(label, cls = '') {
   const a = h('a.btn', { class: cls || undefined, download: '' }, label);
   a.addEventListener('click', async (e) => {
     if (e.ctrlKey || e.metaKey || e.shiftKey || e.button !== 0) return;
     e.preventDefault();
     if (a.classList.contains('disabled') || a.classList.contains('is-busy')) return;
     a.classList.add('is-busy');
-    try { await downloadCsv(a.href); } catch (ex) {
+    try { await downloadFile(a.href); } catch (ex) {
       if (!(ex instanceof ApiError && ex.status === 401)) toast(errorText(ex), 'error');
     } finally { a.classList.remove('is-busy'); }
   });

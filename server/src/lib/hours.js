@@ -1,22 +1,19 @@
-// Pure hours math: rounding, midnight/week splitting, weekly overtime.
-// Entries are plain objects { clock_in: ISO, clock_out: ISO|null }.
-import { HOUR_MS, ymd, addDays, localMidnight, weekStart, roundToMinutes } from './time.js';
+// Pure hours math: pay rules (end-of-day rounding + lunch), midnight/week splitting, weekly overtime.
+// Entries are plain objects { id?, clock_in: ISO, clock_out: ISO|null }. Stored times are never changed.
+import { HOUR_MS, MINUTE_MS, ymd, addDays, localMidnight, weekStart, dayOfWeek, atLocalTime } from './time.js';
 
 export const round2 = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
-/** Rounded [start, end] of a closed entry, or null if open. end never precedes start. */
-export function roundedInterval(entry, roundingMinutes = 0) {
+/** Raw (punched) hours of one entry, 2 dp; null when open. */
+export function entryHours(entry) {
   if (!entry.clock_out) return null;
-  const start = roundToMinutes(new Date(entry.clock_in), roundingMinutes);
-  let end = roundToMinutes(new Date(entry.clock_out), roundingMinutes);
-  if (end < start) end = start;
-  return { start, end };
+  return round2(Math.max(0, Date.parse(entry.clock_out) - Date.parse(entry.clock_in)) / HOUR_MS);
 }
 
-/** Hours of one entry (after rounding), 2 dp; null when open. */
-export function entryHours(entry, roundingMinutes = 0) {
-  const iv = roundedInterval(entry, roundingMinutes);
-  return iv ? round2((iv.end - iv.start) / HOUR_MS) : null;
+/** The pay-rule settings subset (API "Pay rules"). */
+export function payRules(s) {
+  const { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours } = s;
+  return { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours };
 }
 
 /** Split [start, end) at local midnights → [{ date, ms }]. */
@@ -33,17 +30,84 @@ export function splitByLocalDay(start, end) {
   return parts;
 }
 
-/** Milliseconds worked per local date for a set of entries (open entries ignored). */
-export function msByDay(entries, roundingMinutes = 0) {
-  const map = new Map();
+/** Raw milliseconds worked per local date (open entries ignored). */
+export function msByDay(entries) {
+  return applyPayRules(entries, null).paid;
+}
+
+const addTo = (map, k, v) => map.set(k, (map.get(k) || 0) + v);
+
+/** Rule 1 target for the day's last clock-out, or null when unchanged. */
+function endOfDayTarget(date, entry, rules) {
+  const out = new Date(entry.clock_out);
+  if (ymd(out) !== date) return null; // only clock-outs on the clock-in date are rounded
+  const close = atLocalTime(date, dayOfWeek(date) === 5 ? rules.close_time_friday : rules.close_time);
+  const early = new Date(close.getTime() - rules.close_grace_minutes * MINUTE_MS);
+  let to = null;
+  if (out >= close) to = close;
+  else if (rules.close_grace_minutes > 0 && out >= early) to = early;
+  if (!to) return null;
+  const inAt = new Date(entry.clock_in);
+  if (to < inAt) to = inAt; // started after (or inside the grace before) closing → counts 0
+  return to.getTime() === out.getTime() ? null : to;
+}
+
+/**
+ * Apply the pay rules (API "Pay rules") per employee per local clock-in day. `rules: null` = raw hours.
+ * 1. End of day: the day's last clock-out (if the day has no open entry and it ends on that date) in
+ *    [close − grace, close) → close − grace; ≥ close → close; never before that entry's clock-in.
+ * 2. Lunch (not Fridays): worked > lunch_after_hours → deduct (lunch_minutes − gaps between the day's
+ *    consecutive entries), rounded to whole minutes, from the clock-in date (any remainder of a shift
+ *    that crosses midnight comes off the following date).
+ * Returns { paid, punched, lunch: Map(date → ms), rounded: Map(date → {entry_id, from, to}),
+ *   paidOut: Map(entry → ISO paid clock-out) } (open entries are absent from paidOut).
+ */
+export function applyPayRules(entries, rules) {
+  const paid = new Map(), punched = new Map(), lunch = new Map(), rounded = new Map(), paidOut = new Map();
+  const groups = new Map();
   for (const e of entries) {
-    const iv = roundedInterval(e, roundingMinutes);
-    if (!iv) continue;
-    for (const { date, ms } of splitByLocalDay(iv.start, iv.end)) {
-      map.set(date, (map.get(date) || 0) + ms);
-    }
+    const d = ymd(new Date(e.clock_in));
+    if (!groups.has(d)) groups.set(d, []);
+    groups.get(d).push(e);
   }
-  return map;
+  for (const [date, list] of groups) {
+    list.sort((a, b) => Date.parse(a.clock_in) - Date.parse(b.clock_in) || (a.id || 0) - (b.id || 0));
+    const closed = list.filter((e) => e.clock_out);
+    const end = new Map(closed.map((e) => [e, new Date(e.clock_out)]));
+    if (rules && closed.length && closed.length === list.length) {
+      const last = closed.reduce((m, e) => (Date.parse(e.clock_out) >= Date.parse(m.clock_out) ? e : m));
+      const to = endOfDayTarget(date, last, rules);
+      if (to) {
+        end.set(last, to);
+        rounded.set(date, { entry_id: last.id ?? null, from: new Date(last.clock_out).toISOString(), to: to.toISOString() });
+      }
+    }
+    const own = new Map(); // this day's paid ms by local date (a shift may spill past midnight)
+    let worked = 0;
+    for (const e of closed) {
+      const inAt = new Date(e.clock_in);
+      for (const { date: d, ms } of splitByLocalDay(inAt, new Date(e.clock_out))) addTo(punched, d, ms);
+      for (const { date: d, ms } of splitByLocalDay(inAt, end.get(e))) addTo(own, d, ms);
+      worked += Math.max(0, end.get(e) - inAt);
+      paidOut.set(e, end.get(e).toISOString());
+    }
+    if (rules && rules.lunch_minutes > 0 && dayOfWeek(date) !== 5 && worked > rules.lunch_after_hours * HOUR_MS) {
+      let gaps = 0;
+      for (let i = 1; i < list.length; i++) {
+        if (list[i - 1].clock_out) gaps += Math.max(0, Date.parse(list[i].clock_in) - Date.parse(list[i - 1].clock_out));
+      }
+      let left = Math.round((rules.lunch_minutes * MINUTE_MS - gaps) / MINUTE_MS) * MINUTE_MS;
+      for (const d of [...own.keys()].sort()) {
+        if (left <= 0) break;
+        const take = Math.min(left, own.get(d));
+        own.set(d, own.get(d) - take);
+        addTo(lunch, d, take);
+        left -= take;
+      }
+    }
+    for (const [d, ms] of own) addTo(paid, d, ms);
+  }
+  return { paid, punched, lunch, rounded, paidOut };
 }
 
 /** Weekly OT split on an hours total. */
@@ -70,14 +134,18 @@ export function eligibleHolidays(holidays, employee) {
 
 /**
  * Summarize entries over calendar range [start, end] (inclusive dates).
- * Hours outside the range are clipped off; weeks are work weeks (by weekStartDay)
- * intersected with the range; OT is computed per week on the in-range WORKED hours.
+ * Hours are paid hours after `rules` (null = raw); outside the range they are clipped off; weeks are
+ * work weeks (by weekStartDay) intersected with the range; OT is computed per week on in-range paid
+ * WORKED hours. Days also carry punched_hours, lunch_deducted_minutes and clock_out_rounded.
  * `holidays` = the employee's eligible paid holidays [{date,name,hours}]: added per day/week/period
  * as `holiday*`, never counted toward the OT threshold; paid_total = regular + overtime + holiday.
+ * `threshold: null` = overtime off: regular = total, overtime 0 everywhere.
+ * `paidOut` (Map entry → ISO) is returned for the caller; it is not part of the API shape.
  */
-export function summarize({ entries, start, end, weekStartDay = 0, threshold = 40, rounding = 0, holidays = [] }) {
-  const byDay = msByDay(entries, rounding);
+export function summarize({ entries, start, end, weekStartDay = 0, threshold = 40, rules = null, holidays = [] }) {
+  const pr = applyPayRules(entries, rules);
   const hol = new Map(holidays.map((h) => [h.date, h]));
+  const limit = threshold === null ? Infinity : threshold;
   const weeks = [];
   for (let ws = weekStart(start, weekStartDay); ws <= end; ws = addDays(ws, 7)) {
     const days = [];
@@ -86,13 +154,21 @@ export function summarize({ entries, start, end, weekStartDay = 0, threshold = 4
     for (let i = 0; i < 7; i++) {
       const date = addDays(ws, i);
       if (date < start || date > end) continue;
-      const dms = byDay.get(date) || 0;
+      const dms = pr.paid.get(date) || 0;
       const h = hol.get(date);
       ms += dms;
       holiday += h ? h.hours : 0;
-      days.push({ date, hours: round2(dms / HOUR_MS), holiday_hours: h ? round2(h.hours) : 0, holiday_name: h ? h.name : null });
+      days.push({
+        date,
+        hours: round2(dms / HOUR_MS),
+        punched_hours: round2((pr.punched.get(date) || 0) / HOUR_MS),
+        lunch_deducted_minutes: Math.round((pr.lunch.get(date) || 0) / MINUTE_MS),
+        clock_out_rounded: pr.rounded.get(date) || null,
+        holiday_hours: h ? round2(h.hours) : 0,
+        holiday_name: h ? h.name : null,
+      });
     }
-    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, threshold), holiday: round2(holiday), days });
+    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, limit), holiday: round2(holiday), days });
   }
   const sum = (k) => round2(weeks.reduce((a, w) => a + w[k], 0));
   const regular = sum('regular');
@@ -106,10 +182,11 @@ export function summarize({ entries, start, end, weekStartDay = 0, threshold = 4
     holiday,
     paid_total: round2(regular + overtime + holiday),
     open_entries: entries.filter((e) => !e.clock_out).length,
+    paidOut: pr.paidOut,
   };
 }
 
-/** Hours worked on one local date (rounded per settings), 2 dp. */
-export function hoursOnDate(entries, date, rounding = 0) {
-  return round2((msByDay(entries, rounding).get(date) || 0) / HOUR_MS);
+/** Paid hours on one local date after the pay rules (null = raw), 2 dp. */
+export function hoursOnDate(entries, date, rules = null) {
+  return round2((applyPayRules(entries, rules).paid.get(date) || 0) / HOUR_MS);
 }

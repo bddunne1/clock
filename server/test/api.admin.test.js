@@ -184,18 +184,21 @@ test('settings: get, patch, invalid, audited', async () => {
   let r = await c.get('/api/admin/settings');
   assert.equal(r.data.settings.week_start_day, 0);
   assert.equal(r.data.settings.pay_period_anchor, '2026-11-29');
-  r = await c.patch('/api/admin/settings', { rounding_minutes: 15, ot_weekly_threshold_hours: 40 });
+  assert.equal('rounding_minutes' in r.data.settings, false); // removed 2026-12-02
+  r = await c.patch('/api/admin/settings', { lunch_minutes: 45, ot_weekly_threshold_hours: 40 });
   assert.equal(r.status, 200);
-  assert.equal(r.data.settings.rounding_minutes, 15);
-  r = await c.patch('/api/admin/settings', { rounding_minutes: 7 });
+  assert.equal(r.data.settings.lunch_minutes, 45);
+  r = await c.patch('/api/admin/settings', { lunch_minutes: 121 });
+  assert.deepEqual([r.status, r.data.error, r.data.field], [400, 'INVALID_SETTING', 'lunch_minutes']);
+  r = await c.patch('/api/admin/settings', { rounding_minutes: 15 });
   assert.deepEqual([r.status, r.data.error, r.data.field], [400, 'INVALID_SETTING', 'rounding_minutes']);
   r = await c.patch('/api/admin/settings', { pay_period_anchor: '2026-12-01' });
   assert.deepEqual([r.status, r.data.field], [400, 'pay_period_anchor']);
   const a = (await c.get('/api/admin/audit?entity=settings')).data;
   assert.equal(a.total, 1); // the unchanged OT threshold isn't logged
-  assert.deepEqual(a.items[0].before, { rounding_minutes: 0 });
-  assert.deepEqual(a.items[0].after, { rounding_minutes: 15 });
-  await c.patch('/api/admin/settings', { rounding_minutes: 0 });
+  assert.deepEqual(a.items[0].before, { lunch_minutes: 30 });
+  assert.deepEqual(a.items[0].after, { lunch_minutes: 45 });
+  await c.patch('/api/admin/settings', { lunch_minutes: 30 });
 });
 
 test('audit pagination', async () => {

@@ -8,3 +8,4 @@ data/
 dist/
 build/.cache/
 desktop/.cache/
+demo/dist/

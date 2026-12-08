@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-07 · Session 2 (single exe)
+Updated: 2026-12-08 · Sessions 2a (demo, OT switch, pay rules, Excel) + 2b (exe, desktop app, Setup.exe) merged
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -10,23 +10,28 @@ Updated: 2026-12-07 · Session 2 (single exe)
 - [x] P3 QA: round 1 (8 bugs) + round 2 (10 bugs) all fixed; tests are regression guards
 - [x] P3.5 Leftovers: kiosk announcement 3 lines; company_name ≤ 80
 - [x] P3.6 Holidays: calendar, paid hours for active staff (not in OT), payroll CSV Holiday Hours, kiosk line
-- [x] P3.7 Single executable: `npm run build:exe` -> dist/PunchClock.exe (Node 24.23.0 SEA); `npm run package` -> release zip; deploy scripts use the exe (no Node on PC)
-- [x] P3.8 Desktop app: Electron `PunchClock.exe` (desktop/, `npm run build:desktop`, `test:desktop` 19), server renamed `PunchClockServer.exe`, WinSW `service\PunchClockService.exe`; release zip has server + app\ + scripts; Edge kiosk removed
-- [x] P3.9 One-file installer `PunchClock-Setup-<v>.exe` (NSIS, `npm run installer`, needs makensis; ~6.5 min) + app never fails silently (log %APPDATA%\PunchClock\logs\app.log, zip-temp/missing-files dialog). User's first try: ran exe inside zip -> nothing.
+- [x] P3.7 Overtime switch: setting ot_enabled (default OFF); off = no OT in timesheets/print, payroll CSV (column removed), exports/holidays/settings text
+- [x] P3.8 Pay rules (last clock-out 4:50–5:00→4:50, after→5:00, Fri 2:20/2:30; lunch ≥30 min on days >6 h, not Fri; settings) + Excel timesheet export; all CSV exports and N-min rounding removed
+- [x] P3.9 Packaging (branch practical-knuth): server exe `PunchClockServer.exe` (Node SEA, `npm run build:exe`, `test:exe`), Electron app `PunchClock.exe` (desktop/, `build:desktop`, `test:desktop`), one-file `PunchClock-Setup-<v>.exe` (NSIS, `npm run installer`, needs makensis). Edge kiosk removed. App logs %APPDATA%\PunchClock\logs.
+- [x] 2026-12-08 merged session 2a branch (wizardly-brown) into practical-knuth: Setup sent on 12-08 had the OLD CSV export; rebuild needed.
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Walk the user through P4 using deploy/README.md with Setup.exe (`npm run build:exe && npm run build:desktop && npm run installer`; exes unsigned: SmartScreen/Smart App Control; PS scripts not linted - no pwsh here). Remind: payroll import mapping needs the new Holiday Hours column.
+Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe && npm run build:desktop && npm run installer`; unsigned → SmartScreen/Smart App Control). First try: user ran exe inside zip → nothing. Payroll: totals typed into Paychex from the Excel timesheet (Exports page). Backups → Kiosk user's OneDrive folder (decided).
 
 ## Backlog
-- Badge: user's reader types 8 digits + Enter (2026-12-07). Current reader settings handle it (tests cover 8 digits + Enter, leading zeros). Only retune interKeyMs (50 ms) if scans land in the PIN box on the real PC.
+- Orchestrator-owned leftovers (user to OK): root package.json description says "payroll CSV export"; admin/CLAUDE.md Rules line mentions CSV endpoints; server/test/CLAUDE.md mentions CSV.
+- Optional: validate close_time ≥ grace (00:00 close would zero days).
+- Badge: new reader sends 8 digits + Enter (12-07); current settings handle it. Retune interKeyMs only if scans land in PIN box.
 
 ## Tests
-`npm test` (250) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. `npm run test:exe` (server exe, 18) · `npm run test:desktop` (app under xvfb, 19). All green at end of session 1.
+`npm test` (270) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. `test:exe` · `test:desktop` (xvfb).
 
 ## Open questions for user
-- Backups: USB/OneDrive OK? (service runs as LocalSystem; network share needs a service account.)
 - May override QA round 2 product calls in DECISIONS.md (PIN fallback for fast typists, 200-char announcement, last-write-wins, whole-hour OT threshold).
 
+## Demo
+Clickable demo artifact: https://claude.ai/artifact/7fDyzyRu9VE7B8nHpU92mz · rebuild `node demo/build.mjs <out>` (real kiosk+admin UI, fake in-browser API from admin/test/mock-api.mjs), publish the out dir.
+
 ## Where things are
-Spec `docs/SPEC.md` · API `docs/API.md` ("Reporting semantics", "QA round 2 rules") · DB `docs/SCHEMA.md` · design `docs/DESIGN.md` · decisions `memory/DECISIONS.md` · handoff `memory/HANDOFF.md`
+Branch: work on `claude/practical-knuth-mlv252` (has everything). Spec `docs/SPEC.md` · API `docs/API.md` ("Reporting semantics", "QA round 2 rules") · DB `docs/SCHEMA.md` · design `docs/DESIGN.md` · decisions `memory/DECISIONS.md` · handoff `memory/HANDOFF.md`

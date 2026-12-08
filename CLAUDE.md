@@ -25,7 +25,7 @@ Front-office time clock for a 15–50 person office. Windows PC kiosk, RFID badg
 | desktop | `desktop/` | `desktop/CLAUDE.md` |
 
 ## Stack (decided)
-Node.js 22.13+/24 LTS · Express 5 · built-in `node:sqlite` (no native deps) · vanilla HTML/CSS/ES modules (no build step) · `node:test` for tests · `crypto.scrypt` for hashes · Edge `--kiosk` on Windows · app runs as a Windows service.
+Node.js 22.13+/24 LTS · Express 5 · built-in `node:sqlite` (no native deps) · vanilla HTML/CSS/ES modules (no build step) · `node:test` for tests · `crypto.scrypt` for hashes · server = Windows service (`PunchClockServer.exe`, Node SEA) · staff UI = Electron desktop app `PunchClock.exe` · one-file NSIS Setup.exe.
 
 ## Git
-Branch `claude/zealous-ptolemy-g7an5z`. Commit after each agent task passes tests.
+Branch `claude/practical-knuth-mlv252` (merged all earlier branches 2026-12-08). Commit after each agent task passes tests.

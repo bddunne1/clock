@@ -36,7 +36,7 @@ export function editEntry({ entry = null, employees = [], employeeId = '', defau
     const a = fromLocalInput(inInput.value), b = openBox.checked ? null : fromLocalInput(outInput.value);
     if (a && b) {
       const hrs = (new Date(b) - new Date(a)) / 3600000;
-      preview.textContent = hrs > 0 ? `${fmtHours(hrs)} hours (exact, before rounding)` : 'Clock-out must be after clock-in';
+      preview.textContent = hrs > 0 ? `${fmtHours(hrs)} hours (as punched, before pay rules)` : 'Clock-out must be after clock-in';
       preview.classList.toggle('bad', hrs <= 0 || hrs > 16);
       if (hrs > 16) preview.textContent += '. That is a very long shift; check the times.';
     } else preview.textContent = a && openBox.checked ? 'Open entry (employee still clocked in)' : '';

@@ -22,15 +22,15 @@
 - Employees: list/search, add/edit (first/last name, employee code = payroll ID, badge ID via "Scan badge now" capture field, set/reset PIN, active toggle, personal message). Deactivate instead of delete.
 - Time entries: filter by employee + date range; add missing entry, edit in/out times, delete; every change requires a reason and is written to the audit log. Resolve flags.
 - Timesheets: pick pay period (biweekly) → per employee per week: total, regular, OT; daily breakdown; printable view.
-- Export: payroll CSV for a period; detailed punches CSV for a date range.
-- Settings: company name, announcement, week start day, pay-period anchor date, OT threshold (40), rounding (none/5/6/15), auto clock-out time, kiosk confirmation seconds, backup folder + time + copies to keep, kiosk allowed IPs.
+- Export: one Excel (.xlsx) timesheet per pay period: a row per employee, a column per day, worked/holiday/total, grand total row. Totals are typed into Paychex by hand (no CSV import).
+- Settings: company name, announcement, week start day, pay-period anchor date, OT threshold (40), pay rules (closing times, grace, lunch), auto clock-out time, kiosk confirmation seconds, backup folder + time + copies to keep, kiosk allowed IPs.
 - Audit log viewer. Admin users management (add/remove admins, change password).
 
 ## Business rules
 - Work week starts on `week_start_day` (0=Sun…6=Sat). Pay period = 14 days starting at `pay_period_anchor` (must fall on week_start_day) ± multiples of 14.
-- Rounding (report/export only; raw times never altered): round each clock_in/out to nearest N minutes (ties round up). 0 = none.
+- Pay rules (report/export only; raw times never altered): last clock-out of the day within 10 min before closing → closing − 10 min, after closing → closing (5:00 PM; Fri 2:30 PM). Days over 6 h (not Fri) get at least 30 min unpaid lunch (missing break time deducted). See API.md "Pay rules".
 - Hours split across local midnight → attributed to each day; split across week boundary → each week.
-- Weekly OT: regular = min(total, threshold); OT = total − regular. Period totals = sum of its 2 weeks.
+- Weekly OT (only when the "Calculate overtime" setting is on; default off): regular = min(total, threshold); OT = total − regular. When off, regular = total and OT appears nowhere. Period totals = sum of its 2 weeks.
 - Debounce: same employee cannot punch again within `min_punch_interval_seconds` (default 60) → `TOO_SOON`.
 - PIN lockout: 5 failed PIN attempts from the kiosk within 60 s → 30 s lockout (`LOCKED_OUT`).
 - Auto clock-out: at `auto_clockout_time` local (default 23:59), every open entry gets clock_out = that time, `auto_closed=1`, `flagged=1`, reason "Auto clock-out: missed punch". Also run at server start for any entry open past its day's cutoff.

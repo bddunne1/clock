@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ymd, formatLocal, parseYmd, addDays, daysBetween, dayOfWeek, localMidnight, weekStart, periodFor,
-  periodLabel, parseHm, atLocalTime, roundToMinutes, toIso, localRangeToIso, nextDailyRun,
+  periodLabel, parseHm, atLocalTime, toIso, localRangeToIso, nextDailyRun,
 } from '../src/lib/time.js';
 
 const L = (y, mo, d, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s);
@@ -82,28 +82,6 @@ test('parseHm / atLocalTime incl. DST gap', () => {
   assert.equal(atLocalTime('2026-07-01', '23:59').toISOString(), '2026-07-02T04:59:00.000Z');
   // 02:30 doesn't exist on spring-forward day → moves forward to 03:30 CDT
   assert.equal(atLocalTime('2026-03-08', '02:30').toISOString(), '2026-03-08T08:30:00.000Z');
-});
-
-test('roundToMinutes: nearest, ties up, 0 = none', () => {
-  const r = (h, m, s, n) => formatLocal(roundToMinutes(L(2026, 11, 30, h, m, s), n)) + (n ? '' : `:${s}`);
-  assert.equal(r(8, 7, 29, 15), '2026-11-30 08:00');
-  assert.equal(r(8, 7, 30, 15), '2026-11-30 08:15'); // tie → up
-  assert.equal(r(8, 52, 31, 15), '2026-11-30 09:00');
-  assert.equal(r(8, 2, 29, 5), '2026-11-30 08:00');
-  assert.equal(r(8, 2, 30, 5), '2026-11-30 08:05');
-  assert.equal(r(8, 3, 0, 6), '2026-11-30 08:06');
-  assert.equal(r(8, 2, 59, 6), '2026-11-30 08:00');
-  assert.equal(r(23, 53, 0, 15), '2026-12-01 00:00'); // rounds into next day
-  const exact = L(2026, 11, 30, 8, 3, 17);
-  assert.equal(roundToMinutes(exact, 0).getTime(), exact.getTime());
-});
-
-test('roundToMinutes across DST changes', () => {
-  // Fall back: 01:53 CDT rounds up 7 real minutes to 07:00Z (= 01:00 CST).
-  const t = new Date('2026-11-01T06:53:00Z'); // 01:53 CDT
-  assert.equal(roundToMinutes(t, 15).toISOString(), '2026-11-01T07:00:00.000Z');
-  const t2 = new Date('2026-03-08T07:53:00Z'); // 01:53 CST, next quarter-hour is 03:00 CDT
-  assert.equal(roundToMinutes(t2, 15).toISOString(), '2026-03-08T08:00:00.000Z');
 });
 
 test('toIso normalizes and rejects garbage', () => {

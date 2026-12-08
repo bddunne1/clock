@@ -57,6 +57,9 @@ function makeClient(base) {
       cookie = pair.endsWith('=') ? '' : pair;
     }
     const type = res.headers.get('content-type') || '';
+    if (type.includes('spreadsheetml')) { // binary (xlsx) → Buffer
+      return { status: res.status, data: Buffer.from(await res.arrayBuffer()), headers: res.headers, setCookie: set };
+    }
     const raw = res.status === 204 ? '' : await res.text();
     const data = type.includes('json') && raw ? JSON.parse(raw) : raw;
     return { status: res.status, data, headers: res.headers, setCookie: set };
@@ -80,3 +83,11 @@ export async function setupAdmin(srv, username = 'boss', password = 'password123
 
 export const local = (y, mo, d, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s);
 export const iso = (...a) => local(...a).toISOString();
+
+/**
+ * Pay-rule settings that leave punched hours untouched (for tests about OT/holidays/splitting, not pay
+ * rules): closing at 23:59 with no grace never moves a same-day clock-out; lunch rule off.
+ */
+export const RULES_OFF = { close_time: '23:59', close_time_friday: '23:59', close_grace_minutes: 0, lunch_minutes: 0 };
+/** Day object without the pay-rule detail fields (for compact deepEqual on holiday fields). */
+export const dayCore = ({ date, hours, holiday_hours, holiday_name }) => ({ date, hours, holiday_hours, holiday_name });

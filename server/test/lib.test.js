@@ -3,7 +3,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { defaultSettings, validatePatch } from '../src/lib/settings.js';
 import { ipAllowed, normalizeIp, isValidAllowEntry, isLoopback } from '../src/lib/ip.js';
-import { toCsv, text, cell } from '../src/lib/csv.js';
+import { colName, xmlText, sheetXml, zip } from '../src/lib/xlsx.js';
+import { unzip, cells } from './helpers/xlsx.js';
 import { FailureLimiter } from '../src/lib/rateLimit.js';
 import { hashPassword, verifyPassword, hmacPin, isValidPinFormat } from '../src/lib/auth.js';
 
@@ -13,19 +14,35 @@ test('defaultSettings: anchor is most recent Sunday', () => {
   assert.equal(defaultSettings(new Date(2026, 10, 29, 0, 5)).pay_period_anchor, '2026-11-29');
   assert.deepEqual(s.kiosk_allowed_ips, ['127.0.0.1', '::1']);
   assert.equal(s.ot_weekly_threshold_hours, 40);
+  assert.deepEqual([s.close_time, s.close_time_friday, s.close_grace_minutes, s.lunch_minutes, s.lunch_after_hours],
+    ['17:00', '14:30', 10, 30, 6]);
+  assert.equal('rounding_minutes' in s, false);
 });
 
 test('validatePatch: valid values normalized', () => {
   const cur = defaultSettings(new Date(2026, 10, 30));
-  const r = validatePatch({ company_name: '  Acme  ', rounding_minutes: '15', kiosk_allowed_ips: '127.0.0.1, 192.168.1.0/24' }, cur);
+  const r = validatePatch({ company_name: '  Acme  ', lunch_minutes: '45', kiosk_allowed_ips: '127.0.0.1, 192.168.1.0/24' }, cur);
   assert.equal(r.ok, true);
-  assert.deepEqual(r.values, { company_name: 'Acme', rounding_minutes: 15, kiosk_allowed_ips: ['127.0.0.1', '192.168.1.0/24'] });
+  assert.deepEqual(r.values, { company_name: 'Acme', lunch_minutes: 45, kiosk_allowed_ips: ['127.0.0.1', '192.168.1.0/24'] });
+  const p = validatePatch({ close_time: '16:30', close_time_friday: '12:00', close_grace_minutes: 0, lunch_minutes: 0, lunch_after_hours: 0 }, cur);
+  assert.deepEqual(p.values, { close_time: '16:30', close_time_friday: '12:00', close_grace_minutes: 0, lunch_minutes: 0, lunch_after_hours: 0 });
+  assert.deepEqual(validatePatch({ close_grace_minutes: 120, lunch_minutes: 120, lunch_after_hours: 24 }, cur).ok, true);
 });
 
 test('validatePatch: rejects bad values with field', () => {
   const cur = defaultSettings(new Date(2026, 10, 30));
   const bad = [
-    [{ rounding_minutes: 10 }, 'rounding_minutes'],
+    [{ rounding_minutes: 0 }, 'rounding_minutes'], // removed setting
+    [{ close_time: '5:00' }, 'close_time'],
+    [{ close_time: '24:00' }, 'close_time'],
+    [{ close_time_friday: '14:30:00' }, 'close_time_friday'],
+    [{ close_time_friday: 1430 }, 'close_time_friday'],
+    [{ close_grace_minutes: 121 }, 'close_grace_minutes'],
+    [{ close_grace_minutes: 2.5 }, 'close_grace_minutes'],
+    [{ lunch_minutes: -1 }, 'lunch_minutes'],
+    [{ lunch_minutes: '30m' }, 'lunch_minutes'],
+    [{ lunch_after_hours: 25 }, 'lunch_after_hours'],
+    [{ lunch_after_hours: 5.5 }, 'lunch_after_hours'],
     [{ week_start_day: 7 }, 'week_start_day'],
     [{ auto_clockout_time: '25:00' }, 'auto_clockout_time'],
     [{ company_name: ' ' }, 'company_name'],
@@ -66,13 +83,26 @@ test('ip allow-list', () => {
   assert.ok(isLoopback('::ffff:127.0.0.1') && isLoopback('::1') && !isLoopback('192.168.1.1'));
 });
 
-test('csv escaping + formula guard', () => {
-  assert.equal(cell('a,b'), '"a,b"');
-  assert.equal(cell('say "hi"'), '"say ""hi"""');
-  assert.equal(cell('=SUM(A1)', { text: true }), "'=SUM(A1)");
-  assert.equal(cell('-5'), '-5');
-  assert.equal(cell(null), '');
-  assert.equal(toCsv(['A', 'B'], [[text('x'), 1.5]]), 'A,B\r\nx,1.5\r\n');
+test('xlsx lib: column names, XML escaping, cells, zip round trip', () => {
+  assert.deepEqual([1, 26, 27, 52, 53, 702, 703].map(colName), ['A', 'Z', 'AA', 'AZ', 'BA', 'ZZ', 'AAA']);
+  assert.equal(xmlText('a<b>&"c"\u0001\u0007'), 'a&lt;b&gt;&amp;&quot;c&quot;');
+  const xml = sheetXml({
+    rows: [{ cells: ['=SUM(A1)', 1.5, null, { v: 2, f: 'SUM(B1:B1)', s: 'totalHours' }, { v: null, s: 'totalLabel' }] }],
+    cols: [10, 8], freeze: { cols: 1, rows: 1 },
+  });
+  const m = cells(xml);
+  assert.deepEqual(m.get('A1'), { v: '=SUM(A1)', s: 0, f: null }); // text never becomes a formula
+  assert.deepEqual(m.get('B1'), { v: 1.5, s: 4, f: null }); // numbers default to the 0.00 style
+  assert.equal(m.has('C1'), false);
+  assert.deepEqual(m.get('D1'), { v: 2, s: 6, f: 'SUM(B1:B1)' });
+  assert.deepEqual(m.get('E1'), { v: null, s: 5, f: null });
+  assert.match(xml, /<pane xSplit="1" ySplit="1" topLeftCell="B2" activePane="bottomRight" state="frozen"\/>/);
+  assert.match(xml, /<pageSetup orientation="landscape" fitToWidth="1" fitToHeight="0"\/>/);
+  assert.match(xml, /<col min="1" max="1" width="10" customWidth="1"\/>/);
+  const files = unzip(zip([{ name: 'a.txt', data: 'hello '.repeat(100) }, { name: 'dir/b.bin', data: Buffer.from([0, 1, 2, 255]) }]));
+  assert.deepEqual([...files.keys()], ['a.txt', 'dir/b.bin']);
+  assert.equal(files.get('a.txt').toString(), 'hello '.repeat(100));
+  assert.deepEqual([...files.get('dir/b.bin')], [0, 1, 2, 255]);
 });
 
 test('FailureLimiter: sliding window (login)', () => {
