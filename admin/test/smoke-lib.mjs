@@ -15,11 +15,16 @@ export const OUT = process.argv[2] || join(ADMIN_DIR, 'test', 'screenshots');
 export const ORIGIN = 'http://punchclock.test';
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.woff2': 'font/woff2' };
 export const problems = [];
+// Fixed fake clock (browser + mock) so mock data and checks don't depend on the run date: Thursday 2026-12-03 15:00 local.
+// The previous period then has a full week with overtime, and the current week a daily grid full of pay-rule notes.
+export const TODAY = '2026-12-03';
+export const NOW = new Date(2026, 11, 3, 15, 0).getTime();
 export const check = (cond, msg) => { if (!cond) problems.push(msg); console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); };
 
 export async function newPage(browser, mockOpts, viewport = { width: 1366, height: 900 }) {
-  const mock = createMock(mockOpts);
+  const mock = createMock({ now: NOW, ...mockOpts });
   const ctx = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  await ctx.clock.install({ time: NOW }); // time keeps flowing from NOW; timers run normally
   const page = await ctx.newPage();
   page.on('pageerror', (e) => problems.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && !/status of 40\d/.test(m.text())) problems.push(`console: ${m.text()}`); });

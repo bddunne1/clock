@@ -1,10 +1,10 @@
 // Holidays page checks (part of smoke.mjs; runs on the shared logged-in page).
-import { ORIGIN, check, shot, settle } from './smoke-lib.mjs';
+import { ORIGIN, check, shot, settle, TODAY } from './smoke-lib.mjs';
 
 export async function holidaysChecks(page, mock) {
   // Holidays: list by year, add (duplicate + invalid inline), edit, confirm delete, year picker
   await page.goto(`${ORIGIN}/admin/#/holidays`); await settle(page);
-  const yr = new Date().getFullYear();
+  const yr = Number(TODAY.slice(0, 4));
   const nYear = mock.S.holidays.filter((x) => x.date.startsWith(`${yr}-`)).length;
   check(await page.isVisible('#nav a.active[data-route=holidays]') && await page.inputValue('select[name=year]') === String(yr)
     && await page.locator('#view tbody tr').count() === nYear && await page.isVisible('.page-help:has-text("Use the date the office observes it")'), `holidays: current year listed by default (${nYear}) with help line`);

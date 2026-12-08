@@ -6,14 +6,14 @@ const ds = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate()
 const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
 const at = (day, hh, mm) => { const d = pd(day); d.setHours(hh, mm, 0, 0); return d.toISOString(); };
-const r2 = (n) => Math.round(n * 100) / 100;
-const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } });
+const r2 = (n) => Math.round(n * 100) / 100; const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } });
 
-export function createMock({ needsSetup = false, loggedIn = true, today = ds(new Date()), otEnabled = false } = {}) {
+export function createMock({ needsSetup = false, loggedIn = true, now = Date.now(), today = ds(new Date(now)), otEnabled = false } = {}) {
+  const shift = new Date(now) - Date.now(), clock = (ms = 0) => new Date(Date.now() + shift + ms); // `now`: fake start, keeps ticking
   const S = {
     needsSetup, loggedIn, me: { id: 1, username: 'manager' },
     admins: [
-      { id: 1, username: 'manager', created_at: '2026-11-01T15:00:00.000Z', last_login_at: new Date().toISOString() },
+      { id: 1, username: 'manager', created_at: '2026-11-01T15:00:00.000Z', last_login_at: clock().toISOString() },
       { id: 2, username: 'owner', created_at: '2026-11-02T16:30:00.000Z', last_login_at: null },
     ],
     settings: {
@@ -22,7 +22,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
       close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6,
       min_punch_interval_seconds: 60, kiosk_confirm_seconds: 4, kiosk_allowed_ips: ['127.0.0.1', '::1'],
       backup_dir: 'D:\\PunchClockBackups', backup_time: '02:00', backup_keep: 30,
-      last_backup: { at: new Date(Date.now() - 9 * 3600e3).toISOString(), ok: false, path: null, error: 'Folder D:\\PunchClockBackups not found (USB drive unplugged?)' },
+      last_backup: { at: clock(-9 * 3600e3).toISOString(), ok: false, path: null, error: 'Folder D:\\PunchClockBackups not found (USB drive unplugged?)' },
     },
     employees: [], entries: [], audit: [], holidays: [], nextId: 100, calls: [],
   };
@@ -71,12 +71,12 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
   S.entries = S.entries.filter((x) => ds(new Date(x.clock_in)) !== S.founders);
   S.nextId = eid + 10;
   S.audit.push(
-    { id: 1, ts: new Date(Date.now() - 86400e3).toISOString(), admin_id: 1, action: 'entry.update', entity: 'entry', entity_id: 12,
+    { id: 1, ts: clock(-86400e3).toISOString(), admin_id: 1, action: 'entry.update', entity: 'entry', entity_id: 12,
       before_json: JSON.stringify({ clock_in: at(addDays(today, -6), 8, 2), clock_out: at(addDays(today, -6), 23, 59), flagged: 1 }),
       after_json: JSON.stringify({ clock_in: at(addDays(today, -6), 8, 2), clock_out: at(addDays(today, -6), 17, 0), flagged: 0 }), reason: 'Forgot to clock out, left at 5 PM per supervisor' },
-    { id: 2, ts: new Date(Date.now() - 2 * 86400e3).toISOString(), admin_id: null, action: 'entry.auto_close', entity: 'entry', entity_id: 40, before_json: null, after_json: JSON.stringify({ clock_out: at(addDays(today, -3), 23, 59), auto_closed: 1 }), reason: 'Auto clock-out: missed punch' },
-    { id: 3, ts: new Date(Date.now() - 3 * 86400e3).toISOString(), admin_id: 1, action: 'employee.update', entity: 'employee', entity_id: 3, before_json: JSON.stringify({ badge_id: '0004512347', pin_hmac: 'aa' }), after_json: JSON.stringify({ badge_id: null, pin_hmac: 'bb' }), reason: null },
-    { id: 4, ts: new Date(Date.now() - 4 * 86400e3).toISOString(), admin_id: 2, action: 'settings.update', entity: 'settings', entity_id: null, before_json: JSON.stringify({ close_grace_minutes: 0 }), after_json: JSON.stringify({ close_grace_minutes: 10 }), reason: null });
+    { id: 2, ts: clock(-2 * 86400e3).toISOString(), admin_id: null, action: 'entry.auto_close', entity: 'entry', entity_id: 40, before_json: null, after_json: JSON.stringify({ clock_out: at(addDays(today, -3), 23, 59), auto_closed: 1 }), reason: 'Auto clock-out: missed punch' },
+    { id: 3, ts: clock(-3 * 86400e3).toISOString(), admin_id: 1, action: 'employee.update', entity: 'employee', entity_id: 3, before_json: JSON.stringify({ badge_id: '0004512347', pin_hmac: 'aa' }), after_json: JSON.stringify({ badge_id: null, pin_hmac: 'bb' }), reason: null },
+    { id: 4, ts: clock(-4 * 86400e3).toISOString(), admin_id: 2, action: 'settings.update', entity: 'settings', entity_id: null, before_json: JSON.stringify({ close_grace_minutes: 0 }), after_json: JSON.stringify({ close_grace_minutes: 10 }), reason: null });
 
   const empName = (id) => { const e = S.employees.find((x) => x.id === id); return e ? `${e.first_name} ${e.last_name}` : '?'; };
   const hours = (en) => (en.clock_out ? r2((new Date(en.clock_out) - new Date(en.clock_in)) / 3600e3) : null);
@@ -84,7 +84,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
   const outEmp = (e) => ({ ...e, clocked_in: S.entries.some((x) => x.employee_id === e.id && !x.clock_out && !x.deleted) });
   const localDate = (iso) => ds(new Date(iso));
   const live = () => S.entries.filter((e) => !e.deleted);
-  const audit = (action, entity, entity_id, before, after, reason) => S.audit.unshift({ id: S.audit.length + 10, ts: new Date().toISOString(), admin_id: S.me.id, action, entity, entity_id, before_json: before ? JSON.stringify(before) : null, after_json: after ? JSON.stringify(after) : null, reason: reason || null });
+  const audit = (action, entity, entity_id, before, after, reason) => S.audit.unshift({ id: S.audit.length + 10, ts: clock().toISOString(), admin_id: S.me.id, action, entity, entity_id, before_json: before ? JSON.stringify(before) : null, after_json: after ? JSON.stringify(after) : null, reason: reason || null });
   const overlaps = (empId, a, b, skip) => live().some((x) => x.employee_id === empId && x.id !== skip &&
     new Date(a) < new Date(x.clock_out || '9999-01-01') && new Date(b || '9999-01-01') > new Date(x.clock_in));
 
@@ -171,7 +171,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     if (path === '/api/admin/dashboard') {
       const open = live().filter((x) => !x.clock_out);
       return { body: { clocked_in: open.map((x) => ({ employee_id: x.employee_id, name: empName(x.employee_id), clock_in: x.clock_in, entry_id: x.id })),
-        flagged_count: live().filter((x) => x.flagged).length, last_backup: S.settings.last_backup, server_time: new Date().toISOString() } };
+        flagged_count: live().filter((x) => x.flagged).length, last_backup: S.settings.last_backup, server_time: clock().toISOString() } };
     }
     let m;
     if (path === '/api/admin/employees' && method === 'GET') {
@@ -183,7 +183,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     if (path === '/api/admin/employees' && method === 'POST') {
       if (body.badge_id && S.employees.some((e) => e.badge_id === body.badge_id)) return err(409, 'DUPLICATE_BADGE', 'dup');
       if (body.pin === '1234') return err(409, 'DUPLICATE_PIN', 'dup');
-      const e = { id: S.nextId++, employee_code: null, badge_id: null, message: null, active: true, deactivated_at: null, ...body, has_pin: !!body.pin, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      const e = { id: S.nextId++, employee_code: null, badge_id: null, message: null, active: true, deactivated_at: null, ...body, has_pin: !!body.pin, created_at: clock().toISOString(), updated_at: clock().toISOString() };
       delete e.pin; S.employees.push(e); audit('employee.create', 'employee', e.id, null, e);
       return { status: 201, body: { employee: outEmp(e) } };
     }
@@ -197,9 +197,9 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
       if (body.badge_id && S.employees.some((x) => x.badge_id === body.badge_id && x.id !== e.id)) return err(409, 'DUPLICATE_BADGE', 'dup');
       if (body.pin === '1234') return err(409, 'DUPLICATE_PIN', 'dup');
       const before = { ...e };
-      Object.assign(e, body, { updated_at: new Date().toISOString() });
+      Object.assign(e, body, { updated_at: clock().toISOString() });
       if ('pin' in body) { e.has_pin = body.pin !== null; delete e.pin; }
-      if (before.active && body.active === false) { e.has_pin = false; e.deactivated_at = new Date().toISOString(); }
+      if (before.active && body.active === false) { e.has_pin = false; e.deactivated_at = clock().toISOString(); }
       if (!before.active && body.active === true) e.deactivated_at = null;
       audit('employee.update', 'employee', e.id, before, e);
       return { body: { employee: outEmp(e) } };
@@ -283,14 +283,14 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path === '/api/admin/admins' && method === 'GET') return { body: { admins: S.admins } };
     if (path === '/api/admin/admins' && method === 'POST') {
-      const a = { id: S.nextId++, username: body.username, created_at: new Date().toISOString(), last_login_at: null }; S.admins.push(a); return { status: 201, body: { admin: a } };
+      const a = { id: S.nextId++, username: body.username, created_at: clock().toISOString(), last_login_at: null }; S.admins.push(a); return { status: 201, body: { admin: a } };
     }
     if ((m = path.match(/^\/api\/admin\/admins\/(\d+)$/))) {
       if (method === 'PATCH') return { body: { admin: S.admins.find((a) => a.id === Number(m[1])) } };
       if (Number(m[1]) === S.me.id || S.admins.length <= 1) return err(409, 'LAST_ADMIN', 'no');
       S.admins = S.admins.filter((a) => a.id !== Number(m[1])); return { status: 204 };
     }
-    if (path === '/api/admin/backup/run') { S.settings.last_backup = { at: new Date().toISOString(), ok: true, path: 'D:\\PunchClockBackups\\punchclock-20261130-1500.db', error: null }; return { body: { last_backup: S.settings.last_backup } }; }
+    if (path === '/api/admin/backup/run') { S.settings.last_backup = { at: clock().toISOString(), ok: true, path: 'D:\\PunchClockBackups\\punchclock-20261130-1500.db', error: null }; return { body: { last_backup: S.settings.last_backup } }; }
     if (path === '/api/admin/backup/status') return { body: { last_backup: S.settings.last_backup, backup_dir: S.settings.backup_dir || 'C:\\ProgramData\\PunchClock\\backups', next_run: at(addDays(today, 1), 2, 0) } };
     return err(404, 'NOT_FOUND', `Mock has no route for ${method} ${path}`);
   }

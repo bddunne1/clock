@@ -2,7 +2,7 @@
 // Usage: node admin/test/smoke.mjs [screenshotDir]   (needs `playwright` resolvable, Chromium installed)
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { playwright, OUT, ORIGIN, problems, check, newPage, shot, settle } from './smoke-lib.mjs';
+import { playwright, OUT, ORIGIN, problems, check, newPage, shot, settle, NOW } from './smoke-lib.mjs';
 import { payRulesChecks } from './smoke-pay.mjs';
 import { holidaysChecks } from './smoke-holidays.mjs';
 
@@ -100,7 +100,7 @@ async function main() {
   await page.keyboard.press('Escape');
 
   // Entries: edit flagged, reason modal on delete
-  const today = new Date(); const from = new Date(today); from.setDate(from.getDate() - 30);
+  const today = new Date(NOW); const from = new Date(today); from.setDate(from.getDate() - 30);
   const d = (x) => x.toLocaleDateString('sv-SE');
   await page.goto(`${ORIGIN}/admin/#/entries?from=${d(from)}&to=${d(today)}`); await settle(page);
   await shot(page, '06-entries', { fullPage: false });
@@ -124,7 +124,7 @@ async function main() {
   await page.keyboard.press('Escape');
 
   // Timesheets + print (Taylor was re-activated above: make them inactive since before the mock holiday again)
-  Object.assign(mock.S.employees.find((e) => e.last_name === 'Taylor'), { active: false, has_pin: false, deactivated_at: new Date(Date.now() - 40 * 86400e3).toISOString() });
+  Object.assign(mock.S.employees.find((e) => e.last_name === 'Taylor'), { active: false, has_pin: false, deactivated_at: new Date(NOW - 40 * 86400e3).toISOString() });
   await page.goto(`${ORIGIN}/admin/#/timesheets`); await settle(page);
   await page.selectOption('select[name=period]', { index: 1 }); await settle(page); // last full period has data
   await page.check('text=Show punches'); await settle(page);
@@ -247,7 +247,7 @@ async function main() {
 
   // 100-character names: no page-level horizontal scroll, tables fit (1366 then 1024)
   const LONG = 'Wolfeschlegelsteinhausenbergerdorffvoralternwarengewissenhaftschaferswessenschafewarenwohlgepflegerin'.slice(0, 100);
-  mock.S.audit.unshift({ id: 999, ts: new Date().toISOString(), admin_id: 7, admin_username: 'x'.repeat(64), action: 'employee.update', entity: 'employee', entity_id: 1,
+  mock.S.audit.unshift({ id: 999, ts: new Date(NOW).toISOString(), admin_id: 7, admin_username: 'x'.repeat(64), action: 'employee.update', entity: 'employee', entity_id: 1,
     before_json: JSON.stringify({ first_name: 'Maria', last_name: 'Garcia' }), after_json: JSON.stringify({ first_name: LONG, last_name: LONG }), reason: LONG });
   Object.assign(mock.S.employees[0], { first_name: LONG, last_name: 'Konstantinopoulou-Papadimitriou van der Westhuizen-Oyelaran y Montenegro de la Vega III'.slice(0, 100), employee_code: 'C'.repeat(50) });
   for (const vw of [1366, 1024]) {

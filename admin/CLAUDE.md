@@ -32,5 +32,7 @@ Done / views checked / contract proposals / open issues.
 - Settings: 400 INVALID_SETTING `field` → inline `#err-<key>`. Announcement ≤200 + counter + preview.
 - Overtime: `ot_enabled` switch; threshold hidden/not sent while off; `.ot-only`/`.ot-off` hints; timesheets `data.ot_enabled !== false`.
 - Tests: `node admin/test/smoke.mjs [outDir]` (~120 checks; harness `smoke-lib.mjs`, parts `smoke-holidays.mjs`, `smoke-pay.mjs`;
-  mock `mock-api.mjs` at 299 lines, simplified pay rules, xlsx stub, hook `S.forceSettingError`). `node admin/test/e2e-real.mjs [outDir]`
+  mock `mock-api.mjs` at 299 lines, simplified pay rules, xlsx stub, hook `S.forceSettingError`). Fixed fake clock: smoke-lib
+  `NOW`/`TODAY` (Thu 2026-12-03 15:00) → `createMock({ now })` + `ctx.clock.install`; never use real `new Date()` in smoke checks.
+  `.ts-adj` notes wrap (white-space normal) so the daily grid fits at 1024. `node admin/test/e2e-real.mjs [outDir]`
   (real server ~4 min; harness + steps 10–12 in `e2e-lib.mjs`; pay rules math, xlsx headers/filename, CSV 404). QA: `e2e/qa2-ui.e2e.mjs`.
