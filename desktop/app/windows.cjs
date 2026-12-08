@@ -6,6 +6,7 @@ const { BrowserWindow, session, app } = electron;
 const { hardenSession, lockDown, isShortcut } = require('./guards.cjs');
 const { waitForHealth } = require('./health.cjs');
 const { detectServerInstall, serverErrorState } = require('./startup.cjs');
+const { saveDialogOptions } = require('./downloads.cjs');
 
 const SPLASH = path.join(__dirname, 'splash.html');
 const ICON = path.join(__dirname, 'icon.png');
@@ -150,11 +151,8 @@ function createManagerWindow(ctx, parent) {
   const ses = session.fromPartition(partition);
   hardenSession(ses, config.origin, {
     onDownload: (item) => {
-      item.setSaveDialogOptions({
-        title: 'Save export',
-        defaultPath: path.join(app.getPath('downloads'), item.getFilename() || 'export.csv'),
-        filters: [{ name: 'CSV file', extensions: ['csv'] }, { name: 'All files', extensions: ['*'] }],
-      });
+      log.info(`manager download: ${item.getFilename()}`);
+      item.setSaveDialogOptions(saveDialogOptions(item.getFilename(), app.getPath('downloads')));
     },
   });
   const win = new BrowserWindow({

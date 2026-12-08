@@ -152,27 +152,38 @@ const pageAt = (app, prefix) => waitFor(() => app.windows().find((p) => p.url().
     await waitFor(async () => (await windows(app)).length === 1, { what: 'manager closed' });
   });
 
-  await check('manager: CSV download allowed (Save dialog path), own session cleared on close', async () => {
+  await check('manager: Excel download allowed (Save dialog path, .xlsx), own session cleared on close', async () => {
     await press(app, 'M', ['control', 'shift']);
     const mgr = await pageAt(app, `${originA}/admin/`);
     await mgr.waitForFunction(() => location.hash === '#/login', null, { timeout: 10000 });
     const login = await mgr.evaluate(() => fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ username: 'owner', password: 'correct horse 42' }) }).then((r) => r.status));
     assert.equal(login, 200);
-    const csvPath = path.join(TMP, 'payroll.csv');
-    // Stand-in for the user picking a file in the Save dialog (runs after the app's own will-download handler).
-    await app.evaluate(({ session }, file) => new Promise((resolve) => {
+    const dir = path.join(TMP, 'saved');
+    fs.mkdirSync(dir, { recursive: true });
+    // Stand-in for the user accepting the Save dialog's suggested name (runs after the app's own will-download handler).
+    await app.evaluate(({ session }, folder) => new Promise((resolve) => {
       globalThis.__dl = new Promise((done) => session.fromPartition('punchclock-manager').once('will-download', (_e, item) => {
-        globalThis.__dlOpts = item.getSaveDialogOptions();
+        const opts = item.getSaveDialogOptions();
+        const file = `${folder}/${opts.defaultPath.split(/[\\/]/).pop()}`;
         item.setSavePath(file);
-        item.once('done', (_ev, st) => done(st));
+        item.once('done', (_ev, st) => done({ st, file, opts, url: item.getURL() }));
       }));
       resolve();
-    }), csvPath);
-    await mgr.evaluate(() => { const a = document.createElement('a'); a.href = '/api/admin/export/payroll.csv?start=2026-01-01&end=2026-01-14'; a.download = ''; document.body.append(a); a.click(); a.remove(); });
-    assert.equal(await app.evaluate(() => globalThis.__dl), 'completed');
-    assert.match(fs.readFileSync(csvPath, 'utf8'), /^Employee Code,Last Name,First Name/);
-    assert.equal((await app.evaluate(() => globalThis.__dlOpts)).title, 'Save export');
+    }), dir);
+    // The real Export page button (admin downloadFile: fetch -> blob: URL -> <a download>).
+    await mgr.evaluate(() => { location.hash = '#/exports'; });
+    const btn = mgr.locator('a.btn-primary:has-text("Download Excel")');
+    await btn.waitFor({ timeout: 10000 });
+    await mgr.waitForFunction(() => /timesheet\.xlsx\?start=/.test(document.querySelector('a.btn-primary[download]')?.href || ''), null, { timeout: 10000 });
+    await btn.evaluate((a) => a.click());
+    const dl = await app.evaluate(() => globalThis.__dl);
+    assert.equal(dl.st, 'completed');
+    assert.match(dl.url, /^blob:http:\/\/127\.0\.0\.1:\d+\//);
+    assert.equal(dl.opts.title, 'Save export');
+    assert.match(path.basename(dl.file), /^timesheet-\d{4}-\d\d-\d\d-to-\d{4}-\d\d-\d\d\.xlsx$/);
+    assert.deepEqual(dl.opts.filters[0], { name: 'Excel workbook', extensions: ['xlsx'] });
+    assert.equal(fs.readFileSync(dl.file).subarray(0, 2).toString('latin1'), 'PK');
     const cookies = () => app.evaluate(({ session }) => session.fromPartition('punchclock-manager').cookies.get({}).then((c) => c.length));
     assert.ok(await cookies() > 0, 'manager has a session cookie');
     assert.equal(await app.evaluate(({ session }) => session.defaultSession.cookies.get({}).then((c) => c.length)), 0, 'kiosk session has no admin cookie');
@@ -317,6 +328,29 @@ const pageAt = (app, prefix) => waitFor(() => app.windows().find((p) => p.url().
     await win.locator('#retry').click();
     await waitFor(() => win.url() === `${serverB.base}/`, { timeout: 20000, what: 'kiosk after retry' });
     await win.waitForFunction(() => document.getElementById('company').textContent.includes('Acme'), null, { timeout: 15000 });
+  });
+  await check('manager at 2560x1440 (admin CSS zoom): no horizontal scroll', async () => {
+    await press(appB, 'M', ['control', 'shift']);
+    const mgr = await pageAt(appB, `${serverB.base}/admin/`);
+    await mgr.waitForFunction(() => location.hash === '#/login', null, { timeout: 10000 });
+    const login = await mgr.evaluate(() => fetch('/api/admin/login', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'owner', password: 'correct horse 42' }) }).then((r) => r.status));
+    assert.equal(login, 200);
+    await appB.evaluate(({ BrowserWindow }) => {
+      const w = BrowserWindow.getAllWindows().find((x) => x.getParentWindow());
+      w.unmaximize();
+      w.setBounds({ x: 0, y: 0, width: 2560, height: 1440 });
+    });
+    await mgr.waitForFunction(() => window.innerWidth >= 2400, null, { timeout: 10000 });
+    for (const route of ['#/timesheets', '#/exports', '#/employees']) {
+      await mgr.evaluate((r) => { location.hash = r; }, route);
+      await mgr.waitForFunction(() => document.querySelector('h1') && !document.querySelector('.loading'), null, { timeout: 10000 });
+      await sleep(300);
+      const m = await mgr.evaluate(() => ({ sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
+        zoom: getComputedStyle(document.body).zoom }));
+      assert.ok(m.sw <= m.cw, `${route}: scrollWidth ${m.sw} > clientWidth ${m.cw} (zoom ${m.zoom})`);
+      assert.notEqual(m.zoom, '1', `${route}: large-screen zoom not applied`);
+    }
   });
   await appB.close();
   electronApp = null;
