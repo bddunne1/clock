@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { playwright, OUT, ORIGIN, problems, check, newPage, shot, settle, NOW } from './smoke-lib.mjs';
 import { payRulesChecks } from './smoke-pay.mjs';
 import { holidaysChecks } from './smoke-holidays.mjs';
+import { scaleChecks } from './smoke-scale.mjs';
 
 async function main() {
   await mkdir(OUT, { recursive: true });
@@ -276,6 +277,8 @@ async function main() {
     check(sw <= 1024, `${hash} has no horizontal scroll at 1024 (scrollWidth ${sw})`);
   }
 
+
+  await scaleChecks(browser); // large displays: full width, scaled UI; 1024 no h-scroll
 
   // Session expiry mid-use
   mock.S.loggedIn = false;
