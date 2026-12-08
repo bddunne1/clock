@@ -158,6 +158,7 @@ function startKiosk(log, onShown) {
     if (!w.isVisible()) w.show();
     w.focus();
   });
+  app.on('before-quit', () => { state.allowClose = true; }); // app.quit() (and taskkill) must close the kiosk
   app.on('window-all-closed', () => app.quit());
   guardAllWebContents();
   powerMonitor.on('shutdown', () => { log.info('windows shutdown'); quit(); });

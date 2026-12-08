@@ -21,7 +21,8 @@
     "test:all": "npm test && npm run test:ui && npm run test:real",
     "package": "node deploy/package-release.mjs",
     "build:desktop": "node desktop/build.mjs",
-    "test:desktop": "node desktop/build.mjs --target linux-x64 && xvfb-run -a -s \"-screen 0 1920x1080x24\" node desktop/test/desktop.e2e.cjs"
+    "test:desktop": "node desktop/build.mjs --target linux-x64 && xvfb-run -a -s \"-screen 0 1920x1080x24\" node desktop/test/desktop.e2e.cjs",
+    "installer": "node deploy/build-installer.mjs"
   },
   "dependencies": {
     "express": "^5.1.0"
