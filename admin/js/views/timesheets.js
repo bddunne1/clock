@@ -96,7 +96,7 @@ function report(data, opt) {
   const subHdr = Array.from({ length: nWeeks }, () => [h('th.num.sub', 'Reg'), h('th.num.sub', 'OT')]);
   const summary = h('div.table-wrap', h('table.table.ts-summary',
     h('thead',
-      h('tr', h('th', { rowspan: 2 }, 'Employee'), h('th', { rowspan: 2 }, 'Code'), weekHdr, h('th.num', { rowspan: 2 }, 'Regular'), h('th.num', { rowspan: 2 }, 'Overtime'), h('th.num', { rowspan: 2 }, 'Holiday'), h('th.num', { rowspan: 2, title: 'Paid time off used' }, 'PTO'), h('th.num', { rowspan: 2, title: 'Regular + overtime + holiday + PTO (same as Total Hours in the payroll CSV)' }, 'Paid total'), h('th.no-print', { rowspan: 2 }, '')),
+      h('tr', h('th', { rowspan: 2 }, 'Employee'), h('th', { rowspan: 2 }, 'Code'), weekHdr, h('th.num', { rowspan: 2 }, 'Regular'), h('th.num', { rowspan: 2 }, 'Overtime'), h('th.num', { rowspan: 2 }, 'Holiday'), h('th.num', { rowspan: 2, title: 'Paid time off used' }, 'PTO'), h('th.num', { rowspan: 2, title: 'Regular + overtime + holiday + PTO (same as Total Hours in the payroll CSV)' }, 'Paid total'), h('th.no-print.opt', { rowspan: 2 }, '')),
       h('tr', subHdr)),
     h('tbody', emps.length ? emps.map((e) => h('tr',
       h('td.name', nameCell(e.name, { tag: 'a', attrs: { href: `#emp-${e.employee_id}`, onclick: (ev) => { ev.preventDefault(); document.getElementById(`emp-${e.employee_id}`)?.scrollIntoView({ behavior: 'smooth' }); } } })),
@@ -104,10 +104,10 @@ function report(data, opt) {
       Array.from({ length: nWeeks }, (_, i) => { const w = e.weeks[i]; return [h('td.num', w ? fmtHours(w.regular) : ''), h('td.num', { class: w && w.overtime > 0 ? 'ot' : '' }, w ? fmtHours(w.overtime) : '')]; }),
       h('td.num', fmtHours(e.regular)), h('td.num', { class: e.overtime > 0 ? 'ot' : '' }, fmtHours(e.overtime)),
       h('td.num', { class: holHours(e) ? 'hol' : 'zero' }, fmtHours(holHours(e))), h('td.num', { class: ptoHours(e) ? 'pto' : 'zero' }, fmtHours(ptoHours(e))), h('td.num.strong', fmtHours(paidTotal(e))),
-      h('td.no-print', e.open_entries ? badge(`${e.open_entries} still in`, 'in') : null, e.flagged_entries ? badge(`${e.flagged_entries} flagged`, 'flag') : null)))
+      h('td.no-print.opt.ts-flags', e.open_entries ? badge(`${e.open_entries} still in`, 'in') : null, e.flagged_entries ? badge(`${e.flagged_entries} flagged`, 'flag') : null)))
       : h('tr.empty', h('td', { colspan: 8 + nWeeks * 2 }, 'No hours recorded in this period. Pick another pay period or a custom range.'))),
     emps.length > 1 ? h('tfoot', h('tr', h('td', 'Total'), h('td', ''), Array.from({ length: nWeeks * 2 }, () => h('td', '')),
-      h('td.num', fmtHours(sum('regular'))), h('td.num', fmtHours(sum('overtime'))), h('td.num', fmtHours(emps.reduce((s, e) => s + holHours(e), 0))), h('td.num', fmtHours(emps.reduce((s, e) => s + ptoHours(e), 0))), h('td.num.strong', fmtHours(emps.reduce((s, e) => s + paidTotal(e), 0))), h('td.no-print', ''))) : null));
+      h('td.num', fmtHours(sum('regular'))), h('td.num', fmtHours(sum('overtime'))), h('td.num', fmtHours(emps.reduce((s, e) => s + holHours(e), 0))), h('td.num', fmtHours(emps.reduce((s, e) => s + ptoHours(e), 0))), h('td.num.strong', fmtHours(emps.reduce((s, e) => s + paidTotal(e), 0))), h('td.no-print.opt', ''))) : null));
 
   const details = opt.days || opt.punches ? emps.map((e) => employeeDetail(e, data, opt)) : [];
   return [head, holLine, warn, h('section.ts-summary-wrap', summary), ...details];

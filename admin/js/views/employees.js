@@ -30,7 +30,7 @@ export async function render(root) {
       { label: 'Name', class: 'name', cell: (e) => nameCell(`${e.last_name}, ${e.first_name}`, { tag: 'strong' }) },
       { label: 'Code', class: 'code', cell: (e) => (e.employee_code ? nameCell(e.employee_code, { lines: 1 }) : h('span.muted', 'None')) },
       { label: 'Badge', cell: (e) => (e.badge_id ? h('span.num-text', e.badge_id) : (e.active ? badge('No badge', 'flag') : h('span.muted', 'None'))) },
-      { label: 'PIN', cell: (e) => (e.has_pin ? 'Set' : h('span.muted', 'Not set')) },
+      { label: 'PIN', class: 'opt', cell: (e) => (e.has_pin ? 'Set' : h('span.muted', 'Not set')) },
       { label: 'Status', cell: (e) => (!e.active ? Object.assign(badge('Inactive', 'muted'), { title: e.deactivated_at ? `Deactivated ${fmtDate(e.deactivated_at, { year: true })}` : '' }) : e.clocked_in ? badge('Clocked in', 'in') : badge('Clocked out', 'out')) },
       { label: 'PTO left', class: 'num pto-col', cell: (e) => (e.pto_balance === undefined || e.pto_balance === null ? h('span.muted', '\u2014') : ptoBalance(e.pto_balance)) },
       { label: 'Message', class: 'msg opt', cell: (e) => (e.message ? nameCell(e.message, { lines: 1, tag: 'span.muted' }) : '') },
