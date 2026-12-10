@@ -27,13 +27,13 @@ Done / views checked / contract proposals / open issues.
 - Holidays (P3.6): `#/holidays`, `views/holidays.js` (year select, modal, `#hol-err-<field>`). Settings: INVALID_SETTING → `#err-<key>`;
   announcement ≤200 + counter + preview. Employee form: inactive → badge/PIN locked.
 - PTO (P3.7): `js/pto.js` `ptoSection(emp)` appended to the employee *edit* modal (modal wide; not on create); balance `.pto-balance`,
-  "Record PTO used" (`.pto-use`, date today, 8 h, step 0.25) / "Add / remove hours" (`.pto-add`, text input, parses +80/−16/−16),
+  "Record PTO used" (`.pto-use`, date today, 8 h, step 0.25) / "Add / remove hours" (`.pto-add`, text input: +80/-16/−16 only, commas etc. → "Use digits only"),
   entries table (Used/Added/Removed, signed hours, Edit/Delete confirmBox). 409 PTO_WARNINGS → `.pto-warnings` list + `.pto-save-anyway`
   (resend confirm:true); INVALID_PTO → `#pto-err-<field>`. Modal resolves truthy if PTO changed → list reloads. `fmtPto` = "36.5", "−4".
   Employees list "PTO left" (`td.pto-col`, `.pto-neg` = --alert).
 - Timesheets: regular/OT/total = worked; summary Holiday + PTO + "Paid total" (`paid_total`, fallback total+holiday+pto); week grid
   Holiday/PTO/Paid cols, `tr.ts-hol-row`, `tr.ts-pto-row`, `th.hol`/`th.pto`; period line adds holiday + PTO. Exports note mentions PTO Hours.
-- Tests: `node admin/test/smoke.mjs [outDir]` (95 checks; PTO in `test/smoke-pto.mjs` on a fresh mock; mock PTO in `test/mock-pto.mjs`:
+- Tests: `node admin/test/smoke.mjs [outDir]` (99 checks; PTO in `test/smoke-pto.mjs` on a fresh mock; mock PTO in `test/mock-pto.mjs`:
   Garcia +80/−8 used in last full period, Johnson −4). `node admin/test/e2e-real.mjs` (~66 checks, real server, ~4 min; step 7b = PTO
   on Chen: +40, use today → HOLIDAY/WORKED warnings, use on yesterday/tomorrow, −50 → Save anyway, edit, delete, audit; step 8 checks
   timesheet + payroll.csv PTO Hours). QA: `TZ=America/Chicago node e2e/qa2-ui.e2e.mjs`.
