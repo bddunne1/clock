@@ -106,13 +106,14 @@ function normalize(body, existing) {
 /**
  * Check the row as it would be saved: combined-use limit (400) and warnings [{code,message}].
  * `row` = {employee_id, kind, date, hours}; `selfId` = id being edited (0 for new); `oldSigned` = its current effect.
+ * `dayChecks` = false skips HOLIDAY/WORKED/SAME_DAY (PATCH that changes neither date nor hours).
  */
-function evaluate(db, emp, row, selfId, oldSigned) {
+function evaluate(db, emp, row, selfId, oldSigned, dayChecks = true) {
   const warnings = [];
-  if (row.kind === 'use') {
-    const others = db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(hours), 0) AS h FROM pto_entries WHERE employee_id = ? AND kind = 'use' AND date = ? AND id != ?")
-      .get(row.employee_id, row.date, selfId);
-    if (others.h + row.hours > 24) invalid('hours', `PTO used on ${row.date} would total more than 24 hours`);
+  const others = row.kind === 'use' && db.prepare("SELECT COUNT(*) AS n, COALESCE(SUM(hours), 0) AS h FROM pto_entries WHERE employee_id = ? AND kind = 'use' AND date = ? AND id != ?")
+    .get(row.employee_id, row.date, selfId);
+  if (others && others.h + row.hours > 24) invalid('hours', `PTO used on ${row.date} would total more than 24 hours`);
+  if (others && dayChecks) {
     const hol = db.prepare('SELECT name, hours FROM holidays WHERE date = ?').get(row.date);
     if (hol && holidayEligible(row.date, { ...emp, active: !!emp.active })) {
       warnings.push({ code: 'HOLIDAY', message: `${row.date} is a paid holiday (${hol.name}, ${hol.hours} h)` });
@@ -164,7 +165,9 @@ export function updatePto(ctx, id, body, adminId) {
     if (!keys.length) return { pto_entry: before, balance: ptoBalance(db, cur.employee_id), warnings: [] };
     const emp = getEmp(db, cur.employee_id);
     const row = { employee_id: cur.employee_id, kind: cur.kind, date: cur.date, hours: cur.hours, ...cols };
-    const warnings = evaluate(db, emp, row, id, signed(cur.kind, cur.hours));
+    // Day warnings only when date or hours actually change value (note-only / same-value edits never warn for them).
+    const dayChanged = row.date !== cur.date || row.hours !== cur.hours;
+    const warnings = evaluate(db, emp, row, id, signed(cur.kind, cur.hours), dayChanged);
     gate(warnings, body.confirm);
     db.prepare(`UPDATE pto_entries SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
       .run(...keys.map((k) => cols[k]), ts, id);

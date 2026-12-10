@@ -113,11 +113,20 @@ test('warnings: each code, 409 saves nothing, confirm must be literally true', a
   const gone = (await c.post('/api/admin/entries', { employee_id: id, clock_in: iso(2026, 11, 23, 9), clock_out: iso(2026, 11, 23, 17), reason: 'seed' })).data.entry;
   assert.equal((await c.del(`/api/admin/entries/${gone.id}`, { reason: 'dup' })).status, 204);
   assert.deepEqual(codes(await pto(id, { kind: 'use', date: '2026-11-24', hours: 2 })), ['WORKED']);
+  // PATCH re-checks HOLIDAY/WORKED/SAME_DAY only when date or hours change value
+  const w = saved(await pto(id, { kind: 'use', date: '2026-11-24', hours: 2, confirm: true }), ['WORKED']).pto_entry;
+  let p = saved(await patch(w.id, { note: 'flu' }));
+  assert.deepEqual([p.pto_entry.note, p.warnings], ['flu', []]);
+  saved(await patch(w.id, { date: '2026-11-24', hours: '2', note: 'flu, half day' })); // same values → no warnings
+  assert.deepEqual(codes(await patch(w.id, { hours: 1.5 })), ['WORKED']);
+  assert.equal((await c.del(`/api/admin/pto/${w.id}`)).status, 204);
   assert.equal(saved(await pto(id, { kind: 'use', date: '2026-11-25', hours: 2 })).balance, 22);
   assert.equal(saved(await pto(id, { kind: 'use', date: '2026-11-23', hours: 3 })).balance, 19);
 
   // SAME_DAY, and every code at once in a fixed order
   assert.deepEqual(codes(await pto(id, { kind: 'use', date: '2026-12-02', hours: 2 })), ['SAME_DAY']);
+  const hol = (await list(id)).entries.find((e) => e.date === '2026-11-26');
+  saved(await patch(hol.id, { note: 'long weekend' })); // HOLIDAY not re-raised by a note-only edit
   r = await pto(id, { kind: 'use', date: '2026-11-26', hours: 20 });
   assert.deepEqual(codes(r), ['NEGATIVE_BALANCE', 'HOLIDAY', 'SAME_DAY']);
   await c.post('/api/admin/entries', { employee_id: id, clock_in: iso(2026, 11, 26, 9), clock_out: iso(2026, 11, 26, 10), reason: 'seed' });
