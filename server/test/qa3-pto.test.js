@@ -80,7 +80,7 @@ test('qa3 24 h/day: combined per employee/date, PATCH date moves and self-exclus
     assert.equal(res(await s.patch(r10.id, { date: '2026-01-12', confirm: true })), '400  INVALID_PTO:hours', 'move onto a full day');
     assert.equal(res(await s.patch(r16.id, { hours: 16.25, confirm: true })), '400  INVALID_PTO:hours');
     assert.equal(res(await s.patch(r10.id, { hours: 24 })), '200 ', 'own hours are not double-counted');
-    assert.equal(res(await s.patch(r16.id, { hours: 8, confirm: true })), '200 SAME_DAY');
+    assert.equal(res(await s.patch(r16.id, { hours: 8, confirm: true })), '200 ', 'lowering hours on the same date never re-raises SAME_DAY');
     assert.equal(res(await s.patch(r10.id, { date: '2026-01-12', hours: 8 })), '409 SAME_DAY PTO_WARNINGS:');
     assert.equal(res(await s.patch(r10.id, { date: '2026-01-12', hours: 8, confirm: true })), '200 SAME_DAY');
     assert.equal((await s.list(A.id)).entries.filter((e) => e.date === '2026-01-12' && e.kind === 'use').reduce((t, e) => t + e.hours, 0), 24);
@@ -140,9 +140,9 @@ test('qa3 PATCH: HOLIDAY/WORKED/SAME_DAY only when date or hours change value', 
     assert.equal(res(await s.patch(a.id, { date: '2026-02-16' })), '200 ');
     assert.equal(res(await s.patch(a.id, { hours: '4.00' })), '200 ', 'same value as a numeric string');
     assert.equal(res(await s.patch(a.id, { date: '2026-02-16', hours: 4, note: 'y' })), '200 ');
-    assert.equal(res(await s.patch(a.id, { hours: 3 })), '409 HOLIDAY,WORKED,SAME_DAY PTO_WARNINGS:');
+    assert.equal(res(await s.patch(a.id, { hours: 5 })), '409 HOLIDAY,WORKED,SAME_DAY PTO_WARNINGS:');
     assert.equal(res(await s.patch(b.id, { date: '2026-02-17' })), '200 ', 'moved to a clean day');
-    assert.equal(res(await s.patch(a.id, { hours: 3 })), '409 HOLIDAY,WORKED PTO_WARNINGS:', 'SAME_DAY gone once b moved');
+    assert.equal(res(await s.patch(a.id, { hours: 5 })), '409 HOLIDAY,WORKED PTO_WARNINGS:', 'SAME_DAY gone once b moved');
     assert.equal(res(await s.patch(b.id, { date: '2026-02-16' })), '409 HOLIDAY,WORKED,SAME_DAY PTO_WARNINGS:');
     const empty = await s.patch(a.id, {});
     assert.equal(res(empty), '200 ');

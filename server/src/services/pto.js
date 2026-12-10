@@ -161,12 +161,14 @@ export function updatePto(ctx, id, body, adminId) {
     const cur = getRow(db, id);
     const before = serializePto(cur);
     const cols = normalize(body, cur);
+    // Fields equal to the current value (after normalizing: "16" == 16, note trimmed/empty→null) are not changes.
+    for (const k of Object.keys(cols)) if (cols[k] === cur[k]) delete cols[k];
     const keys = Object.keys(cols);
     if (!keys.length) return { pto_entry: before, balance: ptoBalance(db, cur.employee_id), warnings: [] };
     const emp = getEmp(db, cur.employee_id);
     const row = { employee_id: cur.employee_id, kind: cur.kind, date: cur.date, hours: cur.hours, ...cols };
-    // Day warnings only when date or hours actually change value (note-only / same-value edits never warn for them).
-    const dayChanged = row.date !== cur.date || row.hours !== cur.hours;
+    // Day warnings only when the date changes or hours increase (note-only edits and lowering hours never raise them).
+    const dayChanged = cols.date !== undefined || (cols.hours !== undefined && cols.hours > cur.hours);
     const warnings = evaluate(db, emp, row, id, signed(cur.kind, cur.hours), dayChanged);
     gate(warnings, body.confirm);
     db.prepare(`UPDATE pto_entries SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)

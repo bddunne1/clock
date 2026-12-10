@@ -117,8 +117,16 @@ test('warnings: each code, 409 saves nothing, confirm must be literally true', a
   const w = saved(await pto(id, { kind: 'use', date: '2026-11-24', hours: 2, confirm: true }), ['WORKED']).pto_entry;
   let p = saved(await patch(w.id, { note: 'flu' }));
   assert.deepEqual([p.pto_entry.note, p.warnings], ['flu', []]);
-  saved(await patch(w.id, { date: '2026-11-24', hours: '2', note: 'flu, half day' })); // same values → no warnings
-  assert.deepEqual(codes(await patch(w.id, { hours: 1.5 })), ['WORKED']);
+  saved(await patch(w.id, { date: '2026-11-24', hours: '2', note: 'flu, half day' })); // same date/hours → no warnings
+  assert.deepEqual(codes(await patch(w.id, { hours: 2.5 })), ['WORKED']); // hours increase → re-checked
+  p = saved(await patch(w.id, { hours: 1.5 })); // lowering hours on the same date never re-raises them
+  assert.equal(p.pto_entry.hours, 1.5);
+  // All values equal to current → full no-op: no write, no audit row, updated_at unchanged
+  srv.advance(60_000);
+  const auditN = (await c.get('/api/admin/audit?entity=pto')).data.total;
+  p = saved(await patch(w.id, { date: '2026-11-24', hours: '1.50', note: '  flu, half day ', confirm: true, reason: 'noop' }));
+  assert.deepEqual([p.pto_entry.updated_at, p.pto_entry.note], [p.pto_entry.created_at, 'flu, half day']);
+  assert.equal((await c.get('/api/admin/audit?entity=pto')).data.total, auditN);
   assert.equal((await c.del(`/api/admin/pto/${w.id}`)).status, 204);
   assert.equal(saved(await pto(id, { kind: 'use', date: '2026-11-25', hours: 2 })).balance, 22);
   assert.equal(saved(await pto(id, { kind: 'use', date: '2026-11-23', hours: 3 })).balance, 19);
