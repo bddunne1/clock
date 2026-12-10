@@ -1,7 +1,6 @@
 /* PunchClock admin, v2 "Night shift" (docs/DESIGN.md). Tokens come from /shared/tokens.css (linked first). */
 :root { --side-w: 224px; --field-bg: var(--panel); }
-* { box-sizing: border-box; }
-html, body { margin: 0; }
+* { box-sizing: border-box; } html, body { margin: 0; }
 body { background: var(--ink); color: var(--text); font: 400 var(--fs-2)/var(--lh-body) var(--font-body); min-width: 960px; -webkit-font-smoothing: antialiased; }
 [hidden] { display: none !important; }
 h1, h2, h3, p { margin: 0; }
@@ -15,8 +14,7 @@ a:hover { text-decoration-color: var(--in); }
 ::selection { background: var(--in); color: var(--ink); }
 .muted { color: var(--muted); } .small { font-size: var(--fs-1); } .wrap { word-break: break-all; }
 .nowrap { white-space: nowrap; } .strong { font-weight: 700; }
-.text-error { color: var(--alert); font-weight: 600; }
-.print-only { display: none !important; }
+.text-error { color: var(--alert); font-weight: 600; } .print-only { display: none !important; }
 /* App frame: sidebar + content */
 .app { min-height: 100vh; }
 body:not(.public) .app { display: grid; grid-template-columns: var(--side-w) minmax(0, 1fr); }
@@ -57,8 +55,7 @@ body.public .view { max-width: none; padding: 0; }
 .btn-danger-text:hover { color: var(--alert); background: var(--alert-glow); }
 .btn-small { padding: 5px 10px; font-size: var(--fs-1); }
 .btn-block { width: 100%; padding: 12px; }
-.btn.is-busy { opacity: 0.7; cursor: progress; }
-.btn.pulse { box-shadow: 0 0 0 3px var(--in-glow); }
+.btn.is-busy { opacity: 0.7; cursor: progress; } .btn.pulse { box-shadow: 0 0 0 3px var(--in-glow); }
 /* Forms */
 select { max-width: 100%; text-overflow: ellipsis; }
 input, select, textarea { font: 400 var(--fs-2)/1.3 var(--font-body); color: var(--text); background: var(--field-bg); border: 1px solid var(--rule); border-radius: var(--r-sm); padding: 8px 12px; min-height: 42px; }
@@ -83,14 +80,12 @@ input:disabled:hover, textarea:disabled:hover { border-color: var(--rule); }
 .check input { width: 18px; height: 18px; margin: 0; }
 .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-4); }
 .row2 > * { min-width: 0; }
-.input-row { display: flex; gap: var(--space-2); }
-.input-row input { flex: 1; min-width: 0; }
+.input-row { display: flex; gap: var(--space-2); } .input-row input { flex: 1; min-width: 0; }
 .stacked { display: flex; flex-direction: column; gap: 6px; font-size: var(--fs-1); font-weight: 600; color: var(--muted); }
 .inline { display: inline-flex; align-items: center; gap: var(--space-2); color: var(--muted); font-size: var(--fs-1); font-weight: 600; }
 .narrow { width: 96px; }
 .toolbar { display: flex; align-items: center; gap: var(--space-4); margin-bottom: var(--space-4); flex-wrap: wrap; }
-.toolbar-count { font-size: var(--fs-1); }
-.search { width: 320px; }
+.toolbar-count { font-size: var(--fs-1); } .search { width: 320px; }
 .filters { margin-bottom: var(--space-4); }
 .filter-row { display: flex; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; }
 .filter-row .check { margin: 0 0 11px; }
@@ -104,8 +99,7 @@ input:disabled:hover, textarea:disabled:hover { border-color: var(--rule); }
 /* Alerts and status labels */
 .alert { padding: var(--space-3) var(--space-4); margin-bottom: var(--space-4); border-left: 3px solid; border-radius: 0 var(--r-sm) var(--r-sm) 0; color: var(--text); background: var(--field-bg); }
 .alert-error { border-color: var(--alert); } .alert-warn { border-color: var(--out); } .alert-ok { border-color: var(--in); }
-.alert strong { font-weight: 700; }
-.alert .check { margin: var(--space-3) 0 0; }
+.alert strong { font-weight: 700; } .alert .check { margin: var(--space-3) 0 0; }
 .badge { display: inline-flex; align-items: center; gap: 7px; font-size: var(--fs-1); font-weight: 600; white-space: nowrap; margin-right: var(--space-3); }
 .badge::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; flex: none; }
 .badge-in { color: var(--in); } .badge-out { color: var(--muted); } .badge-out::before { background: var(--out); }
@@ -237,6 +231,14 @@ dl.summary dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .ts-week th.hol { box-shadow: inset 0 2px 0 var(--text); color: var(--text); }
 .ts-hol-name { font-size: 12px; font-weight: 600; white-space: normal; max-width: 9ch; margin-left: auto; line-height: 1.2; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
 .ts-hol-row td { border-bottom: 0; }
+/* PTO bank (P3.7): balance in the display face; negative = --alert. Section sits under the employee fields. */
+.pto-neg { color: var(--alert); font-weight: 600; } .ts-pto-row td { border-bottom: 0; } .ts-week th.pto { color: var(--text); }
+.pto-section { border-top: 1px solid var(--rule); margin-top: var(--space-5); padding-top: var(--space-4); }
+.pto-head { display: flex; justify-content: space-between; align-items: flex-end; gap: var(--space-4); flex-wrap: wrap; margin-bottom: var(--space-3); }
+.pto-head h3 { font-size: var(--fs-2); color: var(--muted); font-weight: 600; } .pto-head .btn-row { margin-top: 0; }
+.pto-balance { font: 700 var(--fs-5)/1.1 var(--font-display); font-variant-numeric: tabular-nums; } .pto-balance .muted { font: 400 var(--fs-2) var(--font-body); }
+.pto-list .table td.msg .clamp { max-width: 200px; } .pto-list .table tr.empty td { padding: var(--space-4) var(--space-3); }
+.pto-warnings ul { margin: var(--space-2) 0 0; padding-left: 1.2em; } .pto-warnings .btn-row { margin-top: var(--space-3); }
 .page-help { max-width: 72ch; margin: calc(-1 * var(--space-2)) 0 var(--space-4); } .deactivated-at { margin-top: var(--space-1); }
 .signatures { display: flex; gap: 40px; margin-top: 28px; }
 .sig { flex: 1; font-size: 12px; }

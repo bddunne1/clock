@@ -16,8 +16,8 @@ test('40 h worked in a holiday week → 40 reg, 0 OT, + 8 holiday; paid_total 48
   assert.deepEqual([s.regular, s.overtime, s.total, s.holiday, s.paid_total], [40, 0, 40, 8, 48]);
   const w = s.weeks[0];
   assert.deepEqual([w.regular, w.overtime, w.total, w.holiday], [40, 0, 40, 8]);
-  assert.deepEqual(w.days[4], { date: '2026-11-26', hours: 0, holiday_hours: 8, holiday_name: 'Thanksgiving' });
-  assert.deepEqual(w.days[3], { date: '2026-11-25', hours: 10, holiday_hours: 0, holiday_name: null });
+  assert.deepEqual(w.days[4], { date: '2026-11-26', hours: 0, holiday_hours: 8, holiday_name: 'Thanksgiving', pto_hours: 0 });
+  assert.deepEqual(w.days[3], { date: '2026-11-25', hours: 10, holiday_hours: 0, holiday_name: null, pto_hours: 0 });
 });
 
 test('36 h worked + 8 h holiday (44 paid) → 0 OT: holiday never counts toward the threshold', () => {
@@ -28,7 +28,7 @@ test('36 h worked + 8 h holiday (44 paid) → 0 OT: holiday never counts toward 
 test('worked hours on the holiday count normally (no premium), OT only on worked > threshold', () => {
   const s = summarize({ ...opts, entries: days([23, 24, 25, 26, 27], 9), holidays: [THANKS] });
   assert.deepEqual([s.regular, s.overtime, s.total, s.holiday, s.paid_total], [40, 5, 45, 8, 53]);
-  assert.deepEqual(s.weeks[0].days[4], { date: '2026-11-26', hours: 9, holiday_hours: 8, holiday_name: 'Thanksgiving' });
+  assert.deepEqual(s.weeks[0].days[4], { date: '2026-11-26', hours: 9, holiday_hours: 8, holiday_name: 'Thanksgiving', pto_hours: 0 });
 });
 
 test('holiday on a period boundary: start and end dates included, outside dates clipped', () => {
@@ -53,10 +53,10 @@ test('DST-day holidays pay their configured hours (not 23/25-hour days)', () => 
   const fall = { date: '2026-11-01', name: 'Fall', hours: 8 };
   // Worked across the spring-forward gap: 00:00–08:00 wall clock = 7 real hours
   const s = summarize({ entries: [E(L(2026, 3, 8, 0), L(2026, 3, 8, 8))], start: '2026-03-08', end: '2026-03-14', holidays: [spring] });
-  assert.deepEqual(s.weeks[0].days[0], { date: '2026-03-08', hours: 7, holiday_hours: 8, holiday_name: 'Spring' });
+  assert.deepEqual(s.weeks[0].days[0], { date: '2026-03-08', hours: 7, holiday_hours: 8, holiday_name: 'Spring', pto_hours: 0 });
   assert.deepEqual([s.total, s.holiday, s.paid_total], [7, 8, 15]);
   const f = summarize({ entries: [E(L(2026, 11, 1, 0), L(2026, 11, 1, 8))], start: '2026-11-01', end: '2026-11-07', holidays: [fall] });
-  assert.deepEqual(f.weeks[0].days[0], { date: '2026-11-01', hours: 9, holiday_hours: 8, holiday_name: 'Fall' });
+  assert.deepEqual(f.weeks[0].days[0], { date: '2026-11-01', hours: 9, holiday_hours: 8, holiday_name: 'Fall', pto_hours: 0 });
 });
 
 test('no holidays → holiday 0 and paid_total = total', () => {

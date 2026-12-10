@@ -2,6 +2,7 @@
 import { post, patch, errorText, ApiError } from './api.js';
 import { h, fill, modal, field, setError, toast } from './ui.js';
 import { fmtDateTime } from './time.js';
+import { ptoSection } from './pto.js';
 
 const IDLE_MS = 150;
 export const INACTIVE_MSG = 'Reactivate this employee to give them a badge or PIN.';
@@ -111,6 +112,9 @@ export function employeeForm(emp = null) {
     h('label.check', active, ' Active (can punch in/out; inactive employees are hidden from lists)'),
     !e.active && e.deactivated_at ? h('div.hint.deactivated-at', `Deactivated ${fmtDateTime(e.deactivated_at)}. Not paid for holidays after this date.`) : null);
   syncLock();
+  // PTO bank (P3.7): existing employees only; its changes save immediately (own requests), not with this form.
+  const pto = isNew ? null : ptoSection(e);
+  if (pto) body.append(pto.el);
 
   const showFieldErr = (k, msg) => { if (fieldErr[k]) { fieldErr[k].textContent = msg; fieldErr[k].hidden = false; } else setError(err, msg); };
   const clearErrs = () => { setError(err, null); Object.values(fieldErr).forEach((n) => { n.hidden = true; }); };
@@ -118,6 +122,7 @@ export function employeeForm(emp = null) {
   const m = modal({
     title: isNew ? 'Add employee' : `Edit ${e.first_name} ${e.last_name}`,
     body,
+    wide: !isNew,
     actions: [
       { label: 'Cancel', class: 'btn-ghost', onClick: (close) => close(null) },
       { label: isNew ? 'Add employee' : 'Save employee', class: 'btn-primary', submit: true, onClick: async (close, btn) => {
@@ -163,5 +168,6 @@ export function employeeForm(emp = null) {
       } },
     ],
   });
-  return m.done;
+  // Resolve truthy when only PTO changed, so the list refreshes its PTO column.
+  return m.done.then((v) => v || (pto && pto.changed() ? true : null));
 }

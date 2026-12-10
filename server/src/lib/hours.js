@@ -73,38 +73,50 @@ export function eligibleHolidays(holidays, employee) {
  * Hours outside the range are clipped off; weeks are work weeks (by weekStartDay)
  * intersected with the range; OT is computed per week on the in-range WORKED hours.
  * `holidays` = the employee's eligible paid holidays [{date,name,hours}]: added per day/week/period
- * as `holiday*`, never counted toward the OT threshold; paid_total = regular + overtime + holiday.
+ * as `holiday*`, never counted toward the OT threshold.
+ * `pto` = the employee's PTO use [{date,hours}] (several rows per date allowed): per day `pto_hours`,
+ * per week/period `pto`; paid, never counted toward OT. paid_total = regular + overtime + holiday + pto.
  */
-export function summarize({ entries, start, end, weekStartDay = 0, threshold = 40, rounding = 0, holidays = [] }) {
+export function summarize({ entries, start, end, weekStartDay = 0, threshold = 40, rounding = 0, holidays = [], pto = [] }) {
   const byDay = msByDay(entries, rounding);
   const hol = new Map(holidays.map((h) => [h.date, h]));
+  const ptoByDay = new Map();
+  for (const p of pto) ptoByDay.set(p.date, (ptoByDay.get(p.date) || 0) + p.hours);
   const weeks = [];
   for (let ws = weekStart(start, weekStartDay); ws <= end; ws = addDays(ws, 7)) {
     const days = [];
     let ms = 0;
     let holiday = 0;
+    let ptoWeek = 0;
     for (let i = 0; i < 7; i++) {
       const date = addDays(ws, i);
       if (date < start || date > end) continue;
       const dms = byDay.get(date) || 0;
       const h = hol.get(date);
       ms += dms;
+      const ph = ptoByDay.get(date) || 0;
       holiday += h ? h.hours : 0;
-      days.push({ date, hours: round2(dms / HOUR_MS), holiday_hours: h ? round2(h.hours) : 0, holiday_name: h ? h.name : null });
+      ptoWeek += ph;
+      days.push({
+        date, hours: round2(dms / HOUR_MS), holiday_hours: h ? round2(h.hours) : 0, holiday_name: h ? h.name : null,
+        pto_hours: round2(ph),
+      });
     }
-    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, threshold), holiday: round2(holiday), days });
+    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, threshold), holiday: round2(holiday), pto: round2(ptoWeek), days });
   }
   const sum = (k) => round2(weeks.reduce((a, w) => a + w[k], 0));
   const regular = sum('regular');
   const overtime = sum('overtime');
   const holiday = sum('holiday');
+  const ptoTotal = sum('pto');
   return {
     weeks,
     regular,
     overtime,
     total: sum('total'),
     holiday,
-    paid_total: round2(regular + overtime + holiday),
+    pto: ptoTotal,
+    paid_total: round2(regular + overtime + holiday + ptoTotal),
     open_entries: entries.filter((e) => !e.clock_out).length,
   };
 }

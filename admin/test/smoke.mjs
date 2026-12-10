@@ -5,6 +5,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { join, dirname, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createMock } from './mock-api.mjs';
+import { ptoSmoke } from './smoke-pto.mjs';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -179,7 +180,7 @@ async function main() {
     const gCells = await garcia.locator('td.num').allTextContents();
     const [pStart, pEnd] = (await page.inputValue('select[name=period]')).split('|');
     const g = mock.handle('GET', '/api/admin/reports/timesheet', { start: pStart, end: pEnd }, {}).body.employees.find((e) => e.name.startsWith('Garcia'));
-    check(hdr.includes('Holiday') && hdr.includes('Paid total') && gCells.at(-2) === '8.00' && gCells.at(-1) === g.paid_total.toFixed(2), `timesheet summary: Holiday + Paid total columns (${gCells.slice(-3)})`);
+    check(hdr.includes('Holiday') && hdr.includes('Paid total') && gCells.at(-3) === '8.00' && gCells.at(-1) === g.paid_total.toFixed(2), `timesheet summary: Holiday + Paid total columns (${gCells.slice(-3)})`);
     check(await page.locator('.ts-summary tfoot td').count() > 0 && await page.isVisible('.ts-holidays:has-text("Founders Day")'), 'timesheet lists the period\'s paid holidays above the summary');
     const sec = page.locator(`#emp-${g.employee_id}`);
     check(await sec.locator('th.hol .ts-hol-name').textContent() === 'Founders Day' && await sec.locator('tr.ts-hol-row td.num', { hasText: '8.00' }).count() === 1
@@ -238,7 +239,8 @@ async function main() {
     await shot(page, name);
   }
   await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
-  check(await page.isVisible('text=Holiday Hours') && (await page.textContent('#view')).includes('Overtime Hours, Holiday Hours, Total Hours'), 'exports page mentions Holiday Hours in payroll CSV');
+  check(await page.isVisible('text=Holiday Hours') && (await page.textContent('#view')).includes('Overtime Hours, Holiday Hours, PTO Hours, Total Hours')
+    && await page.isVisible('.payroll-hol:has-text("PTO Hours")'), 'exports page mentions Holiday Hours and PTO Hours in payroll CSV');
   await page.goto(`${ORIGIN}/admin/#/settings`); await settle(page);
   await page.fill('input[name=backup_keep]', '0'); await page.click('text=Save settings'); await settle(page);
   check(await page.isVisible('.field-error:has-text("at least 1")'), 'INVALID_SETTING shown on the field');
@@ -316,6 +318,9 @@ async function main() {
   await page.goto(`${ORIGIN}/admin/#/employees`); await page.click('text=Log out').catch(() => {});
   await page.evaluate(() => { location.hash = '#/audit'; }); await settle(page);
   check(page.url().includes('#/login'), 'expired session → #/login');
+
+  // PTO bank (P3.7) on a fresh mock
+  await ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN });
 
   await browser.close();
   console.log(problems.length ? `\n${problems.length} problem(s):\n- ${problems.join('\n- ')}` : '\nAll checks passed.');

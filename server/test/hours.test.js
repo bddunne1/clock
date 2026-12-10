@@ -90,8 +90,8 @@ test('summarize: biweekly period with OT in one week only', () => {
     ['2026-11-22', 40, 0, 40],
   ]);
   assert.equal(s.weeks[0].days.length, 7);
-  assert.deepEqual(s.weeks[0].days[0], { date: '2026-11-15', hours: 0, holiday_hours: 0, holiday_name: null });
-  assert.deepEqual(s.weeks[0].days[1], { date: '2026-11-16', hours: 9, holiday_hours: 0, holiday_name: null });
+  assert.deepEqual(s.weeks[0].days[0], { date: '2026-11-15', hours: 0, holiday_hours: 0, holiday_name: null, pto_hours: 0 });
+  assert.deepEqual(s.weeks[0].days[1], { date: '2026-11-16', hours: 9, holiday_hours: 0, holiday_name: null, pto_hours: 0 });
   assert.deepEqual([s.regular, s.overtime, s.total], [80, 5, 85]);
   assert.equal(s.open_entries, 0);
 });

@@ -6,6 +6,7 @@ import { loadSettings } from './store.js';
 import { queryEntryRows, serializeEntry } from './entries.js';
 import { badRequest } from './http.js';
 import { holidaysInRange } from './holidays.js';
+import { ptoUseInRange } from './pto.js';
 
 export function listPeriods(ctx, count = 8) {
   const n = Math.min(Math.max(Number.parseInt(count, 10) || 8, 1), 100);
@@ -52,6 +53,13 @@ export function timesheet(ctx, query) {
       if (!emps.has(e.id) && eligibleHolidays(holidays, e).length) emps.set(e.id, e);
     }
   }
+  // PTO use in range is paid, so those employees (inactive included) are listed too.
+  const ptoByEmp = new Map();
+  for (const p of ptoUseInRange(db, start, end, employeeId)) {
+    if (!ptoByEmp.has(p.employee_id)) ptoByEmp.set(p.employee_id, []);
+    ptoByEmp.get(p.employee_id).push(p);
+    if (!emps.has(p.employee_id)) emps.set(p.employee_id, db.prepare('SELECT * FROM employees WHERE id = ?').get(p.employee_id));
+  }
   const sorted = [...emps.values()].sort((a, b) =>
     a.last_name.localeCompare(b.last_name, undefined, { sensitivity: 'base' }) ||
     a.first_name.localeCompare(b.first_name, undefined, { sensitivity: 'base' }) || a.id - b.id);
@@ -62,6 +70,7 @@ export function timesheet(ctx, query) {
       entries: list, start, end,
       weekStartDay: s.week_start_day, threshold: s.ot_weekly_threshold_hours, rounding: s.rounding_minutes,
       holidays: eligibleHolidays(holidays, e),
+      pto: ptoByEmp.get(e.id) || [],
     });
     const inRange = list.filter((r) => {
       const d = ymd(new Date(r.clock_in));
@@ -78,6 +87,7 @@ export function timesheet(ctx, query) {
       overtime: sum.overtime,
       total: sum.total,
       holiday: sum.holiday,
+      pto: sum.pto,
       paid_total: sum.paid_total,
       entries: inRange.map((r) => serializeEntry(r, s.rounding_minutes)),
       // Counted by clock-in local date within the range, like `entries` (API "Reporting semantics").
@@ -90,11 +100,11 @@ export function timesheet(ctx, query) {
 
 export function payrollCsv(ctx, query) {
   const ts = timesheet(ctx, { start: query.start, end: query.end });
-  const header = ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Holiday Hours', 'Total Hours'];
-  // Total Hours = Regular + Overtime + Holiday (paid_total).
+  const header = ['Employee Code', 'Last Name', 'First Name', 'Period Start', 'Period End', 'Regular Hours', 'Overtime Hours', 'Holiday Hours', 'PTO Hours', 'Total Hours'];
+  // Total Hours = Regular + Overtime + Holiday + PTO (paid_total).
   const rows = ts.employees.map((e) => [
     text(e.employee_code), text(e.last_name), text(e.first_name), ts.start, ts.end,
-    e.regular.toFixed(2), e.overtime.toFixed(2), e.holiday.toFixed(2), e.paid_total.toFixed(2),
+    e.regular.toFixed(2), e.overtime.toFixed(2), e.holiday.toFixed(2), e.pto.toFixed(2), e.paid_total.toFixed(2),
   ]);
   return toCsv(header, rows);
 }

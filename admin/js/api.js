@@ -31,6 +31,8 @@ const FRIENDLY = {
   INVALID_SETTING: 'One of the settings is not valid.',
   DUPLICATE_HOLIDAY: 'There is already a holiday on this date.',
   INVALID_HOLIDAY: 'Check the holiday date, name and hours.',
+  INVALID_PTO: 'Check the PTO date, hours and note.',
+  PTO_WARNINGS: 'Check the warnings, then choose Save anyway.',
   NOT_FOUND: 'Not found.',
 };
 

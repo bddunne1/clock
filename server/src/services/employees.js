@@ -3,9 +3,15 @@ import { tx } from '../db/index.js';
 import { hmacPin, isValidPinFormat } from '../lib/auth.js';
 import { audit } from './store.js';
 import { fail, badRequest, optStr, parseBool } from './http.js';
+import { round2 } from '../lib/hours.js';
+import { PTO_SIGNED_SQL } from './pto.js';
 
+// pto_balance comes from one grouped aggregate joined in (no per-employee queries).
 const SELECT = `SELECT e.*, EXISTS(SELECT 1 FROM time_entries t WHERE t.employee_id = e.id
-  AND t.clock_out IS NULL AND t.deleted_at IS NULL) AS clocked_in FROM employees e`;
+  AND t.clock_out IS NULL AND t.deleted_at IS NULL) AS clocked_in, COALESCE(pb.balance, 0) AS pto_balance
+  FROM employees e
+  LEFT JOIN (SELECT employee_id, SUM(${PTO_SIGNED_SQL}) AS balance FROM pto_entries GROUP BY employee_id) pb
+    ON pb.employee_id = e.id`;
 
 export function serializeEmployee(r) {
   return {
@@ -19,6 +25,7 @@ export function serializeEmployee(r) {
     message: r.message,
     deactivated_at: r.deactivated_at ?? null,
     clocked_in: !!r.clocked_in,
+    pto_balance: round2(r.pto_balance ?? 0),
     created_at: r.created_at,
     updated_at: r.updated_at,
   };
@@ -89,7 +96,7 @@ function checkUnique(db, cols, selfId) {
   }
 }
 
-const auditView = (emp) => emp && { ...emp, clocked_in: undefined };
+const auditView = (emp) => emp && { ...emp, clocked_in: undefined, pto_balance: undefined };
 
 export function createEmployee(ctx, body, adminId) {
   const cols = normalize(ctx, body, false);

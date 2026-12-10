@@ -20,8 +20,9 @@ Read only the doc sections you need for the current task.
 Done / files touched (dirs only) / test result line / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of server/)
-- P3.6 holidays backend done: `npm test` 250 pass / 0 todo. Guards: `test/api.{p3,r2,holidays}.test.js`, `test/hours.holidays.test.js`. Root `e2e` script = qa-xss + qa2-ui.
-- Holidays: `services/holidays.js` (CRUD, INVALID_HOLIDAY+field, 409 DUPLICATE_HOLIDAY, audit holiday.create/update/delete, reason optional). `lib/hours.js` holidayEligible/eligibleHolidays + summarize({holidays}) → day holiday_hours (0)/holiday_name (null when not paid), week/emp `holiday`, `paid_total`; OT on worked hours only. Timesheet also lists inactive employees owed holiday pay in range. payroll.csv Total = paid_total. Kiosk status `holiday`.
+- P3.7 PTO backend done: `npm test` 261 pass / 0 todo. Guards: `test/api.pto.test.js`, `test/hours.pto.test.js` (+ P3.6 `api.holidays`, `hours.holidays`). Root `e2e` script = qa-xss + qa2-ui.
+- PTO: `services/pto.js` (list/create/update/delete, INVALID_PTO+field, 409 PTO_WARNINGS unless confirm===true; codes in order NEGATIVE_BALANCE, HOLIDAY, WORKED, SAME_DAY; PATCH kind change → 400 field kind (same kind OK); empty PATCH = no-op, no audit; 24 h/day use limit excludes self; audit pto.create/update/delete). Employee `pto_balance` via one grouped LEFT JOIN in employees.js SELECT (PTO_SIGNED_SQL); stripped from employee audit rows. summarize({pto}) → day pto_hours, week/emp `pto`, paid_total incl pto, not in OT. Timesheet lists employees (inactive too) with PTO use in range. payroll.csv `PTO Hours` before Total.
+- Holidays: `services/holidays.js` (CRUD, INVALID_HOLIDAY+field, 409 DUPLICATE_HOLIDAY, audit). `lib/hours.js` holidayEligible/eligibleHolidays; day holiday_hours (0)/holiday_name (null when not paid). Timesheet also lists inactive employees owed holiday pay. Kiosk status `holiday`.
 - employees.deactivated_at: set on active→false (or POST active:false), cleared on reactivation, unchanged on repeat false.
 - Layout: `src/app.js` createApp({dataDir, now, mono, clientIp, staticRoots, dbFile}) → {app, ctx, close}; ctx.appRoot/protectedDirs for backup_dir checks. `index.js` graceful shutdown (SIGINT/SIGTERM/SIGBREAK/SIGHUP, 3 s force).
 - `lib/` pure: time (nextLocalTime = first wall-clock occurrence, DST-aware), hours, settings (strict numbers: JSON number or digit string; OT int 1–168; company_name trimmed 1–80; announcement ≤200; isAbsoluteDir), auth, ip, csv, rateLimit, staticGuard (also blocks *.db/-wal/-shm/-journal/.sqlite).
@@ -33,6 +34,6 @@ Done / files touched (dirs only) / test result line / contract proposals / open 
 - `services/` DB logic (employees, entries, punch, reports, admins, sessions, store); `routes/` thin. '_'-keys hidden from loadSettings/API (`getInternal`).
 - Employees: `active:false` nulls pin_hmac+badge_id; PATCH pin/badge on inactive → 409 EMPLOYEE_INACTIVE.
 - Reports: timesheet flagged/open count by clock-in date in range; punches.csv Date = rounded clock-in date. `GET entries?flagged=1` w/o range → all flagged newest first.
-- Migrations 001_init, 002_audit_admin_fk, 003_holidays (backfill deactivated_at = latest employee.deactivate audit ts, else updated_at). jobs: autoClockout (every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler. `cli/reset-admin.js`.
+- Migrations 001_init, 002_audit_admin_fk, 003_holidays (backfill deactivated_at), 004_pto. jobs: autoClockout (every minute + startup), backup (VACUUM INTO, prune, catch-up), scheduler. `cli/reset-admin.js`.
 - Tests: `helpers/tz.js` first, `helpers/server.js` (temp dir, fake clock + fake mono, X-Test-IP). Sessions expire after 12 h fake time.
 - Extras beyond contract: booleans in JSON; entry.hours + punches.csv rounded; errors CANNOT_DELETE_SELF, DUPLICATE_USERNAME, BACKUP_FAILED(500).

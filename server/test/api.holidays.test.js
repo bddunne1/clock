@@ -111,7 +111,7 @@ test('timesheet: eligibility, 40 h holiday week → 0 OT + 8 holiday, per-day/we
   const a = byCode.A1;
   assert.deepEqual([a.regular, a.overtime, a.total, a.holiday, a.paid_total], [40, 0, 40, 8, 48]);
   assert.deepEqual(a.weeks.map((w) => [w.week_start, w.holiday, w.overtime]), [['2026-11-15', 0, 0], ['2026-11-22', 8, 0]]);
-  assert.deepEqual(a.weeks[1].days[4], { date: '2026-11-26', hours: 0, holiday_hours: 8, holiday_name: 'Thanksgiving' });
+  assert.deepEqual(a.weeks[1].days[4], { date: '2026-11-26', hours: 0, holiday_hours: 8, holiday_name: 'Thanksgiving', pto_hours: 0 });
   assert.deepEqual([byCode.C1.holiday, byCode.C1.paid_total], [0, 0]); // created after the holiday
   assert.equal(byCode.C1.weeks[1].days[4].holiday_name, null);
   assert.deepEqual([byCode.E1.holiday, byCode.E1.paid_total, byCode.E1.total], [8, 8, 0]);
@@ -142,7 +142,7 @@ test('timesheet: 36 h worked + 8 h holiday → 0 OT; holiday on period boundary;
   await c.post('/api/admin/holidays', { date: '2026-11-01', name: 'DST Sunday', hours: 8 });
   await add(ann.id, iso(2026, 11, 1, 0, 0), iso(2026, 11, 1, 8, 0)); // 9 real hours
   a = (await sheet(`start=2026-11-01&end=2026-11-07&employee_id=${ann.id}`)).employees[0];
-  assert.deepEqual(a.weeks[0].days[0], { date: '2026-11-01', hours: 9, holiday_hours: 8, holiday_name: 'DST Sunday' });
+  assert.deepEqual(a.weeks[0].days[0], { date: '2026-11-01', hours: 9, holiday_hours: 8, holiday_name: 'DST Sunday', pto_hours: 0 });
   assert.deepEqual([a.total, a.holiday, a.paid_total], [9, 8, 17]);
 });
 
@@ -151,10 +151,10 @@ test('payroll.csv: Holiday Hours column; Total = regular + OT + holiday', async 
   assert.equal(r.status, 200);
   assert.equal(
     r.data,
-    'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours\r\n' +
-    'A1,Ames,Ann,2026-11-15,2026-11-28,40.00,0.00,8.00,48.00\r\n' +
-    'C1,Cole,Cal,2026-11-15,2026-11-28,36.00,0.00,0.00,36.00\r\n' +
-    'E1,Earl,Eve,2026-11-15,2026-11-28,0.00,0.00,8.00,8.00\r\n',
+    'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,PTO Hours,Total Hours\r\n' +
+    'A1,Ames,Ann,2026-11-15,2026-11-28,40.00,0.00,8.00,0.00,48.00\r\n' +
+    'C1,Cole,Cal,2026-11-15,2026-11-28,36.00,0.00,0.00,0.00,36.00\r\n' +
+    'E1,Earl,Eve,2026-11-15,2026-11-28,0.00,0.00,8.00,0.00,8.00\r\n',
   );
 });
 

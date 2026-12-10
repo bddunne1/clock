@@ -7,6 +7,8 @@ const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(
 const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
 const at = (day, hh, mm) => { const d = pd(day); d.setHours(hh, mm, 0, 0); return d.toISOString(); };
 const r2 = (n) => Math.round(n * 100) / 100;
+import { createPto } from './mock-pto.mjs';
+
 const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } });
 
 export function createMock({ needsSetup = false, loggedIn = true, today = ds(new Date()) } = {}) {
@@ -43,7 +45,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     if (!S.holidays.some((x) => x.date === date)) S.holidays.push({ id: S.holidays.length + 1, date, name, hours: hrs });
   }
   S.holidays.sort((a, b) => a.date.localeCompare(b.date));
-  S.founders = founders;
+  S.founders = founders; S.lastStart = lastStart;
 
   // 3 weeks of history for employees 1–8, weekdays 8:00–16:30 with variation.
   let eid = 1;
@@ -78,7 +80,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
   const empName = (id) => { const e = S.employees.find((x) => x.id === id); return e ? `${e.first_name} ${e.last_name}` : '?'; };
   const hours = (en) => (en.clock_out ? r2((new Date(en.clock_out) - new Date(en.clock_in)) / 3600e3) : null);
   const outEntry = (en) => ({ ...en, employee_name: empName(en.employee_id), hours: hours(en) });
-  const outEmp = (e) => ({ ...e, clocked_in: S.entries.some((x) => x.employee_id === e.id && !x.clock_out && !x.deleted) });
+  const outEmp = (e) => ({ ...e, clocked_in: S.entries.some((x) => x.employee_id === e.id && !x.clock_out && !x.deleted), pto_balance: pto.balance(e.id) });
   const localDate = (iso) => ds(new Date(iso));
   const live = () => S.entries.filter((e) => !e.deleted);
   const audit = (action, entity, entity_id, before, after, reason) => S.audit.unshift({ id: S.audit.length + 10, ts: new Date().toISOString(), admin_id: S.me.id, action, entity, entity_id, before_json: before ? JSON.stringify(before) : null, after_json: after ? JSON.stringify(after) : null, reason: reason || null });
@@ -100,6 +102,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
 
   // Holiday eligibility (docs/API.md): created on/before the date and active that day.
   const eligible = (e, date) => localDate(e.created_at) <= date && (e.active ? true : e.deactivated_at ? localDate(e.deactivated_at) > date : false);
+  const pto = createPto({ S, today, addDays, pd, localDate, live, eligible, audit, nextId: () => S.nextId++ });
   function timesheet(start, end, empId) {
     const th = S.settings.ot_weekly_threshold_hours;
     const hols = S.holidays.filter((x) => x.date >= start && x.date <= end);
@@ -108,22 +111,24 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     for (const e of emps) {
       const ents = live().filter((x) => x.employee_id === e.id && localDate(x.clock_in) >= start && localDate(x.clock_in) <= end);
       const myHols = hols.filter((x) => eligible(e, x.date));
-      if (!ents.length && !myHols.length) continue;
+      const hasPto = S.pto.some((x) => x.employee_id === e.id && x.kind === 'use' && x.date >= start && x.date <= end);
+      if (!ents.length && !myHols.length && !hasPto) continue;
       const weeks = [];
       for (let ws = addDays(start, -((pd(start).getDay() - S.settings.week_start_day + 7) % 7)); ws <= end; ws = addDays(ws, 7)) {
         const days = Array.from({ length: 7 }, (_, i) => {
           const date = addDays(ws, i);
           const hrs = date < start || date > end ? 0 : ents.filter((x) => localDate(x.clock_in) === date).reduce((s, x) => s + (hours(x) || 0), 0);
           const hol = myHols.find((x) => x.date === date);
-          return { date, hours: r2(hrs), holiday_hours: hol ? hol.hours : 0, holiday_name: hol ? hol.name : null };
+          return { date, hours: r2(hrs), holiday_hours: hol ? hol.hours : 0, holiday_name: hol ? hol.name : null, pto_hours: date < start || date > end ? 0 : pto.useOn(e.id, date) };
         });
         const total = r2(days.reduce((s, d) => s + d.hours, 0));
         const holiday = r2(days.reduce((s, d) => s + d.holiday_hours, 0));
-        weeks.push({ week_start: ws, regular: Math.min(total, th), overtime: r2(Math.max(0, total - th)), holiday, total, days });
+        const ptoH = r2(days.reduce((s, d) => s + d.pto_hours, 0));
+        weeks.push({ week_start: ws, regular: Math.min(total, th), overtime: r2(Math.max(0, total - th)), holiday, pto: ptoH, total, days });
       }
       const sum = (k) => r2(weeks.reduce((s, w) => s + w[k], 0));
       list.push({ employee_id: e.id, employee_code: e.employee_code, name: `${e.last_name}, ${e.first_name}`, weeks, regular: sum('regular'), overtime: sum('overtime'), total: sum('total'),
-        holiday: sum('holiday'), paid_total: r2(sum('total') + sum('holiday')),
+        holiday: sum('holiday'), pto: sum('pto'), paid_total: r2(sum('total') + sum('holiday') + sum('pto')),
         entries: ents.map(outEntry), open_entries: ents.filter((x) => !x.clock_out).length, flagged_entries: ents.filter((x) => x.flagged).length });
     }
     list.sort((a, b) => a.name.localeCompare(b.name));
@@ -143,6 +148,8 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path.startsWith('/api/admin/') && !S.loggedIn) return err(401, 'UNAUTHENTICATED', 'Not logged in');
     if (path === '/api/admin/logout') { S.loggedIn = false; return { status: 204 }; }
+    const ptoRes = pto.handle(method, path, q, body);
+    if (ptoRes) return ptoRes;
     if (path === '/api/admin/me') return { body: { admin: S.me } };
     if (path === '/api/admin/dashboard') {
       const open = live().filter((x) => !x.clock_out);
@@ -213,7 +220,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path === '/api/admin/periods') return { body: { periods: periods(Number(q.count) || 8) } };
     if (path === '/api/admin/reports/timesheet') return { body: timesheet(q.start, q.end, q.employee_id) };
-    if (path === '/api/admin/export/payroll.csv') return { status: 200, contentType: 'text/csv', raw: 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours\nE1001,Garcia,Maria,2026-11-15,2026-11-28,72.00,0.00,8.00,80.00\n' };
+    if (path === '/api/admin/export/payroll.csv') return { status: 200, contentType: 'text/csv', raw: 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,PTO Hours,Total Hours\nE1001,Garcia,Maria,2026-11-15,2026-11-28,64.00,0.00,8.00,8.00,80.00\n' };
     if (path.startsWith('/api/admin/export/')) return { status: 200, contentType: 'text/csv', raw: 'Employee Code,Last Name\nE1001,Garcia\n' };
     if (path === '/api/admin/holidays' && method === 'GET') return { body: { holidays: S.holidays.filter((x) => !q.year || x.date.startsWith(`${q.year}-`)) } };
     if ((m = path.match(/^\/api\/admin\/holidays(?:\/(\d+))?$/))) {
