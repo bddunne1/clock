@@ -17,15 +17,15 @@ Build the manager web app per `docs/SPEC.md` §Admin, using `docs/API.md` (all n
 Done / views checked / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of admin/)
-- v2 "Night shift" design: sidebar (`aside#sidebar` inside `#app`, 3px --in bar), tables with row rules, titles in Big Shoulders.
-- Layout: `js/router.js` (hash routes + auth/setup guard; `placeFocus()` after render), `js/state.js`, `js/api.js` (friendly errors,
+- v2 "Night shift" design (sidebar, row-rule tables, Big Shoulders titles). Layout: `js/router.js` (hash routes + auth/setup guard; `placeFocus()` after render), `js/state.js`, `js/api.js` (friendly errors,
   401 → #/login, `downloadCsv`), `js/ui.js`, `js/time.js`, `js/entry-actions.js`, `js/employee-form.js` (scan: Enter/150 ms idle), `js/pto.js`.
 - ui.js: h(), fill(), table, modal (stack, focus trap, `#app.inert`, Esc closes top, focus returns, `wide`), `modalOpen()`, askReason,
   confirmBox, toast, `csvLink`, `authFrame`, `badge(text, kind)`, `clip()`, `select()` (3rd tuple = option title), `nameCell()`.
 - Long user text: `nameCell` → `.clamp`; selects use `clip()`; modal title clamps 3 lines. No page/table h-scroll at 1366/1024 with
   100-char names. Table column classes: `num`, `text`, `opt` (hidden <1180 px, also in print), `actions`, `name`, `code`, `msg`.
   At <1180: employees PIN col and timesheet flags col (`.ts-flags`, redundant with the review alert) are `opt`. admin.css is at 299 lines.
-- Holidays (P3.6): `#/holidays`, `views/holidays.js` (year select, add/edit modal, `#hol-err-<field>`, confirmBox delete).
+- Holidays (P3.6): `#/holidays`, `views/holidays.js` (year select, modal, `#hol-err-<field>`). Settings: INVALID_SETTING → `#err-<key>`;
+  announcement ≤200 + counter + preview. Employee form: inactive → badge/PIN locked.
 - PTO (P3.7): `js/pto.js` `ptoSection(emp)` appended to the employee *edit* modal (modal wide; not on create); balance `.pto-balance`,
   "Record PTO used" (`.pto-use`, date today, 8 h, step 0.25) / "Add / remove hours" (`.pto-add`, text input, parses +80/−16/−16),
   entries table (Used/Added/Removed, signed hours, Edit/Delete confirmBox). 409 PTO_WARNINGS → `.pto-warnings` list + `.pto-save-anyway`
@@ -33,7 +33,7 @@ Done / views checked / contract proposals / open issues.
   Employees list "PTO left" (`td.pto-col`, `.pto-neg` = --alert).
 - Timesheets: regular/OT/total = worked; summary Holiday + PTO + "Paid total" (`paid_total`, fallback total+holiday+pto); week grid
   Holiday/PTO/Paid cols, `tr.ts-hol-row`, `tr.ts-pto-row`, `th.hol`/`th.pto`; period line adds holiday + PTO. Exports note mentions PTO Hours.
-- Settings: announcement ≤200 + counter + preview; 400 INVALID_SETTING `field` → `#err-<key>`. Employee form: inactive → badge/PIN locked.
 - Tests: `node admin/test/smoke.mjs [outDir]` (95 checks; PTO in `test/smoke-pto.mjs` on a fresh mock; mock PTO in `test/mock-pto.mjs`:
-  Garcia +80/−8 used in last full period, Johnson −4). `node admin/test/e2e-real.mjs` (46 checks, real server; payroll header has PTO
-  Hours; no PTO UI flows yet → add after backend lands). QA: `TZ=America/Chicago node e2e/qa2-ui.e2e.mjs`.
+  Garcia +80/−8 used in last full period, Johnson −4). `node admin/test/e2e-real.mjs` (~66 checks, real server, ~4 min; step 7b = PTO
+  on Chen: +40, use today → HOLIDAY/WORKED warnings, use on yesterday/tomorrow, −50 → Save anyway, edit, delete, audit; step 8 checks
+  timesheet + payroll.csv PTO Hours). QA: `TZ=America/Chicago node e2e/qa2-ui.e2e.mjs`.

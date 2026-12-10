@@ -1,6 +1,6 @@
 // End-to-end test of the admin SPA against the REAL backend (node server/src/index.js).
 // Fresh temp data dir + random free port; drives the UI with Playwright; cleans up after itself.
-// Usage: node admin/test/e2e-real.mjs [screenshotDir]   (takes ~1.5 min: waits for the auto clock-out tick)
+// Usage: node admin/test/e2e-real.mjs [screenshotDir]   (takes ~4 min: waits for the auto clock-out tick)
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, readFile, mkdir } from 'node:fs/promises';
@@ -232,9 +232,55 @@ async function main() {
   await page.keyboard.press('Escape');
   await shot('e2e-07-holidays');
 
-  // 8. Timesheets (current period) + CSV downloads via the UI
+  // 7b. PTO bank on Cara Chen (P3.7): add, record use, negative → warning → Save anyway, edit, delete, list column
   const periods = (await api('GET', '/admin/periods?count=2')).body.periods;
   const cur = periods.find((p) => p.current);
+  const tomorrow = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
+  const ptoDay = yest >= cur.start ? yest : tomorrow; // in the current period, no punches, not the holiday
+  const C = emp.Chen.id;
+  const ptoForm = '.modal:has(#pto-date)';
+  const ptoBal = () => page.textContent('.modal .pto-balance .pto-bal');
+  const ptoSave = async () => { await page.click(`${ptoForm} .modal-actions .btn-primary`); await settle(); };
+  const chenRow = () => page.locator('#view tbody tr', { hasText: 'Chen' });
+  await go('employees');
+  check((await page.locator('#view thead th').allTextContents()).includes('PTO left') && (await chenRow().locator('td.pto-col').textContent()) === '0 h', 'Employees: PTO left column (0 h for a new employee)');
+  await chenRow().locator('text=Edit').click(); await settle();
+  check(await page.isVisible('.modal .pto-section') && (await ptoBal()) === '0 h' && await page.isVisible('.modal .pto-list tr.empty'), 'employee modal: PTO section, 0 h, no entries');
+  await page.click('.modal .pto-add');
+  await page.fill('#pto-hours', '+40'); await page.fill('#pto-note', 'e2e annual grant');
+  await ptoSave();
+  check(!(await page.isVisible(ptoForm)) && (await ptoBal()) === '40 h' && await page.isVisible('.modal .pto-list tr:has-text("Added")'), 'add +40 hours → 40 h, listed as Added');
+  await page.click('.modal .pto-use');
+  check(await page.inputValue('#pto-date') === todayStr && await page.inputValue('#pto-hours') === '8', 'record PTO used defaults: today, 8 h');
+  await ptoSave(); // today: holiday + worked (auto-closed entry) → warnings, nothing saved
+  const codes = await page.locator('.pto-warnings li').evaluateAll((l) => l.map((x) => x.dataset.code));
+  check(codes.includes('HOLIDAY') && codes.includes('WORKED') && (await api('GET', `/admin/employees/${C}/pto`)).body.entries.length === 1, `real 409 PTO_WARNINGS shown, nothing saved (${codes})`);
+  await page.fill('#pto-date', ptoDay); await page.fill('#pto-note', 'e2e vacation');
+  check(!(await page.isVisible('.pto-warnings')), 'warnings hide when the entry is changed');
+  await ptoSave();
+  check(!(await page.isVisible(ptoForm)) && (await ptoBal()) === '32 h' && await page.isVisible('.modal .pto-list tr:has-text("e2e vacation")'), `record PTO used on ${ptoDay} → 32 h`);
+  await page.click('.modal .pto-add');
+  await page.fill('#pto-hours', '−50'); await page.fill('#pto-note', 'e2e expired');
+  await ptoSave();
+  check(await page.isVisible('.pto-warnings li[data-code=NEGATIVE_BALANCE]'), 'removing 50 h warns NEGATIVE_BALANCE');
+  await page.click('.pto-save-anyway'); await settle();
+  check(!(await page.isVisible(ptoForm)) && (await ptoBal()) === '−18 h' && await page.isVisible('.modal .pto-balance .pto-neg')
+    && await page.isVisible('.modal .pto-list tr:has-text("Removed")'), 'Save anyway saves −50 → −18 h in the danger color, listed as Removed');
+  await shot('e2e-08-pto');
+  await page.locator('.modal .pto-list tr', { hasText: 'e2e expired' }).locator('text=Edit').click();
+  check(await page.inputValue('#pto-hours') === '−50', 'edit form shows signed hours');
+  await page.fill('#pto-hours', '-20'); await ptoSave();
+  check(!(await page.isVisible(ptoForm)) && (await ptoBal()) === '12 h', 'edit −50 → −20 → 12 h');
+  await page.locator('.modal .pto-list tr', { hasText: 'e2e expired' }).locator('text=Delete').click();
+  await page.click('.modal:has-text("Delete PTO entry") .modal-actions .btn-danger'); await settle();
+  const chenPto = (await api('GET', `/admin/employees/${C}/pto`)).body;
+  check((await ptoBal()) === '32 h' && chenPto.balance === 32 && chenPto.entries.length === 2, 'delete after confirm → 32 h');
+  await page.keyboard.press('Escape'); await settle();
+  check((await chenRow().locator('td.pto-col').textContent()) === '32 h', 'closing the modal refreshes PTO left (32 h)');
+  const ptoAudit = (await api('GET', '/admin/audit?entity=pto&limit=50')).body.items.map((a) => a.action);
+  check(['pto.create', 'pto.update', 'pto.delete'].every((a) => ptoAudit.includes(a)), `PTO changes are audited (${[...new Set(ptoAudit)]})`);
+
+  // 8. Timesheets (current period) + CSV downloads via the UI
   await go('timesheets');
   const anaRow = (await page.locator('.ts-summary tbody tr:has-text("Alvarez") td').allTextContents()).join(' ');
   const expectA = yest >= cur.start ? '8.50' : '0.00';
@@ -252,6 +298,15 @@ async function main() {
   check(payroll && payroll.split(/\r?\n/)[0] === PAYROLL_HDR, 'payroll.csv downloaded with the documented header');
   const anaCsv = payroll && payroll.split(/\r?\n/).find((l) => /Alvarez,Ana/.test(l));
   check(anaCsv && anaCsv.split(',').at(-3) === '7.50' && anaCsv.split(',').at(-2) === '0.00' && anaCsv.split(',').at(-1) === paidA, `payroll.csv: Alvarez Holiday Hours 7.50, PTO 0.00, Total ${paidA} (${anaCsv})`);
+  const tsChen = (await api('GET', `/admin/reports/timesheet?start=${cur.start}&end=${cur.end}`)).body.employees.find((e) => e.employee_id === C);
+  const r2 = (n) => Math.round(n * 100) / 100;
+  check(tsChen && tsChen.pto === 8 && tsChen.paid_total === r2(tsChen.regular + tsChen.overtime + tsChen.holiday + 8), `API timesheet: Chen pto 8, paid_total includes it (${tsChen && tsChen.paid_total})`);
+  const chenCells = await page.locator('.ts-summary tbody tr', { hasText: 'Chen' }).locator('td.num').allTextContents();
+  const chenSec = page.locator(`#emp-${C}`);
+  check(chenCells.at(-2) === '8.00' && chenCells.at(-1) === tsChen.paid_total.toFixed(2) && await chenSec.locator('tr.ts-pto-row td.num', { hasText: '8.00' }).count() === 1
+    && (await chenSec.locator('.ts-emp-total').textContent()).includes('8.00 PTO'), `timesheet: Chen PTO 8.00 (summary, daily row, period total), paid ${chenCells.at(-1)}`);
+  const chenCsv = payroll && payroll.split(/\r?\n/).find((l) => /Chen,Cara/.test(l));
+  check(chenCsv && chenCsv.split(',').at(-2) === '8.00' && chenCsv.split(',').at(-1) === tsChen.paid_total.toFixed(2), `payroll.csv: Chen PTO Hours 8.00, Total ${tsChen.paid_total.toFixed(2)} (${chenCsv})`);
   const punches = await download('.page-actions >> text=Export punches CSV');
   check(punches && punches.split(/\r?\n/)[0] === PUNCHES_HDR, 'punches.csv downloaded with the documented header');
 
