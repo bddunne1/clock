@@ -24,8 +24,8 @@ export function ptoBalance(n, tag = 'span') {
 
 const TYPE = (x) => (x.kind === 'use' ? 'Used' : Number(x.hours) < 0 ? 'Removed' : 'Added');
 const effect = (x) => (x.kind === 'use' ? -Math.abs(Number(x.hours)) : Number(x.hours));
-/** Parse "+80", "-16", "−16", "7,5" → number (NaN if not a number). */
-const parseSigned = (s) => { const t = String(s).trim().replace(/^−/, '-').replace(',', '.'); return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN; };
+/** Parse "+80", "-16", "−16", "7.5" → number; anything else (commas, spaces, letters) → NaN. Never guess. */
+const parseSigned = (s) => { const t = String(s).trim().replace(/^−/, '-'); return /^[+-]?(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : NaN; };
 
 /** Add/edit one PTO row. kind: 'use' | 'add'. Resolves with the API response, or null if cancelled. */
 function ptoForm(emp, kind, entry = null) {
@@ -61,6 +61,7 @@ function ptoForm(emp, kind, entry = null) {
     const h0 = isUse ? (hours.value === '' ? NaN : Number(hours.value)) : parseSigned(hours.value);
     const body = { date: date.value, hours: h0, note: note.value.trim() || null };
     if (!body.date) return showErr('date', 'Choose the date.');
+    if (isUse ? hours.validity.badInput : hours.value.trim() !== '' && Number.isNaN(body.hours)) return showErr('hours', `Use digits only, e.g. ${isUse ? '8' : '1000'} or 7.5.`);
     if (!Number.isFinite(body.hours)) return showErr('hours', isUse ? 'Enter the hours taken, for example 8.' : 'Enter hours with a sign, for example +80 or −16.');
     if (!isUse && body.hours === 0) return showErr('hours', 'Enter a number other than 0.');
     if (entry) {

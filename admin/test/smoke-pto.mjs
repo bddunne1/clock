@@ -47,6 +47,12 @@ export async function ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN }
   // Add / remove hours: invalid quarter hours inline, then −16 (typographic minus parsed)
   await page.click('.modal .pto-add');
   check(await page.isVisible('.modal .hint:has-text("+80 annual grant")'), 'add/remove form shows the +80 / −16 helper');
+  const nPost = calls('POST', /\/pto$/).length;
+  for (const bad of ['+1,000', '7,5', '1 000', '8h']) {
+    await page.fill('#pto-hours', bad);
+    await page.click('.modal:has(#pto-date) .modal-actions .btn-primary'); await settle(page);
+    check(await page.isVisible('#pto-err-hours:has-text("Use digits only")') && calls('POST', /\/pto$/).length === nPost, `"${bad}" is rejected on the hours field, nothing sent (QA BUG-1)`);
+  }
   await page.fill('#pto-hours', '0.3');
   await page.click('.modal:has(#pto-date) .modal-actions .btn-primary'); await settle(page);
   check(await page.isVisible('#pto-err-hours:has-text("quarter hours")') && await page.evaluate(() => document.activeElement.id === 'pto-hours'), '400 INVALID_PTO shown on the hours field');

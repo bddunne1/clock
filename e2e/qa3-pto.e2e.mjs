@@ -214,7 +214,7 @@ try {
     await top().getByRole('button', { name: 'Save hours' }).click();
     await p.waitForTimeout(800);
     const inaBal = (await api('GET', `/api/admin/employees/${ina.id}/pto`)).data.balance;
-    check(inaBal !== -1.5, `"+1,000" in Add/remove hours is not silently saved as +1 h (balance ${inaBal})`, 'BUG-1');
+    check(inaBal !== -1.5, `"+1,000" in Add/remove hours is not silently saved as +1 h (balance ${inaBal})`);
     if (await modalCount() > 1) await p.keyboard.press('Escape');
     // Edit a use row: move it to a holiday → HOLIDAY warning on PATCH → Save anyway
     const useRow = sec.locator('tr.pto-row.pto-use').first();
