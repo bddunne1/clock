@@ -20,7 +20,7 @@ const check = (cond, msg) => { if (!cond) problems.push(msg); console.log(`${con
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ymd = (d) => d.toLocaleDateString('sv-SE');
 const hm = (d) => d.toTimeString().slice(0, 5);
-const PAYROLL_HDR = 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,Total Hours';
+const PAYROLL_HDR = 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,PTO Hours,Total Hours';
 const PUNCHES_HDR = 'Employee Code,Last Name,First Name,Date,Clock In,Clock Out,Hours,In Source,Out Source,Auto Closed,Flagged';
 
 const freePort = () => new Promise((res, rej) => {
@@ -251,7 +251,7 @@ async function main() {
   const payroll = await download('.page-actions >> text=Export payroll CSV');
   check(payroll && payroll.split(/\r?\n/)[0] === PAYROLL_HDR, 'payroll.csv downloaded with the documented header');
   const anaCsv = payroll && payroll.split(/\r?\n/).find((l) => /Alvarez,Ana/.test(l));
-  check(anaCsv && anaCsv.split(',').at(-2) === '7.50' && anaCsv.split(',').at(-1) === paidA, `payroll.csv: Alvarez Holiday Hours 7.50, Total ${paidA} (${anaCsv})`);
+  check(anaCsv && anaCsv.split(',').at(-3) === '7.50' && anaCsv.split(',').at(-2) === '0.00' && anaCsv.split(',').at(-1) === paidA, `payroll.csv: Alvarez Holiday Hours 7.50, PTO 0.00, Total ${paidA} (${anaCsv})`);
   const punches = await download('.page-actions >> text=Export punches CSV');
   check(punches && punches.split(/\r?\n/)[0] === PUNCHES_HDR, 'punches.csv downloaded with the documented header');
 
