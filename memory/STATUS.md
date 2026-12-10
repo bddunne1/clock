@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-01 · Session 1 (holidays done)
+Updated: 2026-12-10 · Session 2 (PTO)
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -10,9 +10,11 @@ Updated: 2026-12-01 · Session 1 (holidays done)
 - [x] P3 QA: round 1 (8 bugs) + round 2 (10 bugs) all fixed; tests are regression guards
 - [x] P3.5 Leftovers: kiosk announcement 3 lines; company_name ≤ 80
 - [x] P3.6 Holidays: calendar, paid hours for active staff (not in OT), payroll CSV Holiday Hours, kiosk line
+- [ ] P3.7 PTO bank: contract written (API.md "PTO bank", SCHEMA 004_pto) → backend → admin-ui → qa
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
+P3.7 PTO build. Then resume P4.
 Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output first. Remind: payroll import mapping needs the new Holiday Hours column.
 
 ## Backlog

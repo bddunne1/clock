@@ -82,3 +82,20 @@ Entry object: `{ id, employee_id, employee_name, clock_in, clock_out|null, in_so
 - `GET /api/kiosk/status` adds `holiday: { name } | null` for today's local date.
 - Employee object adds `deactivated_at`.
 - Details (agreed): per-day `holiday_hours` is 0 when unpaid; `holiday_name` non-null only when that employee is paid. Timesheet and payroll.csv include inactive employees owed holiday pay in range. Holiday `hours` accepts a number or numeric string; dates 2000–2100; `?year=` 4 digits else 400 `BAD_REQUEST`; optional `reason` goes to the audit row.
+
+## PTO bank (added 2026-12-10)
+PTO entry object: `{ id, employee_id, kind: 'add'|'use', date, hours, note|null, created_by_username|null, created_at, updated_at }`. Balances are numbers rounded to 2 decimals.
+- Employee object gains `pto_balance` (list and detail).
+- `GET /api/admin/employees/:id/pto` → `{ balance, entries }` sorted date desc, then id desc. 404 `NOT_FOUND` for unknown employee.
+- `POST /api/admin/employees/:id/pto` `{ kind, date, hours, note?, confirm?, reason? }` → 201 `{ pto_entry, balance, warnings }`. Allowed for inactive employees too.
+- `PATCH /api/admin/pto/:id` `{ date?, hours?, note?, confirm?, reason? }` (kind cannot change → 400 `INVALID_PTO` field `kind`) → `{ pto_entry, balance, warnings }`.
+- `DELETE /api/admin/pto/:id` → 204 (no warnings check). All three audited: entity `pto`, actions `pto.create|pto.update|pto.delete`, before/after JSON, optional `reason`.
+- Validation → 400 `INVALID_PTO` with `field`: `kind` ∈ add|use; `date` real YYYY-MM-DD in 2000–2100; `hours` number or numeric string, multiple of 0.25, use 0.25–24, add nonzero within −2000..2000; `note` ≤200 chars after trim (empty → null); combined `use` hours for one employee on one date ≤ 24.
+- **Warnings (warn, then allow):** computed for the row as it would be saved. If any apply and `confirm` is not `true` → 409 `PTO_WARNINGS` `{ error, warnings }` and nothing is saved; resend with `confirm:true` to save (response repeats `warnings`). Each warning `{ code, message }`:
+  - `NEGATIVE_BALANCE`: the change lowers the balance and the resulting balance < 0.
+  - `HOLIDAY` (use only): the employee is paid a holiday on that date (holiday eligibility rule).
+  - `WORKED` (use only): the employee has a non-deleted time entry whose clock-in local date is that date.
+  - `SAME_DAY` (use only): the employee already has another `use` row on that date.
+- **PTO hours are paid but never count toward the weekly OT threshold** (same as holidays). Only `kind='use'` rows are paid; `add` rows only change the balance.
+- Timesheet additions: per day `pto_hours` (sum of use rows that date, 0 if none); per week `pto`; per employee `pto` (period total); `paid_total = regular + overtime + holiday + pto`. Employees (including inactive) with PTO use in range are included.
+- payroll.csv columns become: `Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,PTO Hours,Total Hours`, Total = Regular + Overtime + Holiday + PTO. Inactive employees with PTO use in range are included. punches.csv and kiosk unchanged (balances are admin-only).

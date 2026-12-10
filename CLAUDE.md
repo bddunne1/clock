@@ -27,4 +27,4 @@ Front-office time clock for a 15–50 person office. Windows PC kiosk, RFID badg
 Node.js 22.13+/24 LTS · Express 5 · built-in `node:sqlite` (no native deps) · vanilla HTML/CSS/ES modules (no build step) · `node:test` for tests · `crypto.scrypt` for hashes · Edge `--kiosk` on Windows · app runs as a Windows service.
 
 ## Git
-Branch `claude/zealous-ptolemy-g7an5z`. Commit after each agent task passes tests.
+Branch: the one the session names (currently `claude/eager-goodall-huw0s5`). Commit after each agent task passes tests.

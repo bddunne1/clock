@@ -24,6 +24,7 @@
 - Timesheets: pick pay period (biweekly) → per employee per week: total, regular, OT; daily breakdown; printable view.
 - Export: payroll CSV for a period; detailed punches CSV for a date range.
 - Settings: company name, announcement, week start day, pay-period anchor date, OT threshold (40), rounding (none/5/6/15), auto clock-out time, kiosk confirmation seconds, backup folder + time + copies to keep, kiosk allowed IPs.
+- PTO bank (hours): Employees list shows each employee's PTO balance (negative in red). Employee page has a PTO section: balance, "Record PTO used" (date, hours, note) and "Add / remove hours" (date, ± hours, note; e.g. annual grant, starting balance, expired hours), and a list of entries with Edit/Delete. Warnings (negative balance, holiday, worked that day, PTO already that day) ask "Save anyway?". Timesheets show PTO hours per day/week/period; PTO is paid, not counted toward OT; payroll CSV has a PTO Hours column.
 - Audit log viewer. Admin users management (add/remove admins, change password).
 
 ## Business rules
