@@ -18,7 +18,7 @@ Updated: 2026-12-10 · Session 3: PTO bank merged onto practical-knuth (branch e
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Merge done (test:all green, 327). Build PunchClock-Setup-0.1.1.exe, hand to user. Then P4.
+Setup 0.1.1 built 12-10 (sha256 ccf9e4c0…e958, 124 MiB) and sent with notes; user publishes the GitHub release (blocked for this session). Next: user installs over 0.1.0, enters starting PTO balances; user should change GitHub default branch off zealous-ptolemy. Then P4.
 Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe && npm run build:desktop && npm run installer`; unsigned → SmartScreen/Smart App Control). First try: user ran exe inside zip → nothing. Payroll: totals typed into Paychex from the Excel timesheet (Exports page). Backups → Kiosk user's OneDrive folder (decided).
 
 ## Backlog
