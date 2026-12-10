@@ -13,7 +13,7 @@
     "dev": "node --no-warnings=ExperimentalWarning --watch-path=server/src server/src/index.js",
     "test": "node --no-warnings=ExperimentalWarning --test \"server/test/**/*.test.js\" \"kiosk/test/*.test.mjs\"",
     "test:ui": "node kiosk/test/e2e-mock.cjs && node admin/test/smoke.mjs",
-    "e2e": "node e2e/qa-xss.e2e.mjs && node e2e/qa2-ui.e2e.mjs",
+    "e2e": "node e2e/qa-xss.e2e.mjs && node e2e/qa2-ui.e2e.mjs && node e2e/qa3-pto.e2e.mjs",
     "reset-admin": "node --no-warnings=ExperimentalWarning server/src/cli/reset-admin.js",
     "test:real": "node kiosk/test/e2e-real.cjs /tmp/kiosk-real-shots && node admin/test/e2e-real.mjs && npm run e2e",
     "test:all": "npm test && npm run test:ui && npm run test:real"
