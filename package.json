@@ -1,7 +1,7 @@
 {
   "name": "punchclock",
   "version": "0.1.1",
-  "description": "Front-office time clock kiosk: RFID badge + PIN punches, timesheets, payroll CSV export.",
+  "description": "Front-office time clock kiosk: RFID badge + PIN punches, timesheets, PTO bank, Excel timesheet export.",
   "private": true,
   "type": "module",
   "main": "server/src/index.js",
@@ -11,14 +11,27 @@
   "scripts": {
     "start": "node --no-warnings=ExperimentalWarning server/src/index.js",
     "dev": "node --no-warnings=ExperimentalWarning --watch-path=server/src server/src/index.js",
-    "test": "node --no-warnings=ExperimentalWarning --test \"server/test/**/*.test.js\" \"kiosk/test/*.test.mjs\"",
+    "test": "node --no-warnings=ExperimentalWarning --test \"server/test/**/*.test.js\" \"kiosk/test/*.test.mjs\" \"desktop/test/*.test.cjs\"",
     "test:ui": "node kiosk/test/e2e-mock.cjs && node admin/test/smoke.mjs",
     "e2e": "node e2e/qa-xss.e2e.mjs && node e2e/qa2-ui.e2e.mjs && node e2e/qa3-pto.e2e.mjs",
     "reset-admin": "node --no-warnings=ExperimentalWarning server/src/cli/reset-admin.js",
+    "build:exe": "node build/build-exe.mjs",
+    "test:exe": "node build/smoke-exe.mjs",
     "test:real": "node kiosk/test/e2e-real.cjs /tmp/kiosk-real-shots && node admin/test/e2e-real.mjs && npm run e2e",
-    "test:all": "npm test && npm run test:ui && npm run test:real"
+    "test:all": "npm test && npm run test:ui && npm run test:real",
+    "package": "node deploy/package-release.mjs",
+    "build:desktop": "node desktop/build.mjs",
+    "test:desktop": "node desktop/build.mjs --target linux-x64 && xvfb-run -a -s \"-screen 0 1920x1080x24\" node desktop/test/desktop.e2e.cjs",
+    "installer": "node deploy/build-installer.mjs"
   },
   "dependencies": {
     "express": "^5.1.0"
+  },
+  "devDependencies": {
+    "@electron/asar": "4.3.4",
+    "@electron/fuses": "2.1.3",
+    "esbuild": "0.28.2",
+    "postject": "1.0.0-alpha.6",
+    "resedit": "3.1.1"
   }
 }

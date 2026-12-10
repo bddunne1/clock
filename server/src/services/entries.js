@@ -2,13 +2,14 @@
 import { tx } from '../db/index.js';
 import { entryHours } from '../lib/hours.js';
 import { toIso, localRangeToIso, isYmd } from '../lib/time.js';
-import { audit, loadSettings } from './store.js';
+import { audit } from './store.js';
 import { fail, badRequest, requireReason } from './http.js';
 
 const SELECT = `SELECT t.*, e.first_name, e.last_name, e.employee_code FROM time_entries t
   JOIN employees e ON e.id = t.employee_id`;
 
-export function serializeEntry(r, rounding = 0) {
+/** API entry. `hours` = punched (raw) hours; pay rules apply only in reports/exports/hours_today. */
+export function serializeEntry(r) {
   return {
     id: r.id,
     employee_id: r.employee_id,
@@ -20,7 +21,7 @@ export function serializeEntry(r, rounding = 0) {
     auto_closed: !!r.auto_closed,
     flagged: !!r.flagged,
     flag_reason: r.flag_reason,
-    hours: entryHours(r, rounding),
+    hours: entryHours(r),
   };
 }
 
@@ -45,11 +46,10 @@ export function listEntries(db, query) {
   const { from, to } = query;
   if ((from && !isYmd(from)) || (to && !isYmd(to))) badRequest('from/to must be dates YYYY-MM-DD');
   const employeeId = query.employee_id ? Number(query.employee_id) : null;
-  const rounding = loadSettings(db).rounding_minutes;
   const flagged = query.flagged === '1' || query.flagged === 'true';
   // The review queue (flagged, no range) lists every flagged entry, newest first.
   const newestFirst = flagged && !from && !to;
-  return queryEntryRows(db, { from, to, employeeId, flagged, newestFirst }).map((r) => serializeEntry(r, rounding));
+  return queryEntryRows(db, { from, to, employeeId, flagged, newestFirst }).map((r) => serializeEntry(r));
 }
 
 function getRow(db, id) {
@@ -59,7 +59,7 @@ function getRow(db, id) {
 }
 
 export function getEntry(db, id) {
-  return serializeEntry(getRow(db, id), loadSettings(db).rounding_minutes);
+  return serializeEntry(getRow(db, id));
 }
 
 /** Validate a proposed interval for employeeId (excluding entry selfId). */

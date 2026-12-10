@@ -1,7 +1,9 @@
 import './helpers/tz.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { round2, roundedInterval, entryHours, splitByLocalDay, msByDay, splitOvertime, summarize, hoursOnDate } from '../src/lib/hours.js';
+import { round2, entryHours, splitByLocalDay, msByDay, splitOvertime, summarize, hoursOnDate } from '../src/lib/hours.js';
+
+const RULES = { close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6 };
 
 const L = (y, mo, d, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s).toISOString();
 const E = (a, b) => ({ clock_in: a, clock_out: b });
@@ -13,20 +15,12 @@ test('round2', () => {
   assert.equal(round2(1 / 3), 0.33);
 });
 
-test('entryHours raw and rounded; open → null', () => {
+test('entryHours: raw punched hours; open → null; never negative', () => {
   const e = E(L(2026, 11, 30, 8, 7, 30), L(2026, 11, 30, 16, 52, 29));
-  assert.equal(entryHours(e, 0), 8.75); // 8h44m59s → 8.75
-  assert.equal(entryHours(e, 15), 8.5); // 08:15 → 16:45
-  assert.equal(entryHours(E(L(2026, 11, 30, 8), null), 15), null);
-  // rounding never alters stored values
-  assert.equal(e.clock_in, L(2026, 11, 30, 8, 7, 30));
-});
-
-test('very short punch rounds to zero, never negative', () => {
-  const e = E(L(2026, 11, 30, 8, 7, 31), L(2026, 11, 30, 8, 7, 40));
-  assert.equal(entryHours(e, 15), 0);
-  const iv = roundedInterval(e, 15);
-  assert.ok(iv.end >= iv.start);
+  assert.equal(entryHours(e), 8.75); // 8h44m59s → 8.75
+  assert.equal(entryHours(E(L(2026, 11, 30, 8), null)), null);
+  assert.equal(entryHours(E(L(2026, 11, 30, 8, 7, 31), L(2026, 11, 30, 8, 7, 40))), 0);
+  assert.equal(e.clock_in, L(2026, 11, 30, 8, 7, 30)); // stored values untouched
 });
 
 test('splitByLocalDay: same day, across midnight, multi-day', () => {
@@ -58,11 +52,6 @@ test('DST fall back: overnight shift is one hour longer in real time', () => {
   assert.equal(msByDay([E(L(2026, 11, 1, 0), L(2026, 11, 2, 0))]).get('2026-11-01') / H, 25);
 });
 
-test('rounding with 6-minute increments over DST fall-back', () => {
-  // 00:58 CDT → 03:02 CST = 3h04m real; rounded 01:00 CDT → 03:00 CST = 3h
-  assert.equal(entryHours(E(L(2026, 11, 1, 0, 58), L(2026, 11, 1, 3, 2)), 6), 3);
-});
-
 test('splitOvertime', () => {
   assert.deepEqual(splitOvertime(38.5, 40), { regular: 38.5, overtime: 0, total: 38.5 });
   assert.deepEqual(splitOvertime(40, 40), { regular: 40, overtime: 0, total: 40 });
@@ -90,8 +79,9 @@ test('summarize: biweekly period with OT in one week only', () => {
     ['2026-11-22', 40, 0, 40],
   ]);
   assert.equal(s.weeks[0].days.length, 7);
-  assert.deepEqual(s.weeks[0].days[0], { date: '2026-11-15', hours: 0, holiday_hours: 0, holiday_name: null, pto_hours: 0 });
-  assert.deepEqual(s.weeks[0].days[1], { date: '2026-11-16', hours: 9, holiday_hours: 0, holiday_name: null, pto_hours: 0 });
+  const raw = { punched_hours: 9, lunch_deducted_minutes: 0, clock_out_rounded: null };
+  assert.deepEqual(s.weeks[0].days[0], { date: '2026-11-15', hours: 0, ...raw, punched_hours: 0, holiday_hours: 0, holiday_name: null, pto_hours: 0 });
+  assert.deepEqual(s.weeks[0].days[1], { date: '2026-11-16', hours: 9, ...raw, holiday_hours: 0, holiday_name: null, pto_hours: 0 });
   assert.deepEqual([s.regular, s.overtime, s.total], [80, 5, 85]);
   assert.equal(s.open_entries, 0);
 });
@@ -139,16 +129,22 @@ test('summarize: partial range not aligned to week start', () => {
   assert.equal(s.total, 16);
 });
 
-test('summarize: rounding applied to every punch before splitting', () => {
-  // 5 days 07:53 → 16:07 raw (8h14m); rounded to 15 min → 08:00 → 16:00 (8h)
+test('summarize: pay rules applied before OT; rules null = raw', () => {
+  // Mon–Thu 08:00 → 17:12 (9h12m): out → 17:00, 9 h − 30 min lunch = 8.5; Fri 08:00 → 14:26: out → 14:20 = 6h20m.
   const entries = [];
-  for (let i = 0; i < 5; i++) entries.push(E(L(2026, 11, 16 + i, 7, 53), L(2026, 11, 16 + i, 16, 7)));
-  const raw = summarize({ entries, start: '2026-11-15', end: '2026-11-21', rounding: 0 });
-  const r15 = summarize({ entries, start: '2026-11-15', end: '2026-11-21', rounding: 15 });
-  assert.equal(raw.total, round2((5 * (8 * 60 + 14)) / 60)); // 41.17
-  assert.equal(r15.total, 40); // 08:00 → 16:00 each day
+  for (let i = 0; i < 4; i++) entries.push(E(L(2026, 11, 16 + i, 8), L(2026, 11, 16 + i, 17, 12)));
+  entries.push(E(L(2026, 11, 20, 8), L(2026, 11, 20, 14, 26)));
+  const raw = summarize({ entries, start: '2026-11-15', end: '2026-11-21', rules: null });
+  const paid = summarize({ entries, start: '2026-11-15', end: '2026-11-21', rules: RULES });
+  assert.equal(raw.total, round2((4 * (9 * 60 + 12) + 6 * 60 + 26) / 60)); // 43.23
   assert.equal(raw.overtime, round2(raw.total - 40));
-  assert.equal(r15.overtime, 0);
+  assert.deepEqual([paid.total, paid.regular, paid.overtime], [40.33, 40, 0.33]); // 34 + 6h20m
+  assert.deepEqual(paid.weeks[0].days[1], {
+    date: '2026-11-16', hours: 8.5, punched_hours: 9.2, lunch_deducted_minutes: 30,
+    clock_out_rounded: { entry_id: null, from: L(2026, 11, 16, 17, 12), to: L(2026, 11, 16, 17) },
+    holiday_hours: 0, holiday_name: null, pto_hours: 0,
+  });
+  assert.equal(paid.paidOut.get(entries[4]), L(2026, 11, 20, 14, 20));
 });
 
 test('summarize: DST week totals use real elapsed time', () => {
@@ -166,9 +162,11 @@ test('custom OT threshold', () => {
   assert.deepEqual([s.regular, s.overtime, s.total], [37.5, 2.5, 40]);
 });
 
-test('hoursOnDate', () => {
+test('hoursOnDate (raw and with pay rules)', () => {
   const entries = [E(L(2026, 11, 29, 22), L(2026, 11, 30, 2)), E(L(2026, 11, 30, 8), L(2026, 11, 30, 12, 30))];
   assert.equal(hoursOnDate(entries, '2026-11-30'), 6.5);
+  assert.equal(hoursOnDate(entries, '2026-11-30', RULES), 6.5); // Mon's own day: 4.5 h worked → no lunch
+  assert.equal(hoursOnDate([E(L(2026, 11, 30, 8), L(2026, 11, 30, 17, 5))], '2026-11-30', RULES), 8.5);
   assert.equal(hoursOnDate(entries, '2026-11-29'), 2);
   assert.equal(hoursOnDate(entries, '2026-12-01'), 0);
 });

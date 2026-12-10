@@ -22,9 +22,10 @@ Front-office time clock for a 15–50 person office. Windows PC kiosk, RFID badg
 | admin-ui | `admin/` | `admin/CLAUDE.md` |
 | qa | `server/test/`, e2e | `server/test/CLAUDE.md` |
 | deploy | `deploy/` | `deploy/CLAUDE.md` |
+| desktop | `desktop/` | `desktop/CLAUDE.md` |
 
 ## Stack (decided)
-Node.js 22.13+/24 LTS · Express 5 · built-in `node:sqlite` (no native deps) · vanilla HTML/CSS/ES modules (no build step) · `node:test` for tests · `crypto.scrypt` for hashes · Edge `--kiosk` on Windows · app runs as a Windows service.
+Node.js 22.13+/24 LTS · Express 5 · built-in `node:sqlite` (no native deps) · vanilla HTML/CSS/ES modules (no build step) · `node:test` for tests · `crypto.scrypt` for hashes · server = Windows service (`PunchClockServer.exe`, Node SEA) · staff UI = Electron desktop app `PunchClock.exe` · one-file NSIS Setup.exe.
 
 ## Git
-Branch: the one the session names (currently `claude/eager-goodall-huw0s5`). Commit after each agent task passes tests.
+Branch: the one the session names (currently `claude/eager-goodall-huw0s5`, which merged `claude/practical-knuth-mlv252` 2026-12-10). Commit after each agent task passes tests.

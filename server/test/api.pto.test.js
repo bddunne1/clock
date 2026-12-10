@@ -1,10 +1,11 @@
-// P3.7 PTO bank: validation, warnings + confirm, PATCH/DELETE, balances, audit, timesheet/payroll, migration 004.
+// P3.7 PTO bank: validation, warnings + confirm, PATCH/DELETE, balances, audit, timesheet + timesheet.xlsx PTO column, migration 004.
 import './helpers/tz.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { migrate } from '../src/db/index.js';
-import { startServer, setupAdmin, local, iso } from './helpers/server.js';
+import { startServer, setupAdmin, local, iso, RULES_OFF, dayCore } from './helpers/server.js';
+import { readXlsx, rowValues } from './helpers/xlsx.js';
 
 let srv, c;
 const E = {};
@@ -23,6 +24,32 @@ const saved = (r, warn = []) => {
   assert.deepEqual(codes(r), warn);
   return r.data;
 };
+
+const xlsx = async (q = 'start=2026-11-29&end=2026-12-12') => {
+  const r = await c.get(`/api/admin/export/timesheet.xlsx?${q}`);
+  assert.equal(r.status, 200);
+  return readXlsx(r.data);
+};
+const cellOf = (x, name) => ([...x.cells].find(([, v]) => v.v === name) || [null])[0];
+const rowOf = (x, name) => {
+  const ref = cellOf(x, name);
+  assert.ok(ref, name);
+  return rowValues(x.cells, ref.replace(/^[A-Z]+/, ''));
+};
+// Total row (after n employee rows from row 5): every numeric column is a SUM with the column total cached.
+function assertTotalRow(x, n) {
+  const totalRow = 5 + n;
+  const tot = rowValues(x.cells, totalRow);
+  assert.equal(tot[0], 'Total');
+  for (let i = 1; i < tot.length; i++) {
+    let sum = 0;
+    for (let r = 5; r < totalRow; r++) sum += rowValues(x.cells, r)[i] || 0;
+    assert.equal(tot[i], Math.round(sum * 100) / 100, `column ${i}`);
+  }
+  const ptoCol = rowValues(x.cells, 4).indexOf('PTO');
+  const letter = String.fromCharCode(65 + ptoCol);
+  assert.equal(x.cells.get(`${letter}${totalRow}`).f, `SUM(${letter}5:${letter}${totalRow - 1})`);
+}
 
 before(async () => {
   srv = await startServer({ at: local(2026, 11, 20, 9, 0) });
@@ -204,8 +231,9 @@ test('PATCH: kind locked, per-kind validation, warnings on the saved row, 24 h e
   assert.deepEqual([moved.before.date, moved.before.hours, moved.after.date, moved.after.hours], ['2026-12-09', 3, '2026-12-10', 16]);
 });
 
-test('timesheet + payroll.csv: PTO paid per day/week/period, not in OT; inactive with PTO use listed', async () => {
+test('timesheet + xlsx (OT on, rules off): PTO paid per day/week/period, not in OT; inactive with PTO use listed', async () => {
   await at(local(2026, 12, 14, 9, 0));
+  assert.equal((await c.patch('/api/admin/settings', { ot_enabled: true, ...RULES_OFF })).status, 200);
   const t = E.tim.id;
   const work = (d, h0, h1) => c.post('/api/admin/entries', { employee_id: t, clock_in: iso(2026, d < 20 ? 12 : 11, d, h0), clock_out: iso(2026, d < 20 ? 12 : 11, d, h1), reason: 'seed' });
   for (const d of [30, 1, 2, 3]) assert.equal((await work(d, 7, 17)).status, 201); // 40 h Mon–Thu
@@ -225,7 +253,7 @@ test('timesheet + payroll.csv: PTO paid per day/week/period, not in OT; inactive
   const tim = by.T1;
   assert.deepEqual([tim.regular, tim.overtime, tim.total, tim.holiday, tim.pto, tim.paid_total], [40, 2, 42, 0, 16, 58]);
   assert.deepEqual(tim.weeks.map((w) => [w.regular, w.overtime, w.pto]), [[40, 2, 8], [0, 0, 8]]);
-  assert.deepEqual(tim.weeks[0].days[5], { date: '2026-12-04', hours: 0, holiday_hours: 0, holiday_name: null, pto_hours: 8 });
+  assert.deepEqual({ ...dayCore(tim.weeks[0].days[5]), pto_hours: tim.weeks[0].days[5].pto_hours }, { date: '2026-12-04', hours: 0, holiday_hours: 0, holiday_name: null, pto_hours: 8 });
   assert.deepEqual(tim.weeks[1].days.slice(1, 3).map((d) => [d.date, d.pto_hours]), [['2026-12-07', 8], ['2026-12-08', 0]]);
   assert.deepEqual([by.I1.total, by.I1.pto, by.I1.paid_total], [0, 8, 8]);
   assert.equal(by.Z1, undefined); // inactive, only an add in range
@@ -233,12 +261,38 @@ test('timesheet + payroll.csv: PTO paid per day/week/period, not in OT; inactive
   const one = (await c.get(`/api/admin/reports/timesheet?start=2026-11-29&end=2026-12-12&employee_id=${E.ina.id}`)).data.employees;
   assert.deepEqual(one.map((e) => [e.employee_code, e.pto]), [['I1', 8]]);
 
-  const csv = (await c.get('/api/admin/export/payroll.csv?start=2026-11-29&end=2026-12-12')).data.split('\r\n');
-  assert.equal(csv[0], 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,PTO Hours,Total Hours');
-  assert.ok(csv.includes('T1,Toms,Tim,2026-11-29,2026-12-12,40.00,2.00,0.00,16.00,58.00'));
-  assert.ok(csv.includes('I1,Idle,Ina,2026-11-29,2026-12-12,0.00,0.00,0.00,8.00,8.00'));
-  assert.ok(!csv.some((l) => l.startsWith('Z1,') || l.startsWith('G1,')));
-  assert.ok(!(await c.get('/api/admin/export/punches.csv?start=2026-11-29&end=2026-12-12')).data.includes('PTO'));
+  const x = await xlsx();
+  const head = rowValues(x.cells, 4);
+  assert.deepEqual([head[1], head[14], ...head.slice(15)], ['Sun 11/29', 'Sat 12/12', 'Regular', 'Overtime', 'Holiday', 'PTO', 'Total']);
+  const timRow = rowOf(x, 'Toms, Tim');
+  // Day cells stay worked hours: Mon 11/30 = 10, Fri 12/4 (PTO only) blank, Mon 12/7 (PTO only) blank
+  assert.deepEqual([timRow[2], timRow[6], timRow[7], timRow[9]], [10, null, 2, null]);
+  assert.deepEqual(timRow.slice(15), [40, 2, 0, 16, 58]);
+  assert.deepEqual(rowOf(x, 'Idle, Ina'), ['Idle, Ina', ...Array(14).fill(null), 0, 0, 0, 8, 8]); // inactive, PTO only
+  assert.deepEqual([cellOf(x, 'Zero, Zed'), cellOf(x, 'Gone, Gus')], [null, null]);
+  assertTotalRow(x, ts.employees.length);
+  assert.equal((await c.get('/api/admin/export/payroll.csv?start=2026-11-29&end=2026-12-12')).status, 404);
+});
+
+test('timesheet + xlsx (OT off, default pay rules): PTO untouched by rules; paid_total = regular + holiday + pto', async () => {
+  await at(local(2026, 12, 14, 9, 0));
+  const defaults = { close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30 };
+  assert.equal((await c.patch('/api/admin/settings', { ot_enabled: false, ...defaults })).status, 200);
+  const ts = (await c.get('/api/admin/reports/timesheet?start=2026-11-29&end=2026-12-12')).data;
+  assert.equal(ts.ot_enabled, false);
+  const tim = ts.employees.find((e) => e.employee_code === 'T1');
+  // Mon–Thu 7:00–17:00 = 10 h − 30 min lunch = 9.5 (×4) + Sat 2 h = 40 worked; PTO 16 unchanged by the rules
+  assert.deepEqual([tim.regular, tim.overtime, tim.total, tim.holiday, tim.pto, tim.paid_total], [40, 0, 40, 0, 16, 56]);
+  assert.deepEqual(tim.weeks[0].days[1].lunch_deducted_minutes, 30);
+  assert.deepEqual(tim.weeks.map((w) => [w.regular, w.overtime, w.pto]), [[40, 0, 8], [0, 0, 8]]);
+  for (const e of ts.employees) assert.equal(e.paid_total, Math.round((e.regular + e.holiday + e.pto) * 100) / 100, e.name);
+  const x = await xlsx();
+  assert.deepEqual(rowValues(x.cells, 4).slice(15), ['Worked', 'Holiday', 'PTO', 'Total']);
+  const timRow = rowOf(x, 'Toms, Tim');
+  assert.deepEqual([timRow[2], timRow[6]], [9.5, null]);
+  assert.deepEqual(timRow.slice(15), [40, 0, 16, 56]);
+  assert.deepEqual(rowOf(x, 'Idle, Ina').slice(15), [0, 0, 8, 8]);
+  assertTotalRow(x, ts.employees.length);
 });
 
 test('migration 004: pto_entries table, index, kind CHECK, employee FK', () => {

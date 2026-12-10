@@ -1,15 +1,19 @@
 // Settings persistence + audit log writes.
-import { defaultSettings } from '../lib/settings.js';
+import { defaultSettings, OBSOLETE_KEYS } from '../lib/settings.js';
 
 export function initSettings(db, now) {
   const insert = db.prepare('INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)');
   for (const [k, v] of Object.entries(defaultSettings(now))) insert.run(k, JSON.stringify(v));
+  const drop = db.prepare('DELETE FROM settings WHERE key = ?');
+  for (const k of OBSOLETE_KEYS) drop.run(k);
 }
 
 // Keys starting with '_' are internal job state (not settings): hidden from loadSettings/the API.
+// Only known settings are returned (a stale row such as the removed rounding_minutes is ignored).
 export function loadSettings(db) {
   const out = defaultSettings();
   for (const { key, value } of db.prepare("SELECT key, value FROM settings WHERE key NOT LIKE '\\_%' ESCAPE '\\'").all()) {
+    if (!Object.hasOwn(out, key)) continue;
     try {
       out[key] = JSON.parse(value);
     } catch {

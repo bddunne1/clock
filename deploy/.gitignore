@@ -1,0 +1,2 @@
+# Build cache of the WinSW service wrapper (build-installer.mjs downloads and verifies it).
+windows/bin/

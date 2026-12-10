@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PunchClock demo</title>
+<link rel="stylesheet" href="shared/tokens.css">
+<style>
+/* VOICE: calm front-desk hardware, the app's own "Night shift" look (docs/DESIGN.md).
+   IDEA: the time clock on the wall, with the office badge rack hanging below it.
+   PICTURE: the real kiosk / admin screens, scaled into a bezel; badges you tap to scan.
+   COLOUR and TYPE: shared/tokens.css: ink ground, teal = in, amber = out; Big Shoulders + Atkinson Next.
+   LAYOUT: top bar with view switch, screen fills the middle, badge rack strip at the bottom. */
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ink);color:var(--text);font:16px/1.45 var(--font-body);display:grid;grid-template-rows:auto minmax(0,1fr) auto;height:100dvh;overflow:hidden}
+button{font:inherit;color:inherit}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.bar{display:flex;flex-wrap:wrap;align-items:center;gap:12px 20px;padding:12px max(3vw,14px);border-bottom:1px solid var(--rule)}
+.brand{font:800 28px/1 var(--font-display);letter-spacing:.01em;display:flex;align-items:center;gap:10px}
+.brand i{font:600 13px/1 var(--font-body);font-style:normal;color:var(--ink);background:var(--in);padding:5px 8px;border-radius:999px}
+.seg{display:flex;background:var(--panel);border:1px solid var(--rule);border-radius:10px;padding:3px}
+.seg button{min-height:40px;padding:0 16px;border:0;border-radius:7px;background:none;color:var(--muted);font-weight:600;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--panel-2);color:var(--text);box-shadow:inset 0 -3px 0 var(--in)}
+.note{margin-left:auto;color:var(--muted);font-size:14px}
+.stage{position:relative;overflow:hidden;background:radial-gradient(120% 90% at 50% 0%,#1A2A44 0%,var(--ink) 70%)}
+.device{position:absolute;border-radius:14px;background:#070D17;padding:10px;box-shadow:0 0 0 1px #2A3A57,0 30px 70px rgba(0,0,0,.55)}
+.device[hidden]{display:none}
+.device .vp{position:relative;overflow:hidden;border-radius:6px;width:100%;height:100%;background:var(--ink)}
+.device iframe{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:var(--ink)}
+.tray{border-top:1px solid var(--rule);background:var(--panel);padding:12px max(3vw,14px) 14px}
+.tray h2{margin:0 0 10px;font:700 20px/1 var(--font-display);letter-spacing:.02em;display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.tray h2 span{font:400 14px/1.3 var(--font-body);color:var(--muted)}
+.rack{display:flex;gap:12px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x proximity}
+.badge{flex:none;width:208px;scroll-snap-align:start;background:var(--ink);border:1px solid var(--rule);border-radius:12px;overflow:hidden;display:flex;flex-direction:column}
+.badge .strip{height:6px;background:var(--out)}
+.badge.in .strip{background:var(--in)}
+.badge .who{display:flex;gap:10px;align-items:center;padding:10px 12px 6px}
+.badge .av{flex:none;width:38px;height:38px;border-radius:50%;display:grid;place-items:center;font:700 17px/1 var(--font-display);background:var(--panel-2);color:var(--text)}
+.badge .nm{font-weight:700;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.badge .st{font-size:13px;color:var(--out)}
+.badge.in .st{color:var(--in)}
+.badge .acts{display:flex;gap:6px;padding:4px 12px 12px;margin-top:auto}
+.badge .acts button{flex:1;min-height:44px;border-radius:8px;border:1px solid var(--rule);background:var(--panel);cursor:pointer;font-size:14px;font-weight:600;line-height:1.1}
+.badge .acts button small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.badge .acts button:hover{background:var(--panel-2)}
+.badge.ghost{border-style:dashed}
+.badge.ghost .strip{background:var(--alert)}
+.tips{margin:0;padding:0;list-style:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:8px 24px;color:var(--muted);font-size:15px}
+.tips b{color:var(--text)}
+.tips code{font:600 15px/1 var(--font-body);color:var(--in)}
+.ov{position:fixed;inset:0;background:rgba(4,9,18,.7);display:grid;place-items:center;padding:16px;z-index:10}
+.ov[hidden]{display:none}
+.sheet{width:min(1000px,100%);max-height:86dvh;display:flex;flex-direction:column;background:var(--panel);border:1px solid var(--rule);border-radius:12px;box-shadow:var(--shadow-modal)}
+.sheet header{display:flex;gap:10px;align-items:center;padding:14px 16px;border-bottom:1px solid var(--rule)}
+.sheet h3{margin:0 auto 0 0;font:700 24px/1.1 var(--font-display)}
+.sheet header button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--rule);background:var(--panel-2);cursor:pointer;font-weight:600}
+.sheet p{margin:0;padding:10px 16px 0;color:var(--muted);font-size:14px}
+.sheet .scroll{overflow:auto;padding:10px 16px 16px}
+.sheet table{border-collapse:collapse;font-size:14px;white-space:nowrap}
+.sheet th,.sheet td{padding:6px 12px 6px 0;border-bottom:1px solid var(--rule);text-align:left}
+.sheet th{color:var(--muted);font-weight:600}
+.sheet td.n{text-align:right;font-variant-numeric:tabular-nums}
+@media(max-width:600px){.note{display:none}.brand{font-size:24px}.seg button{padding:0 12px}.badge{width:180px}.tray h2 span{display:none}}
+@media(prefers-reduced-motion:no-preference){.badge.flash{animation:fl .5s ease-out}@keyframes fl{from{box-shadow:0 0 0 4px var(--in-glow)}}}
+</style>
+<script>window.__pcDemoReady = new Promise(function (r) { window.__pcDemoResolve = r; });</script>
+</head>
+<body>
+<header class="bar">
+  <div class="brand">PunchClock <i>Demo</i></div>
+  <div class="seg" role="group" aria-label="Screen">
+    <button type="button" id="b-kiosk" aria-pressed="true">Kiosk screen</button>
+    <button type="button" id="b-admin" aria-pressed="false">Admin pages</button>
+  </div>
+  <div class="note">Sample office data · runs in your browser · resets when you reload</div>
+</header>
+<main class="stage" id="stage">
+  <div class="device" id="d-kiosk"><div class="vp"><iframe id="f-kiosk" title="Kiosk screen" src="kiosk/index.html"></iframe></div></div>
+  <div class="device" id="d-admin" hidden><div class="vp"><iframe id="f-admin" title="Admin pages" src="admin/index.html#/dashboard"></iframe></div></div>
+</main>
+<section class="tray" id="tray"></section>
+<div class="ov" id="ov" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="ov-t">
+    <header><h3 id="ov-t">Timesheet</h3><button type="button" id="ov-copy">Copy table</button><button type="button" id="ov-x">Close</button></header>
+    <p>In the real app this downloads as a formatted Excel file (bold headers, borders, fits one page wide). The demo shows the same table here.</p>
+    <div class="scroll"><table id="ov-tb"></table></div>
+  </div>
+</div>
+<script type="module">
+import { createDemo } from './demo-mock.js';
+{
+  const demo = createDemo();
+  const S = demo.S;
+  // Linda has no badge: give her a PIN so the demo shows a PIN-only employee.
+  const linda = S.employees.find((e) => e.id === 3); linda.has_pin = true; demo.pins[3] = '3333';
+  window.__pcDemoResolve(demo);
+
+  const SIZE = { kiosk: [1280, 800], admin: [1440, 900] };
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  let view = location.hash === '#admin' ? 'admin' : 'kiosk';
+
+  const fit = () => {
+    const st = $('stage'), pad = 10, gap = st.clientWidth < 600 ? 10 : 28;
+    for (const v of ['kiosk', 'admin']) {
+      const [W, H] = SIZE[v];
+      const s = Math.min(1, (st.clientWidth - gap * 2 - pad * 2) / W, (st.clientHeight - gap * 2 - pad * 2) / H);
+      const d = $('d-' + v), f = $('f-' + v);
+      d.style.width = W * s + pad * 2 + 'px'; d.style.height = H * s + pad * 2 + 'px';
+      d.style.left = (st.clientWidth - (W * s + pad * 2)) / 2 + 'px'; d.style.top = (st.clientHeight - (H * s + pad * 2)) / 2 + 'px';
+      f.style.width = W + 'px'; f.style.height = H + 'px'; f.style.transform = `scale(${s})`;
+    }
+  };
+  const ro = new ResizeObserver(fit); ro.observe($('stage'));
+
+  const time = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  const openOf = (id) => S.entries.find((x) => !x.deleted && x.employee_id === id && !x.clock_out);
+
+  function renderTray() {
+    if (view === 'admin') {
+      $('tray').innerHTML = `<h2>Things to try <span>The admin pages use the same sample data as the kiosk.</span></h2><ul class="tips">
+        <li><b>Punch on the kiosk</b>, then come back: the Dashboard shows who's in right now.</li>
+        <li><b>Timesheets</b>: worked and holiday hours per pay period. Overtime is off; switch on <b>Calculate overtime</b> in Settings to see it (James works long days).</li>
+        <li><b>Export</b>: the Excel timesheet for a pay period (a column per day, totals at the end) opens as a preview.</li>
+        <li><b>Signed out?</b> Sign back in with any username and password <code>password1</code>.</li></ul>`;
+      return;
+    }
+    const emps = S.employees.filter((e) => e.active && (e.badge_id || demo.pins[e.id])).sort((a, b) => a.first_name.localeCompare(b.first_name));
+    const cards = emps.map((e) => {
+      const o = openOf(e.id);
+      const acts = [e.badge_id ? `<button type="button" data-badge="${esc(e.badge_id)}" data-id="${e.id}">Scan badge<small>…${esc(e.badge_id.slice(-4))}</small></button>` : '',
+        demo.pins[e.id] ? `<button type="button" data-pin="${esc(demo.pins[e.id])}" data-id="${e.id}">Type PIN<small>${esc(demo.pins[e.id])}</small></button>` : ''].join('');
+      return `<article class="badge${o ? ' in' : ''}" id="card-${e.id}"><div class="strip"></div><div class="who"><div class="av">${esc(e.first_name[0] + e.last_name[0])}</div>
+        <div><div class="nm" title="${esc(e.first_name + ' ' + e.last_name)}">${esc(e.first_name + ' ' + e.last_name)}</div><div class="st">${o ? 'In since ' + time(o.clock_in) : 'Out'}</div></div></div>
+        <div class="acts">${acts}</div></article>`;
+    }).join('');
+    $('tray').innerHTML = `<h2>Badge rack <span>Tap a badge to scan it at the kiosk, or type a PIN. You can also click the kiosk keypad.</span></h2>
+      <div class="rack">${cards}<article class="badge ghost"><div class="strip"></div><div class="who"><div class="av">?</div><div><div class="nm">Visitor card</div><div class="st">Not set up</div></div></div>
+      <div class="acts"><button type="button" data-badge="0009990001">Scan badge<small>unknown</small></button></div></article></div>`;
+  }
+
+  // Send keys into the kiosk like a keyboard-wedge reader (fast burst + Enter) or a person (slow taps).
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const key = (doc, k) => doc.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  $('tray').addEventListener('click', async (ev) => {
+    const b = ev.target.closest('button'); if (!b) return;
+    const doc = $('f-kiosk').contentDocument; if (!doc) return;
+    if (b.dataset.badge) { for (const c of b.dataset.badge) key(doc, c); key(doc, 'Enter'); }
+    else if (b.dataset.pin) { key(doc, 'Escape'); for (const c of b.dataset.pin) { await sleep(220); key(doc, c); } await sleep(260); key(doc, 'Enter'); }
+    const card = b.dataset.id && $('card-' + b.dataset.id);
+    if (card) { card.classList.remove('flash'); void card.offsetWidth; card.classList.add('flash'); }
+  });
+
+  function show(v) {
+    view = v;
+    $('d-kiosk').hidden = v !== 'kiosk'; $('d-admin').hidden = v !== 'admin';
+    $('b-kiosk').setAttribute('aria-pressed', v === 'kiosk'); $('b-admin').setAttribute('aria-pressed', v === 'admin');
+    if (location.hash !== '#' + v) history.replaceState(null, '', '#' + v);
+    if (v === 'admin') { try { $('f-admin').contentWindow.dispatchEvent(new HashChangeEvent('hashchange')); } catch { /* still loading */ } }
+    renderTray(); fit();
+  }
+  $('b-kiosk').onclick = () => show('kiosk');
+  $('b-admin').onclick = () => show('admin');
+  window.addEventListener('hashchange', () => show(location.hash === '#admin' ? 'admin' : 'kiosk'));
+  demo.onChange(() => setTimeout(renderTray, 0));
+  setInterval(() => view === 'kiosk' && renderTray(), 60e3);
+
+  // Export preview (downloads are blocked inside the demo).
+  let csvText = '', tsv = '';
+  const parse = (t) => t.trim().split(/\r?\n/).map((l) => (l.match(/("([^"]|"")*"|[^,]*)(,|$)/g) || []).slice(0, -1).map((c) => c.replace(/,$/, '').replace(/^"|"$/g, '').replace(/""/g, '"')));
+  window.__pcShowCsv = (name, text) => {
+    csvText = text;
+    const [head, ...rows] = parse(text);
+    tsv = [head, ...rows].map((r) => r.join('\t')).join('\n');
+    $('ov-t').textContent = name;
+    $('ov-tb').innerHTML = `<thead><tr>${head.map((c) => `<th>${esc(c)}</th>`).join('')}</tr></thead><tbody>${rows.map((r) => `<tr>${r.map((c) => `<td${/^-?\d+(\.\d+)?$/.test(c) ? ' class="n"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('') || `<tr><td>No rows for this range.</td></tr>`}</tbody>`;
+    $('ov').hidden = false; $('ov-x').focus();
+  };
+  const closeOv = () => { $('ov').hidden = true; };
+  $('ov-x').onclick = closeOv;
+  $('ov').addEventListener('click', (e) => { if (e.target === $('ov')) closeOv(); });
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('ov').hidden) closeOv(); });
+  $('ov-copy').onclick = async () => {
+    try { await navigator.clipboard.writeText(tsv || csvText); $('ov-copy').textContent = 'Copied'; } catch { $('ov-copy').textContent = 'Copy blocked'; }
+    setTimeout(() => { $('ov-copy').textContent = 'Copy table'; }, 1800);
+  };
+
+  show(view);
+}
+</script>
+</body>
+</html>

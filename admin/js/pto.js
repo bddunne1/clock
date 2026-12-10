@@ -1,8 +1,9 @@
 // PTO bank (P3.7): balance + entries on the employee edit modal. See docs/API.md "PTO bank".
-// 'use' = paid day off (timesheet/payroll); 'add' = signed balance change (grant, starting balance, expired), never paid.
+// 'use' = paid day off (timesheet + Excel timesheet); 'add' = signed balance change (grant, starting balance, expired), never paid.
 import { get, post, patch, del, errorText, ApiError } from './api.js';
 import { h, fill, table, modal, field, setError, toast, confirmBox, nameCell } from './ui.js';
 import { fmtDate, dateStr } from './time.js';
+import { otEnabled } from './state.js';
 
 const MINUS = '−';
 const NOTE_MAX = 200;
@@ -96,7 +97,7 @@ function ptoForm(emp, kind, entry = null) {
         h('div.hint', isUse ? 'Default 8. Quarter hours, up to 24 a day. One entry per day off.' : ADD_HELP), errNode('hours')),
       field('Note', note, errNode('note')),
       warnBox,
-      h('p.hint', isUse ? 'Used PTO is paid on the timesheet and in the payroll CSV, and doesn’t count toward overtime.'
+      h('p.hint', isUse ? `Used PTO is paid on the timesheet and in the Excel timesheet${otEnabled() ? ', and doesn’t count toward overtime' : ''}.`
         : 'Adding or removing hours only changes the balance. It is never paid.')),
     actions: [
       { label: 'Cancel', class: 'btn-ghost', onClick: (close) => close(null) },
@@ -145,7 +146,7 @@ export function ptoSection(emp) {
 
   async function remove(x) {
     const what = `${TYPE(x).toLowerCase()} ${fmtPto(Math.abs(Number(x.hours)))} h on ${fmtDate(x.date, { year: true })}`;
-    const ok = await confirmBox({ title: 'Delete PTO entry', message: `Delete this entry (${what})? The balance is recalculated${x.kind === 'use' ? ' and the hours are removed from timesheets and the payroll CSV' : ''}.`, confirmLabel: 'Delete entry', danger: true });
+    const ok = await confirmBox({ title: 'Delete PTO entry', message: `Delete this entry (${what})? The balance is recalculated${x.kind === 'use' ? ' and the hours are removed from timesheets and the Excel timesheet' : ''}.`, confirmLabel: 'Delete entry', danger: true });
     if (!ok) return;
     try { await del(`/admin/pto/${x.id}`); changed = true; toast('PTO entry deleted.'); await load(); } catch (ex) { toast(errorText(ex), 'error'); }
   }

@@ -3,9 +3,12 @@
     Removes PunchClock from this PC.
 
 .DESCRIPTION
-    Stops and removes the Windows service, the firewall rule, the kiosk startup/desktop
-    shortcuts and the program folder. The DATA folder (C:\ProgramData\PunchClock: database,
-    backups, logs) is KEPT unless you add -RemoveData. Node.js is not removed.
+    Closes the PunchClock app, stops and removes the Windows service, the firewall rule, the
+    PunchClock shortcuts (Start menu, Startup and desktop of every user, and old "PunchClock Kiosk"
+    Edge shortcuts), the "Apps & features" entry of PunchClock Setup and the program folder.
+    -Yes skips the questions (used by the Setup uninstaller). The DATA folder (C:\ProgramData\PunchClock: database,
+    backups, logs) is KEPT unless you add -RemoveData. (Node.js, if an older PunchClock
+    version needed it, is not removed; PunchClock does not need it.)
     Safe to run more than once.
 
 .EXAMPLE
@@ -40,7 +43,7 @@ try {
     Write-Host '===============================================' -ForegroundColor Cyan
     Write-Host '  PunchClock - uninstall' -ForegroundColor Cyan
     Write-Host '===============================================' -ForegroundColor Cyan
-    Write-Host "  Removes the service, firewall rule, kiosk shortcuts and $InstallDir"
+    Write-Host "  Removes the PunchClock app, service, firewall rule, shortcuts and $InstallDir"
     if ($RemoveData) {
         Write-Host "  ALSO DELETES ALL DATA in $DataDir (database, backups, logs)!" -ForegroundColor Red
     } else {
@@ -54,6 +57,10 @@ try {
     # Do not keep the folder we are about to delete open.
     Set-Location -LiteralPath $env:SystemRoot
 
+    Write-Step 'Closing the PunchClock app'
+    $closedFor = @(Stop-PCApp $InstallDir)
+    if ($closedFor.Count -eq 0) { Write-Ok 'The app was not open' }
+
     Write-Step 'Removing the Windows service'
     if (Get-PCService) { Remove-PCService $InstallDir; Write-Ok 'Service removed' } else { Write-Ok 'No service found' }
 
@@ -61,15 +68,11 @@ try {
     Remove-PCFirewallRule
     Write-Ok 'Firewall rule removed'
 
-    Write-Step 'Removing kiosk shortcuts'
-    $links = @()
-    $links += Join-Path ([Environment]::GetFolderPath('CommonStartup')) $ShortcutName
-    $links += Join-Path ([Environment]::GetFolderPath('CommonDesktopDirectory')) $ShortcutName
-    $usersRoot = Split-Path -Parent $env:PUBLIC
-    foreach ($u in @(Get-ChildItem -LiteralPath $usersRoot -Directory -Force -ErrorAction SilentlyContinue)) {
-        $links += Join-Path $u.FullName ('AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\' + $ShortcutName)
-        $links += Join-Path $u.FullName ('Desktop\' + $ShortcutName)
-        $links += Join-Path $u.FullName ('OneDrive\Desktop\' + $ShortcutName)
+    Write-Step 'Removing shortcuts'
+    $links = @(Get-StartMenuShortcutPath)
+    foreach ($d in @(Get-PCShortcutFolders)) {
+        $links += Join-Path $d $ShortcutName
+        $links += Join-Path $d $LegacyShortcutName
     }
     $removed = 0
     foreach ($l in $links) {
@@ -78,6 +81,7 @@ try {
         }
     }
     Write-Ok "$removed shortcut(s) removed"
+    Remove-PCUninstallEntry
 
     Write-Step 'Removing program files'
     foreach ($d in @($InstallDir, $previousDir)) {

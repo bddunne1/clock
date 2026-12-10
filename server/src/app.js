@@ -1,7 +1,6 @@
 // Express app factory. createApp({ dataDir, now, mono, dbFile, clientIp, staticRoots }) → { app, ctx, close }.
 import express from 'express';
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import { openDb } from './db/index.js';
 import { newSecret } from './lib/auth.js';
@@ -12,9 +11,9 @@ import { errorHandler, fail } from './services/http.js';
 import { kioskRouter } from './routes/kiosk.js';
 import { setupRouter } from './routes/setup.js';
 import { adminRouter } from './routes/admin.js';
+import { appRoot, appVersion, defaultDataDir, isSea, webRoots } from './resources.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const VERSION = JSON.parse(readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version;
+export { defaultDataDir };
 
 function loadSecret(dataDir) {
   const file = path.join(dataDir, 'secret.key');
@@ -22,21 +21,24 @@ function loadSecret(dataDir) {
   return readFileSync(file, 'utf8').trim();
 }
 
-export const defaultDataDir = () => path.resolve(process.env.PUNCHCLOCK_DATA_DIR || path.join(ROOT, 'data'));
-
 export function createApp({
   dataDir = defaultDataDir(),
   now,
   mono,
   dbFile,
   clientIp = (req) => req.socket.remoteAddress,
-  staticRoots = { kiosk: path.join(ROOT, 'kiosk'), admin: path.join(ROOT, 'admin') },
+  staticRoots,
 } = {}) {
+  const ROOT = appRoot();
+  const VERSION = appVersion();
   // Rate-limit windows use a monotonic clock: the real one in production; with an injected (test)
   // clock, one derived from it that ignores backward jumps.
   mono ??= now ? monotonicFrom(now) : monotonicNow;
   now ??= () => new Date();
   mkdirSync(path.join(dataDir, 'logs'), { recursive: true });
+  // Web roots: repo folders in dev; in the executable, the embedded files extracted under <data>/app.
+  const web = webRoots(dataDir);
+  staticRoots = { ...web, ...staticRoots };
   const db = openDb(dbFile || path.join(dataDir, 'punchclock.db'));
   initSettings(db, now());
 
@@ -44,7 +46,10 @@ export function createApp({
     db, now, dataDir, clientIp, version: VERSION,
     // Folders a backup_dir may not point into (DB copies there could be served or overwritten).
     appRoot: ROOT,
-    protectedDirs: [...['kiosk', 'admin', 'shared', 'server', 'node_modules'].map((d) => path.join(ROOT, d)), staticRoots.kiosk, staticRoots.admin],
+    protectedDirs: [
+      ...(isSea() ? [] : ['kiosk', 'admin', 'shared', 'server', 'node_modules'].map((d) => path.join(ROOT, d))),
+      ...[web.base, staticRoots.kiosk, staticRoots.admin, staticRoots.shared].filter(Boolean),
+    ],
     secret: loadSecret(dataDir),
     pinLimiter: new FailureLimiter({ max: 5, windowMs: 60_000, lockMs: 30_000, mono }),
     loginLimiter: new FailureLimiter({ max: 5, windowMs: 60_000, mono }),
@@ -77,7 +82,7 @@ export function createApp({
     if (!isBlockedStaticPath(req.path)) return next();
     res.status(404).type('text/plain').send('Not found');
   });
-  app.use('/shared', express.static(path.join(ROOT, 'shared'), staticOpts));
+  app.use('/shared', express.static(staticRoots.shared, staticOpts));
   app.use('/admin', express.static(staticRoots.admin, staticOpts));
   app.use('/', express.static(staticRoots.kiosk, staticOpts));
   app.use(errorHandler);

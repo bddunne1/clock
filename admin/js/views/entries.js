@@ -1,6 +1,6 @@
 // Time entries: filter by employee + date range, add/edit/delete (reason required), resolve flags.
-import { get, exportUrl, errorText } from '../api.js';
-import { h, fill, table, badge, pageHead, toast, select, csvLink, nameCell, clip } from '../ui.js';
+import { get, errorText } from '../api.js';
+import { h, fill, table, badge, pageHead, toast, select, nameCell, clip } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName } from '../state.js';
 import { fmtTime, fmtDate, fmtHours, dateStr, addDays, weekStart, localDateOf, fmtDateTime } from '../time.js';
 import { editEntry, deleteEntry, resolveEntry } from '../entry-actions.js';
@@ -31,7 +31,6 @@ export async function render(root) {
   const flagged = h('input', { type: 'checkbox', name: 'flagged', checked: params.flagged === '1' });
   const listBox = h('div');
   const summary = h('div.summary-line');
-  const csvBtn = csvLink('Export punches CSV');
 
   const quick = (label, f, t) => h('button.chip', { type: 'button', dataset: { from: f, to: t }, onclick: () => { from.value = f; to.value = t; load(); } }, label);
   const ws = weekStart(today, Number(settings.week_start_day || 0));
@@ -44,7 +43,7 @@ export async function render(root) {
 
   const addBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => add() }, 'Add entry');
   root.append(
-    pageHead('Time entries', csvBtn, addBtn),
+    pageHead('Time entries', addBtn),
     h('div.filters',
       h('div.filter-row',
         h('label.stacked', 'Employee', empSel),
@@ -61,7 +60,6 @@ export async function render(root) {
     const my = ++seq;
     const query = { employee_id: empSel.value, from: from.value, to: to.value, flagged: flagged.checked ? 1 : '' };
     setRouteParams(query);
-    csvBtn.href = exportUrl('punches.csv', { start: from.value, end: to.value, employee_id: empSel.value });
     let entries;
     try {
       ({ entries } = await get('/admin/entries', query));
@@ -73,7 +71,7 @@ export async function render(root) {
     for (const c of quickRow.children) c.classList.toggle('on', c.dataset.from === from.value && c.dataset.to === to.value);
     fill(summary,
       h('span', h('strong', String(entries.length)), ` entr${entries.length === 1 ? 'y' : 'ies'}`),
-      h('span', h('strong', fmtHours(total)), ' hours', Number(settings.rounding_minutes) ? h('span.muted', ` rounded to ${settings.rounding_minutes} min`) : null),
+      h('span', h('strong', fmtHours(total)), ' hours', h('span.muted', { title: 'Timesheets apply the closing-time and lunch rules from Settings.' }, ' as punched')),
       nFlag ? badge(`${nFlag} flagged`, 'flag') : null,
       nOpen ? badge(`${nOpen} still in`, 'in') : null);
     const showEmp = !empSel.value;

@@ -1,11 +1,12 @@
-// P3.6 holidays: CRUD + audit, deactivated_at, eligibility in timesheet/payroll, kiosk status, migration 003.
+// P3.6 holidays: CRUD + audit, deactivated_at, eligibility in timesheet/xlsx, kiosk status, migration 003.
 import './helpers/tz.js';
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 import { migrate } from '../src/db/index.js';
-import { startServer, setupAdmin, local, iso } from './helpers/server.js';
+import { startServer, setupAdmin, local, iso, RULES_OFF, dayCore } from './helpers/server.js';
+import { readXlsx, rowValues } from './helpers/xlsx.js';
 
 let srv, c, ann, cal, dee, eve;
 // Move the fake clock and log in again (helper sessions expire after 12 h of fake time).
@@ -21,7 +22,7 @@ const sheet = async (q) => (await c.get(`/api/admin/reports/timesheet?${q}`)).da
 before(async () => {
   srv = await startServer({ at: local(2026, 11, 1, 9, 0) });
   c = await setupAdmin(srv);
-  await c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-11' }); // periods … Nov 15–28, Nov 29–Dec 12
+  await c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-11', ot_enabled: true, ...RULES_OFF }); // OT off by default; periods … Nov 15–28, Nov 29–Dec 12
   ann = await emp('Ann', 'Ames', 'A1');
   dee = await emp('Dee', 'Dorn', 'D1');
   eve = await emp('Eve', 'Earl', 'E1');
@@ -111,7 +112,8 @@ test('timesheet: eligibility, 40 h holiday week → 0 OT + 8 holiday, per-day/we
   const a = byCode.A1;
   assert.deepEqual([a.regular, a.overtime, a.total, a.holiday, a.paid_total], [40, 0, 40, 8, 48]);
   assert.deepEqual(a.weeks.map((w) => [w.week_start, w.holiday, w.overtime]), [['2026-11-15', 0, 0], ['2026-11-22', 8, 0]]);
-  assert.deepEqual(a.weeks[1].days[4], { date: '2026-11-26', hours: 0, holiday_hours: 8, holiday_name: 'Thanksgiving', pto_hours: 0 });
+  assert.deepEqual(dayCore(a.weeks[1].days[4]), { date: '2026-11-26', hours: 0, holiday_hours: 8, holiday_name: 'Thanksgiving' });
+  assert.equal(a.weeks[1].days[4].pto_hours, 0);
   assert.deepEqual([byCode.C1.holiday, byCode.C1.paid_total], [0, 0]); // created after the holiday
   assert.equal(byCode.C1.weeks[1].days[4].holiday_name, null);
   assert.deepEqual([byCode.E1.holiday, byCode.E1.paid_total, byCode.E1.total], [8, 8, 0]);
@@ -142,20 +144,25 @@ test('timesheet: 36 h worked + 8 h holiday → 0 OT; holiday on period boundary;
   await c.post('/api/admin/holidays', { date: '2026-11-01', name: 'DST Sunday', hours: 8 });
   await add(ann.id, iso(2026, 11, 1, 0, 0), iso(2026, 11, 1, 8, 0)); // 9 real hours
   a = (await sheet(`start=2026-11-01&end=2026-11-07&employee_id=${ann.id}`)).employees[0];
-  assert.deepEqual(a.weeks[0].days[0], { date: '2026-11-01', hours: 9, holiday_hours: 8, holiday_name: 'DST Sunday', pto_hours: 0 });
+  assert.deepEqual(dayCore(a.weeks[0].days[0]), { date: '2026-11-01', hours: 9, holiday_hours: 8, holiday_name: 'DST Sunday' });
+  assert.equal(a.weeks[0].days[0].pto_hours, 0);
   assert.deepEqual([a.total, a.holiday, a.paid_total], [9, 8, 17]);
 });
 
-test('payroll.csv: Holiday Hours column; Total = regular + OT + holiday', async () => {
-  const r = await c.get('/api/admin/export/payroll.csv?start=2026-11-15&end=2026-11-28');
+test('timesheet.xlsx: holiday header line + Holiday, PTO columns; Total = regular + OT + holiday + PTO', async () => {
+  const r = await c.get('/api/admin/export/timesheet.xlsx?start=2026-11-15&end=2026-11-28');
   assert.equal(r.status, 200);
-  assert.equal(
-    r.data,
-    'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,PTO Hours,Total Hours\r\n' +
-    'A1,Ames,Ann,2026-11-15,2026-11-28,40.00,0.00,8.00,0.00,48.00\r\n' +
-    'C1,Cole,Cal,2026-11-15,2026-11-28,36.00,0.00,0.00,0.00,36.00\r\n' +
-    'E1,Earl,Eve,2026-11-15,2026-11-28,0.00,0.00,8.00,0.00,8.00\r\n',
-  );
+  const x = readXlsx(r.data);
+  const head = rowValues(x.cells, 4);
+  assert.equal(head[12], 'Thu 11/26\nThanksgiving'); // B = Nov 15 … M = Nov 26
+  assert.deepEqual(head.slice(15), ['Regular', 'Overtime', 'Holiday', 'PTO', 'Total']);
+  const rows = [5, 6, 7].map((n) => rowValues(x.cells, n));
+  assert.deepEqual(rows.map((v) => [v[0], ...v.slice(15)]), [
+    ['Ames, Ann', 40, 0, 8, 0, 48],
+    ['Cole, Cal', 36, 0, 0, 0, 36],
+    ['Earl, Eve', 0, 0, 8, 0, 8],
+  ]);
+  assert.deepEqual(rowValues(x.cells, 8).slice(15), [76, 0, 16, 0, 92]);
 });
 
 test('kiosk status: holiday { name } on that local date, else null', async () => {

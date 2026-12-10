@@ -1,4 +1,6 @@
 // PTO bank UI checks (P3.7), run from smoke.mjs on a fresh mock. See docs/API.md "PTO bank".
+// Uses the fixed fake clock from smoke-lib (TODAY/NOW), never the real date.
+import { TODAY, NOW } from './smoke-lib.mjs';
 const MINUS = '−';
 
 export async function ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN }) {
@@ -7,7 +9,7 @@ export async function ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN }
   const garcia = S.employees.find((e) => e.last_name === 'Garcia');
   const bal = () => mock.handle('GET', `/api/admin/employees/${garcia.id}/pto`, {}, {}).body.balance;
   const calls = (method, re) => S.calls.filter((c) => c.method === method && re.test(c.path));
-  const today = new Date().toLocaleDateString('sv-SE');
+  const today = TODAY;
   const balText = () => page.textContent('.modal .pto-balance .pto-bal');
 
   // Employees list: PTO left column, negative in the danger color
@@ -18,7 +20,7 @@ export async function ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN }
   check(hdr.includes('PTO left') && (await gRow.locator('td.pto-col').textContent()) === '72 h'
     && (await jCell.textContent()) === `${MINUS}4 h` && await jCell.evaluate((el) => el.classList.contains('pto-neg') && getComputedStyle(el).color === 'rgb(242, 122, 110)'),
   'employees: PTO left column (72 h; −4 h in the danger color)');
-  await shot(page, '26-employees-pto', { fullPage: false });
+  await shot(page, '36-employees-pto', { fullPage: false });
 
   // Create form has no PTO section
   await page.click('.page-actions >> text=Add employee');
@@ -30,10 +32,10 @@ export async function ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN }
   check(await page.isVisible('.modal .pto-section') && (await balText()) === '72 h' && await page.locator('.modal .pto-list tbody tr.pto-row').count() === 2
     && await page.isVisible('.modal .pto-list tr.pto-use:has-text("Used")') && await page.isVisible('.modal .pto-list tr.pto-add:has-text("Added")')
     && await page.isVisible('.modal .pto-list td:has-text("manager")'), 'employee modal: PTO balance and entries (Used/Added, entered by)');
-  await shot(page, '27-employee-pto', { fullPage: false });
+  await shot(page, '37-employee-pto', { fullPage: false });
 
   // Record PTO used on a free future weekday (no warnings)
-  let free = new Date(); free.setDate(free.getDate() + 7);
+  let free = new Date(NOW); free.setDate(free.getDate() + 7);
   const ds = (d) => d.toLocaleDateString('sv-SE');
   while ([0, 6].includes(free.getDay()) || S.holidays.some((x) => x.date === ds(free))) free.setDate(free.getDate() + 1);
   await page.click('.modal .pto-use');
@@ -67,7 +69,7 @@ export async function ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN }
   await page.click('.modal .pto-use');
   await page.click('.modal:has(#pto-date) .modal-actions .btn-primary'); await settle(page);
   check(await page.isVisible('.pto-warnings li[data-code=WORKED]') && await page.isVisible('#pto-date') && !calls('POST', /\/pto$/).pop().body.confirm, '409 PTO_WARNINGS shows the warning, nothing saved');
-  await shot(page, '28-pto-warning', { fullPage: false });
+  await shot(page, '38-pto-warning', { fullPage: false });
   await page.click('.pto-save-anyway'); await settle(page);
   const p3 = calls('POST', /\/pto$/).pop();
   check(p3.body.confirm === true && !(await page.isVisible('#pto-date')) && (await balText()) === '40 h' && S.pto.some((x) => x.employee_id === garcia.id && x.date === today), 'Save anyway resends with confirm:true and saves');
@@ -109,7 +111,7 @@ export async function ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN }
     && wk && (await sec.locator('.ts-week').nth(g.weeks.indexOf(wk)).locator('thead th').allTextContents()).includes('PTO')
     && (await sec.locator('.ts-emp-total').textContent()).includes('8.00 PTO'), 'daily grid: PTO row (8.00), weekly PTO column, period total adds PTO');
   await sec.scrollIntoViewIfNeeded();
-  await shot(page, '29-timesheet-pto', { fullPage: false });
+  await shot(page, '39-timesheet-pto', { fullPage: false });
   await page.emulateMedia({ media: 'print' });
   check(await page.isVisible('.ts-summary th:has-text("PTO")') && await page.isVisible(`#emp-${garcia.id} tr.ts-pto-row`), 'print layout includes PTO column and PTO row');
   await page.emulateMedia({ media: 'screen' });

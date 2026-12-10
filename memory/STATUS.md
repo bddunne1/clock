@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-10 · Session 2 (PTO)
+Updated: 2026-12-10 · Session 3: PTO bank merged onto practical-knuth (branch eager-goodall-huw0s5), version 0.1.1, Setup 0.1.1 build
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -10,22 +10,30 @@ Updated: 2026-12-10 · Session 2 (PTO)
 - [x] P3 QA: round 1 (8 bugs) + round 2 (10 bugs) all fixed; tests are regression guards
 - [x] P3.5 Leftovers: kiosk announcement 3 lines; company_name ≤ 80
 - [x] P3.6 Holidays: calendar, paid hours for active staff (not in OT), payroll CSV Holiday Hours, kiosk line
-- [x] P3.7 PTO bank (hours, admin-entered add/use, warnings + Save anyway, timesheet + payroll PTO Hours, not in OT); QA round 3: 1 UI bug fixed
+- [x] P3.7 Overtime switch: setting ot_enabled (default OFF); off = no OT in timesheets/print, payroll CSV (column removed), exports/holidays/settings text
+- [x] P3.8 Pay rules (last clock-out 4:50–5:00→4:50, after→5:00, Fri 2:20/2:30; lunch ≥30 min on days >6 h, not Fri; settings) + Excel timesheet export; all CSV exports and N-min rounding removed
+- [x] P3.9 Packaging (branch practical-knuth): server exe `PunchClockServer.exe` (Node SEA, `npm run build:exe`, `test:exe`), Electron app `PunchClock.exe` (desktop/, `build:desktop`, `test:desktop`), one-file `PunchClock-Setup-<v>.exe` (NSIS, `npm run installer`, needs makensis). Edge kiosk removed. App logs %APPDATA%\PunchClock\logs.
+- [x] 2026-12-08 merged session 2a branch (wizardly-brown) into practical-knuth: Setup sent on 12-08 had the OLD CSV export; rebuild needed.
+- [x] P3.10 PTO bank (hours; admin add/use; warnings + Save anyway; PTO in timesheets + Excel PTO column; not in OT; QA round 3). Built on stale zealous-ptolemy, then merged practical-knuth 12-10.
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Walk the user through P4 using deploy/README.md. Ask for the RFID Notepad output first. Remind: payroll import mapping needs the new Holiday Hours AND PTO Hours columns. Enter starting PTO balances via "Add / remove hours".
+Merge done (test:all green, 327). Build PunchClock-Setup-0.1.1.exe, hand to user. Then P4.
+Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe && npm run build:desktop && npm run installer`; unsigned → SmartScreen/Smart App Control). First try: user ran exe inside zip → nothing. Payroll: totals typed into Paychex from the Excel timesheet (Exports page). Backups → Kiosk user's OneDrive folder (decided).
 
 ## Backlog
-- Badge timing (50ms/100ms/4 chars) + leading zeros: tune after user's Notepad test.
+- Orchestrator-owned leftovers (user to OK): root package.json description says "payroll CSV export"; admin/CLAUDE.md Rules line mentions CSV endpoints; server/test/CLAUDE.md mentions CSV.
+- Optional: validate close_time ≥ grace (00:00 close would zero days).
+- Badge: new reader sends 8 digits + Enter (12-07); current settings handle it. Retune interKeyMs only if scans land in PIN box.
 
 ## Tests
-`npm test` (270) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. All green at end of session 2.
+`npm test` (327) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. `test:exe` · `test:desktop` (xvfb).
 
 ## Open questions for user
-- RFID reader output in Notepad (number + Enter? leading zeros?).
-- Backups: USB/OneDrive OK? (service runs as LocalSystem; network share needs a service account.)
 - May override QA round 2 product calls in DECISIONS.md (PIN fallback for fast typists, 200-char announcement, last-write-wins, whole-hour OT threshold).
 
+## Demo
+Clickable demo artifact: https://claude.ai/artifact/7fDyzyRu9VE7B8nHpU92mz · rebuild `node demo/build.mjs <out>` (real kiosk+admin UI, fake in-browser API from admin/test/mock-api.mjs), publish the out dir.
+
 ## Where things are
-Spec `docs/SPEC.md` · API `docs/API.md` ("Reporting semantics", "QA round 2 rules") · DB `docs/SCHEMA.md` · design `docs/DESIGN.md` · decisions `memory/DECISIONS.md` · handoff `memory/HANDOFF.md`
+Branch: `claude/eager-goodall-huw0s5` (has everything incl. PTO; GitHub default branch is still stale zealous-ptolemy — user to change). Spec `docs/SPEC.md` · API `docs/API.md` ("Reporting semantics", "QA round 2 rules") · DB `docs/SCHEMA.md` · design `docs/DESIGN.md` · decisions `memory/DECISIONS.md` · handoff `memory/HANDOFF.md`

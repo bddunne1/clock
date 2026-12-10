@@ -4,14 +4,14 @@ const err = (status, error, message, extra = {}) => ({ status, body: { error, me
 const effect = (x) => (x.kind === 'use' ? -x.hours : x.hours);
 
 /**
- * h = { S, today, addDays, pd, localDate, live, eligible, audit, nextId }.
+ * h = { S, today, addDays, pd, localDate, live, eligible, audit, clock?, nextId }.
  * Seeds: Garcia +80 grant and 8 h used on a weekday of the last full period (her punches that day removed);
  * Johnson +4 starting balance and 8 h used (balance −4, shown in the danger color).
  */
 export function createPto(h) {
   const { S, today, addDays, pd, localDate, live, eligible, audit } = h;
   S.pto = [];
-  const stamp = new Date().toISOString();
+  const now = () => (h.clock ? h.clock() : new Date()).toISOString(), stamp = now();
   const seed = (employee_id, kind, date, hours, note) => S.pto.push({ id: h.nextId(), employee_id, kind, date, hours, note, created_by_username: 'manager', created_at: stamp, updated_at: stamp });
   let ptoDay = addDays(S.lastStart, 3);
   while ([0, 6].includes(pd(ptoDay).getDay()) || ptoDay === S.founders) ptoDay = addDays(ptoDay, 1);
@@ -60,9 +60,9 @@ export function createPto(h) {
     if (bad) return bad;
     const w = warnings(row, cur);
     if (w.length && body.confirm !== true) return err(409, 'PTO_WARNINGS', 'Confirm to save.', { warnings: w });
-    const now = new Date().toISOString();
-    if (cur) { const before = out(cur); Object.assign(cur, row, { updated_at: now }); audit('pto.update', 'pto', cur.id, before, cur, body.reason); }
-    const saved = cur || { id: h.nextId(), ...row, created_by_username: S.me.username, created_at: now, updated_at: now };
+    const ts = now();
+    if (cur) { const before = out(cur); Object.assign(cur, row, { updated_at: ts }); audit('pto.update', 'pto', cur.id, before, cur, body.reason); }
+    const saved = cur || { id: h.nextId(), ...row, created_by_username: S.me.username, created_at: ts, updated_at: ts };
     if (!cur) { S.pto.push(saved); audit('pto.create', 'pto', saved.id, null, saved, body.reason); }
     return { status: cur ? 200 : 201, body: { pto_entry: out(saved), balance: balance(row.employee_id), warnings: w } };
   }

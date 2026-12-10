@@ -1,29 +1,28 @@
 // In-memory mock of docs/API.md admin endpoints, for Playwright UI tests without the backend.
-// Not a reference implementation: timesheet math is simplified (no midnight split, no rounding).
+// Not a reference implementation: timesheet math is simplified (no midnight split; pay rules roughly per docs/API.md).
 
 const pad = (n) => String(n).padStart(2, '0');
 const ds = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
 const at = (day, hh, mm) => { const d = pd(day); d.setHours(hh, mm, 0, 0); return d.toISOString(); };
-const r2 = (n) => Math.round(n * 100) / 100;
-import { createPto } from './mock-pto.mjs';
+const r2 = (n) => Math.round(n * 100) / 100; const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } }); import { createPto } from './mock-pto.mjs';
 
-const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } });
-
-export function createMock({ needsSetup = false, loggedIn = true, today = ds(new Date()) } = {}) {
+export function createMock({ needsSetup = false, loggedIn = true, now = Date.now(), today = ds(new Date(now)), otEnabled = false } = {}) {
+  const shift = new Date(now) - Date.now(), clock = (ms = 0) => new Date(Date.now() + shift + ms); // `now`: fake start, keeps ticking
   const S = {
     needsSetup, loggedIn, me: { id: 1, username: 'manager' },
     admins: [
-      { id: 1, username: 'manager', created_at: '2026-11-01T15:00:00.000Z', last_login_at: new Date().toISOString() },
+      { id: 1, username: 'manager', created_at: '2026-11-01T15:00:00.000Z', last_login_at: clock().toISOString() },
       { id: 2, username: 'owner', created_at: '2026-11-02T16:30:00.000Z', last_login_at: null },
     ],
     settings: {
       company_name: 'Acme Dental Group', announcement: 'Staff meeting Friday 8:30 AM in the break room.', week_start_day: 0,
-      pay_period_anchor: '2026-11-15', ot_weekly_threshold_hours: 40, rounding_minutes: 15, auto_clockout_time: '23:59',
+      pay_period_anchor: '2026-11-15', ot_enabled: otEnabled, ot_weekly_threshold_hours: 40, auto_clockout_time: '23:59',
+      close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6,
       min_punch_interval_seconds: 60, kiosk_confirm_seconds: 4, kiosk_allowed_ips: ['127.0.0.1', '::1'],
       backup_dir: 'D:\\PunchClockBackups', backup_time: '02:00', backup_keep: 30,
-      last_backup: { at: new Date(Date.now() - 9 * 3600e3).toISOString(), ok: false, path: null, error: 'Folder D:\\PunchClockBackups not found (USB drive unplugged?)' },
+      last_backup: { at: clock(-9 * 3600e3).toISOString(), ok: false, path: null, error: 'Folder D:\\PunchClockBackups not found (USB drive unplugged?)' },
     },
     employees: [], entries: [], audit: [], holidays: [], nextId: 100, calls: [],
   };
@@ -44,14 +43,12 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
   for (const [date, name, hrs] of [[`${yr}-01-01`, "New Year's Day", 8], [`${yr}-07-03`, 'Independence Day (observed)', 8], [founders, 'Founders Day', 8], [`${yr}-12-24`, 'Christmas Eve', 4], [`${yr}-12-25`, 'Christmas Day', 8]]) {
     if (!S.holidays.some((x) => x.date === date)) S.holidays.push({ id: S.holidays.length + 1, date, name, hours: hrs });
   }
-  S.holidays.sort((a, b) => a.date.localeCompare(b.date));
-  S.founders = founders; S.lastStart = lastStart;
+  S.holidays.sort((a, b) => a.date.localeCompare(b.date)); S.founders = founders; S.lastStart = lastStart;
 
   // 3 weeks of history for employees 1–8, weekdays 8:00–16:30 with variation.
   let eid = 1;
   for (let back = 21; back >= 0; back--) {
-    const day = addDays(today, -back);
-    const wd = pd(day).getDay();
+    const day = addDays(today, -back), wd = pd(day).getDay();
     if (wd === 0 || wd === 6) continue;
     for (let e = 1; e <= 8; e++) {
       const inM = 480 + ((e * 7 + back * 3) % 25) - 10;
@@ -64,18 +61,21 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
       if ((e === 4 && back === 3) || (e === 7 && back === 8)) {
         entry.clock_out = at(day, 23, 59); entry.out_source = 'auto'; entry.auto_closed = 1; entry.flagged = 1; entry.flag_reason = 'Auto clock-out: missed punch';
       }
+      if (e === 1 && back % 3 === 0) { // Maria takes a 20-minute lunch on some days → split entry, 10 min deducted
+        S.entries.push({ ...entry, clock_out: at(day, 12, 0), out_source: 'badge' }, { ...entry, id: eid++, clock_in: at(day, 12, 20) }); continue;
+      }
       S.entries.push(entry);
     }
   }
   S.entries = S.entries.filter((x) => ds(new Date(x.clock_in)) !== S.founders);
   S.nextId = eid + 10;
   S.audit.push(
-    { id: 1, ts: new Date(Date.now() - 86400e3).toISOString(), admin_id: 1, action: 'entry.update', entity: 'entry', entity_id: 12,
+    { id: 1, ts: clock(-86400e3).toISOString(), admin_id: 1, action: 'entry.update', entity: 'entry', entity_id: 12,
       before_json: JSON.stringify({ clock_in: at(addDays(today, -6), 8, 2), clock_out: at(addDays(today, -6), 23, 59), flagged: 1 }),
       after_json: JSON.stringify({ clock_in: at(addDays(today, -6), 8, 2), clock_out: at(addDays(today, -6), 17, 0), flagged: 0 }), reason: 'Forgot to clock out, left at 5 PM per supervisor' },
-    { id: 2, ts: new Date(Date.now() - 2 * 86400e3).toISOString(), admin_id: null, action: 'entry.auto_close', entity: 'entry', entity_id: 40, before_json: null, after_json: JSON.stringify({ clock_out: at(addDays(today, -3), 23, 59), auto_closed: 1 }), reason: 'Auto clock-out: missed punch' },
-    { id: 3, ts: new Date(Date.now() - 3 * 86400e3).toISOString(), admin_id: 1, action: 'employee.update', entity: 'employee', entity_id: 3, before_json: JSON.stringify({ badge_id: '0004512347', pin_hmac: 'aa' }), after_json: JSON.stringify({ badge_id: null, pin_hmac: 'bb' }), reason: null },
-    { id: 4, ts: new Date(Date.now() - 4 * 86400e3).toISOString(), admin_id: 2, action: 'settings.update', entity: 'settings', entity_id: null, before_json: JSON.stringify({ rounding_minutes: 0 }), after_json: JSON.stringify({ rounding_minutes: 15 }), reason: null });
+    { id: 2, ts: clock(-2 * 86400e3).toISOString(), admin_id: null, action: 'entry.auto_close', entity: 'entry', entity_id: 40, before_json: null, after_json: JSON.stringify({ clock_out: at(addDays(today, -3), 23, 59), auto_closed: 1 }), reason: 'Auto clock-out: missed punch' },
+    { id: 3, ts: clock(-3 * 86400e3).toISOString(), admin_id: 1, action: 'employee.update', entity: 'employee', entity_id: 3, before_json: JSON.stringify({ badge_id: '0004512347', pin_hmac: 'aa' }), after_json: JSON.stringify({ badge_id: null, pin_hmac: 'bb' }), reason: null },
+    { id: 4, ts: clock(-4 * 86400e3).toISOString(), admin_id: 2, action: 'settings.update', entity: 'settings', entity_id: null, before_json: JSON.stringify({ close_grace_minutes: 0 }), after_json: JSON.stringify({ close_grace_minutes: 10 }), reason: null });
 
   const empName = (id) => { const e = S.employees.find((x) => x.id === id); return e ? `${e.first_name} ${e.last_name}` : '?'; };
   const hours = (en) => (en.clock_out ? r2((new Date(en.clock_out) - new Date(en.clock_in)) / 3600e3) : null);
@@ -83,15 +83,13 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
   const outEmp = (e) => ({ ...e, clocked_in: S.entries.some((x) => x.employee_id === e.id && !x.clock_out && !x.deleted), pto_balance: pto.balance(e.id) });
   const localDate = (iso) => ds(new Date(iso));
   const live = () => S.entries.filter((e) => !e.deleted);
-  const audit = (action, entity, entity_id, before, after, reason) => S.audit.unshift({ id: S.audit.length + 10, ts: new Date().toISOString(), admin_id: S.me.id, action, entity, entity_id, before_json: before ? JSON.stringify(before) : null, after_json: after ? JSON.stringify(after) : null, reason: reason || null });
+  const audit = (action, entity, entity_id, before, after, reason) => S.audit.unshift({ id: S.audit.length + 10, ts: clock().toISOString(), admin_id: S.me.id, action, entity, entity_id, before_json: before ? JSON.stringify(before) : null, after_json: after ? JSON.stringify(after) : null, reason: reason || null });
   const overlaps = (empId, a, b, skip) => live().some((x) => x.employee_id === empId && x.id !== skip &&
     new Date(a) < new Date(x.clock_out || '9999-01-01') && new Date(b || '9999-01-01') > new Date(x.clock_in));
 
   function periods(count) {
-    const anchor = S.settings.pay_period_anchor;
-    const diff = Math.floor((pd(today) - pd(anchor)) / 86400e3);
+    const anchor = S.settings.pay_period_anchor, diff = Math.floor((pd(today) - pd(anchor)) / 86400e3), out = [];
     let start = addDays(anchor, Math.floor(diff / 14) * 14);
-    const out = [];
     for (let i = 0; i < count; i++) {
       const end = addDays(start, 13);
       out.push({ start, end, label: `${pd(start).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} – ${pd(end).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}`, current: i === 0 });
@@ -100,39 +98,60 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     return out;
   }
 
+  // Pay rules (docs/API.md), simplified: per clock-in local date, last same-day clock-out rounded to closing, then lunch.
+  const mins = (iso) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
+  const hm = (s) => { const [a, b] = s.split(':').map(Number); return a * 60 + b; };
+  function payDay(date, ents) {
+    const st = S.settings, closed = ents.filter((x) => x.clock_out).sort((a, b) => a.clock_in.localeCompare(b.clock_in));
+    const paidOut = new Map(closed.map((x) => [x.id, x.clock_out])), punched = closed.reduce((s, x) => s + hours(x), 0);
+    const fri = pd(date).getDay() === 5, last = closed.reduce((a, x) => (!a || x.clock_out > a.clock_out ? x : a), null);
+    let rounded = null, lunch = 0;
+    if (last && localDate(last.clock_out) === date) {
+      const close = hm(fri ? st.close_time_friday : st.close_time), g = st.close_grace_minutes, out = mins(last.clock_out);
+      const to = out >= close ? Math.max(close, mins(last.clock_in)) : out >= close - g ? close - g : null;
+      if (to !== null && to !== out) { const iso = at(date, Math.floor(to / 60), Math.round(to % 60)); rounded = { entry_id: last.id, from: last.clock_out, to: iso }; paidOut.set(last.id, iso); }
+    }
+    let paid = closed.reduce((s, x) => s + (new Date(paidOut.get(x.id)) - new Date(x.clock_in)) / 3600e3, 0);
+    if (!fri && st.lunch_minutes && paid > st.lunch_after_hours) {
+      const gaps = closed.slice(1).reduce((s, x, i) => s + (new Date(x.clock_in) - new Date(paidOut.get(closed[i].id))) / 60000, 0);
+      lunch = Math.max(0, Math.round(st.lunch_minutes - gaps)); paid -= lunch / 60;
+    }
+    return { hours: r2(paid), punched_hours: r2(punched), lunch_deducted_minutes: lunch, clock_out_rounded: rounded, paidOut };
+  }
+
   // Holiday eligibility (docs/API.md): created on/before the date and active that day.
-  const eligible = (e, date) => localDate(e.created_at) <= date && (e.active ? true : e.deactivated_at ? localDate(e.deactivated_at) > date : false);
-  const pto = createPto({ S, today, addDays, pd, localDate, live, eligible, audit, nextId: () => S.nextId++ });
+  const eligible = (e, date) => localDate(e.created_at) <= date && (e.active ? true : e.deactivated_at ? localDate(e.deactivated_at) > date : false); const pto = createPto({ S, today, addDays, pd, localDate, live, eligible, audit, clock, nextId: () => S.nextId++ });
   function timesheet(start, end, empId) {
-    const th = S.settings.ot_weekly_threshold_hours;
+    // Overtime on/off (docs/API.md): off → regular = total, overtime 0, ot_threshold null.
+    const ot = S.settings.ot_enabled === true, th = ot ? S.settings.ot_weekly_threshold_hours : Infinity;
     const hols = S.holidays.filter((x) => x.date >= start && x.date <= end);
     const emps = S.employees.filter((e) => !empId || e.id === Number(empId));
     const list = [];
     for (const e of emps) {
       const ents = live().filter((x) => x.employee_id === e.id && localDate(x.clock_in) >= start && localDate(x.clock_in) <= end);
       const myHols = hols.filter((x) => eligible(e, x.date));
-      const hasPto = S.pto.some((x) => x.employee_id === e.id && x.kind === 'use' && x.date >= start && x.date <= end);
-      if (!ents.length && !myHols.length && !hasPto) continue;
-      const weeks = [];
+      if (!ents.length && !myHols.length && !S.pto.some((x) => x.employee_id === e.id && x.kind === 'use' && x.date >= start && x.date <= end)) continue; // PTO use alone gets a row
+      const weeks = [], paidOuts = new Map();
       for (let ws = addDays(start, -((pd(start).getDay() - S.settings.week_start_day + 7) % 7)); ws <= end; ws = addDays(ws, 7)) {
         const days = Array.from({ length: 7 }, (_, i) => {
           const date = addDays(ws, i);
-          const hrs = date < start || date > end ? 0 : ents.filter((x) => localDate(x.clock_in) === date).reduce((s, x) => s + (hours(x) || 0), 0);
+          const { paidOut, ...pay } = payDay(date, date < start || date > end ? [] : ents.filter((x) => localDate(x.clock_in) === date));
+          paidOut.forEach((v, k) => paidOuts.set(k, v));
           const hol = myHols.find((x) => x.date === date);
-          return { date, hours: r2(hrs), holiday_hours: hol ? hol.hours : 0, holiday_name: hol ? hol.name : null, pto_hours: date < start || date > end ? 0 : pto.useOn(e.id, date) };
+          return { date, ...pay, holiday_hours: hol ? hol.hours : 0, holiday_name: hol ? hol.name : null, pto_hours: date < start || date > end ? 0 : pto.useOn(e.id, date) };
         });
         const total = r2(days.reduce((s, d) => s + d.hours, 0));
         const holiday = r2(days.reduce((s, d) => s + d.holiday_hours, 0));
-        const ptoH = r2(days.reduce((s, d) => s + d.pto_hours, 0));
-        weeks.push({ week_start: ws, regular: Math.min(total, th), overtime: r2(Math.max(0, total - th)), holiday, pto: ptoH, total, days });
+        weeks.push({ week_start: ws, regular: Math.min(total, th), overtime: r2(Math.max(0, total - th)), holiday, pto: r2(days.reduce((s, d) => s + d.pto_hours, 0)), total, days });
       }
       const sum = (k) => r2(weeks.reduce((s, w) => s + w[k], 0));
       list.push({ employee_id: e.id, employee_code: e.employee_code, name: `${e.last_name}, ${e.first_name}`, weeks, regular: sum('regular'), overtime: sum('overtime'), total: sum('total'),
         holiday: sum('holiday'), pto: sum('pto'), paid_total: r2(sum('total') + sum('holiday') + sum('pto')),
-        entries: ents.map(outEntry), open_entries: ents.filter((x) => !x.clock_out).length, flagged_entries: ents.filter((x) => x.flagged).length });
+        entries: ents.map((x) => ({ ...outEntry(x), paid_clock_out: x.clock_out ? paidOuts.get(x.id) || x.clock_out : null })), open_entries: ents.filter((x) => !x.clock_out).length, flagged_entries: ents.filter((x) => x.flagged).length });
     }
     list.sort((a, b) => a.name.localeCompare(b.name));
-    return { start, end, rounding_minutes: S.settings.rounding_minutes, ot_threshold: th, holidays: hols.map(({ date, name, hours }) => ({ date, name, hours })), employees: list };
+    const { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours } = S.settings;
+    return { start, end, rules: { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours }, ot_enabled: ot, ot_threshold: ot ? th : null, holidays: hols.map(({ date, name, hours }) => ({ date, name, hours })), employees: list };
   }
 
   function handle(method, path, q, body) {
@@ -147,14 +166,12 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
       S.loggedIn = true; return { body: { admin: S.me } };
     }
     if (path.startsWith('/api/admin/') && !S.loggedIn) return err(401, 'UNAUTHENTICATED', 'Not logged in');
-    if (path === '/api/admin/logout') { S.loggedIn = false; return { status: 204 }; }
-    const ptoRes = pto.handle(method, path, q, body);
-    if (ptoRes) return ptoRes;
-    if (path === '/api/admin/me') return { body: { admin: S.me } };
+    const ptoRes = pto.handle(method, path, q, body); if (ptoRes) return ptoRes; // PTO bank routes (mock-pto.mjs)
+    if (path === '/api/admin/logout') { S.loggedIn = false; return { status: 204 }; } else if (path === '/api/admin/me') return { body: { admin: S.me } };
     if (path === '/api/admin/dashboard') {
       const open = live().filter((x) => !x.clock_out);
       return { body: { clocked_in: open.map((x) => ({ employee_id: x.employee_id, name: empName(x.employee_id), clock_in: x.clock_in, entry_id: x.id })),
-        flagged_count: live().filter((x) => x.flagged).length, last_backup: S.settings.last_backup, server_time: new Date().toISOString() } };
+        flagged_count: live().filter((x) => x.flagged).length, last_backup: S.settings.last_backup, server_time: clock().toISOString() } };
     }
     let m;
     if (path === '/api/admin/employees' && method === 'GET') {
@@ -166,7 +183,7 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     if (path === '/api/admin/employees' && method === 'POST') {
       if (body.badge_id && S.employees.some((e) => e.badge_id === body.badge_id)) return err(409, 'DUPLICATE_BADGE', 'dup');
       if (body.pin === '1234') return err(409, 'DUPLICATE_PIN', 'dup');
-      const e = { id: S.nextId++, employee_code: null, badge_id: null, message: null, active: true, deactivated_at: null, ...body, has_pin: !!body.pin, created_at: new Date().toISOString(), updated_at: new Date().toISOString() };
+      const e = { id: S.nextId++, employee_code: null, badge_id: null, message: null, active: true, deactivated_at: null, ...body, has_pin: !!body.pin, created_at: clock().toISOString(), updated_at: clock().toISOString() };
       delete e.pin; S.employees.push(e); audit('employee.create', 'employee', e.id, null, e);
       return { status: 201, body: { employee: outEmp(e) } };
     }
@@ -180,9 +197,9 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
       if (body.badge_id && S.employees.some((x) => x.badge_id === body.badge_id && x.id !== e.id)) return err(409, 'DUPLICATE_BADGE', 'dup');
       if (body.pin === '1234') return err(409, 'DUPLICATE_PIN', 'dup');
       const before = { ...e };
-      Object.assign(e, body, { updated_at: new Date().toISOString() });
+      Object.assign(e, body, { updated_at: clock().toISOString() });
       if ('pin' in body) { e.has_pin = body.pin !== null; delete e.pin; }
-      if (before.active && body.active === false) { e.has_pin = false; e.deactivated_at = new Date().toISOString(); }
+      if (before.active && body.active === false) { e.has_pin = false; e.deactivated_at = clock().toISOString(); }
       if (!before.active && body.active === true) e.deactivated_at = null;
       audit('employee.update', 'employee', e.id, before, e);
       return { body: { employee: outEmp(e) } };
@@ -220,8 +237,11 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path === '/api/admin/periods') return { body: { periods: periods(Number(q.count) || 8) } };
     if (path === '/api/admin/reports/timesheet') return { body: timesheet(q.start, q.end, q.employee_id) };
-    if (path === '/api/admin/export/payroll.csv') return { status: 200, contentType: 'text/csv', raw: 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,PTO Hours,Total Hours\nE1001,Garcia,Maria,2026-11-15,2026-11-28,64.00,0.00,8.00,8.00,80.00\n' };
-    if (path.startsWith('/api/admin/export/')) return { status: 200, contentType: 'text/csv', raw: 'Employee Code,Last Name\nE1001,Garcia\n' };
+    if (path === '/api/admin/export/timesheet.xlsx') { // CSV exports are gone (404); this is a tiny stub, not a real workbook
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(q.start || '') || !/^\d{4}-\d{2}-\d{2}$/.test(q.end || '')) return err(400, 'BAD_REQUEST', 'start and end must be YYYY-MM-DD');
+      return { status: 200, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', raw: 'PK\u0003\u0004 mock xlsx',
+        headers: { 'Content-Disposition': `attachment; filename="timesheet-${q.start}-to-${q.end}.xlsx"` } };
+    }
     if (path === '/api/admin/holidays' && method === 'GET') return { body: { holidays: S.holidays.filter((x) => !q.year || x.date.startsWith(`${q.year}-`)) } };
     if ((m = path.match(/^\/api\/admin\/holidays(?:\/(\d+))?$/))) {
       const cur = m[1] ? S.holidays.find((x) => x.id === Number(m[1])) : null;
@@ -241,6 +261,14 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path === '/api/admin/settings' && method === 'GET') return { body: { settings: S.settings } };
     if (path === '/api/admin/settings' && method === 'PATCH') {
+      const fe = S.forceSettingError; // test hook: { field, message } → 400 INVALID_SETTING when that key is sent
+      if (fe && fe.field in body) return err(400, 'INVALID_SETTING', fe.message, { field: fe.field });
+      if ('rounding_minutes' in body) return err(400, 'INVALID_SETTING', 'Unknown setting: rounding_minutes.', { field: 'rounding_minutes' });
+      for (const k of ['close_time', 'close_time_friday']) if (k in body && !/^([01]\d|2[0-3]):[0-5]\d$/.test(body[k])) return err(400, 'INVALID_SETTING', 'Closing time must be HH:MM.', { field: k });
+      for (const [k, max] of [['close_grace_minutes', 120], ['lunch_minutes', 120], ['lunch_after_hours', 24]]) {
+        if (k in body && !(Number.isInteger(body[k]) && body[k] >= 0 && body[k] <= max)) return err(400, 'INVALID_SETTING', `Must be a whole number from 0 to ${max}.`, { field: k });
+      }
+      if ('ot_enabled' in body && typeof body.ot_enabled !== 'boolean') return err(400, 'INVALID_SETTING', 'Calculate overtime must be true or false.', { field: 'ot_enabled' });
       if ('backup_keep' in body && !(body.backup_keep >= 1)) return err(400, 'INVALID_SETTING', 'Backups to keep must be at least 1.', { field: 'backup_keep' });
       if ('ot_weekly_threshold_hours' in body && !(Number.isInteger(body.ot_weekly_threshold_hours) && body.ot_weekly_threshold_hours >= 1 && body.ot_weekly_threshold_hours <= 168)) return err(400, 'INVALID_SETTING', 'Overtime threshold must be a whole number of hours from 1 to 168.', { field: 'ot_weekly_threshold_hours' });
       if ('announcement' in body && String(body.announcement).length > 200) return err(400, 'INVALID_SETTING', 'Announcement must be 200 characters or fewer.', { field: 'announcement' });
@@ -255,14 +283,14 @@ export function createMock({ needsSetup = false, loggedIn = true, today = ds(new
     }
     if (path === '/api/admin/admins' && method === 'GET') return { body: { admins: S.admins } };
     if (path === '/api/admin/admins' && method === 'POST') {
-      const a = { id: S.nextId++, username: body.username, created_at: new Date().toISOString(), last_login_at: null }; S.admins.push(a); return { status: 201, body: { admin: a } };
+      const a = { id: S.nextId++, username: body.username, created_at: clock().toISOString(), last_login_at: null }; S.admins.push(a); return { status: 201, body: { admin: a } };
     }
     if ((m = path.match(/^\/api\/admin\/admins\/(\d+)$/))) {
       if (method === 'PATCH') return { body: { admin: S.admins.find((a) => a.id === Number(m[1])) } };
       if (Number(m[1]) === S.me.id || S.admins.length <= 1) return err(409, 'LAST_ADMIN', 'no');
       S.admins = S.admins.filter((a) => a.id !== Number(m[1])); return { status: 204 };
     }
-    if (path === '/api/admin/backup/run') { S.settings.last_backup = { at: new Date().toISOString(), ok: true, path: 'D:\\PunchClockBackups\\punchclock-20261130-1500.db', error: null }; return { body: { last_backup: S.settings.last_backup } }; }
+    if (path === '/api/admin/backup/run') { S.settings.last_backup = { at: clock().toISOString(), ok: true, path: 'D:\\PunchClockBackups\\punchclock-20261130-1500.db', error: null }; return { body: { last_backup: S.settings.last_backup } }; }
     if (path === '/api/admin/backup/status') return { body: { last_backup: S.settings.last_backup, backup_dir: S.settings.backup_dir || 'C:\\ProgramData\\PunchClock\\backups', next_run: at(addDays(today, 1), 2, 0) } };
     return err(404, 'NOT_FOUND', `Mock has no route for ${method} ${path}`);
   }

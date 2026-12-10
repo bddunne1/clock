@@ -39,13 +39,13 @@ try {
     Write-Host '  PunchClock - restore a backup' -ForegroundColor Cyan
     Write-Host '===============================================' -ForegroundColor Cyan
 
-    $nodeExe = Find-NodeExe
+    $pcExe = Find-PCExe $InstallDir $PSScriptRoot
 
     if (-not $BackupFile) {
         # Folders to search for backups.
         $dirs = New-Object System.Collections.Generic.List[string]
         if ($BackupDir) { $dirs.Add($BackupDir) }
-        $configured = Invoke-NodeSqlite $nodeExe $liveDb $JsBackupDir
+        $configured = Invoke-PCDb $pcExe 'backup-dir' $liveDb
         if ($configured) { $dirs.Add($configured) }
         $dirs.Add((Join-Path $DataDir 'backups'))
         $dirs.Add((Join-Path $DataDir 'safety-backups'))
@@ -89,14 +89,14 @@ try {
 
     Write-Step 'Checking the backup file'
     if (-not (Test-SqliteFile $BackupFile)) { throw "'$BackupFile' is not a SQLite database file." }
-    $check = Invoke-NodeSqlite $nodeExe $BackupFile $JsQuickCheck
+    $check = Invoke-PCDb $pcExe 'quick-check' $BackupFile
     if ($check) {
         $parts = $check.Split('|')
         if ($parts[0] -ne 'ok') { throw "The backup file is damaged (integrity check: $($parts[0]))." }
         if ([int]$parts[1] -lt 3) { throw 'This database does not look like a PunchClock database (tables missing).' }
         Write-Ok 'Backup file looks good'
     } else {
-        Write-Warn 'Could not run the detailed check (Node.js not found or check failed); only the file header was checked.'
+        Write-Warn 'Could not run the detailed check ($ServerExeName not found or the check failed); only the file header was checked.'
     }
 
     $info = Get-Item -LiteralPath $BackupFile
@@ -118,7 +118,7 @@ try {
 
     if (Get-PCService) {
         if (-not (Start-PCService -Port $Port -TimeoutSec 60)) {
-            throw "The database was restored but PunchClock does not answer. Check $(Join-Path $DataDir 'logs')\PunchClock.err.log. To undo, run restore again and pick $saved"
+            throw "The database was restored but PunchClock does not answer. Check $(Join-Path $DataDir 'logs')\PunchClockService.err.log. To undo, run restore again and pick $saved"
         }
     } else {
         Write-Warn 'The PunchClock service is not installed; the database file was replaced only.'

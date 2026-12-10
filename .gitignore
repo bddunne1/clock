@@ -5,3 +5,7 @@ data/
 *.db-shm
 .env
 .claude/settings.local.json
+dist/
+build/.cache/
+desktop/.cache/
+demo/dist/

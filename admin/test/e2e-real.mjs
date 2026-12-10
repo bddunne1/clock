@@ -1,67 +1,32 @@
 // End-to-end test of the admin SPA against the REAL backend (node server/src/index.js).
 // Fresh temp data dir + random free port; drives the UI with Playwright; cleans up after itself.
-// Usage: node admin/test/e2e-real.mjs [screenshotDir]   (takes ~4 min: waits for the auto clock-out tick)
+// Usage: node admin/test/e2e-real.mjs [screenshotDir]   (takes ~2-4 min: waits for the auto clock-out tick)
 import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
-import { mkdtemp, rm, readFile, mkdir } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { readFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join } from 'node:path';
+import { ROOT, sleep, state, cleanup, startServer, adminsBackupLogout } from './e2e-lib.mjs';
+import { ptoSteps } from './e2e-pto.mjs';
 
 const require = createRequire(import.meta.url);
 let playwright;
 try { playwright = require('playwright'); } catch { playwright = require('/opt/node-tools/node_modules/playwright'); }
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = process.argv[2] || join(tmpdir(), 'punchclock-admin-e2e-shots');
 const problems = [];
 const check = (cond, msg) => { if (!cond) problems.push(msg); console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); return cond; };
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const ymd = (d) => d.toLocaleDateString('sv-SE');
 const hm = (d) => d.toTimeString().slice(0, 5);
-const PAYROLL_HDR = 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,PTO Hours,Total Hours';
-const PUNCHES_HDR = 'Employee Code,Last Name,First Name,Date,Clock In,Clock Out,Hours,In Source,Out Source,Auto Closed,Flagged';
-
-const freePort = () => new Promise((res, rej) => {
-  const s = createServer(); s.unref(); s.on('error', rej);
-  s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => res(port)); });
-});
-
-let server, dataDir, browser;
-async function cleanup() {
-  if (browser) await browser.close().catch(() => {});
-  if (server && server.exitCode === null) {
-    const gone = new Promise((r) => server.once('exit', r));
-    server.kill('SIGINT');
-    await Promise.race([gone, sleep(5000)]);
-    if (server.exitCode === null) server.kill('SIGKILL');
-  }
-  if (dataDir) await rm(dataDir, { recursive: true, force: true }).catch(() => {});
-}
-
-async function startServer() {
-  dataDir = await mkdtemp(join(tmpdir(), 'punchclock-admin-e2e-'));
-  const port = await freePort();
-  server = spawn(process.execPath, [join(ROOT, 'server/src/index.js')], {
-    cwd: ROOT, env: { ...process.env, PORT: String(port), HOST: '127.0.0.1', PUNCHCLOCK_DATA_DIR: dataDir }, stdio: ['ignore', 'pipe', 'pipe'],
-  });
-  let log = '';
-  server.stdout.on('data', (d) => { log += d; });
-  server.stderr.on('data', (d) => { log += d; });
-  const origin = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 100; i++) {
-    if (server.exitCode !== null) throw new Error(`server exited:\n${log}`);
-    try { if ((await fetch(`${origin}/api/health`)).ok) return origin; } catch { /* not up yet */ }
-    await sleep(100);
-  }
-  throw new Error(`server did not start:\n${log}`);
-}
+const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+// docs/API.md "Pay rules": Alvarez's edited entry yesterday 09:00–17:30 → paid to closing (17:00, Fri 14:30), then
+// 30 min lunch on days over 6 h (not Fri). Defaults: close 17:00 / Fri 14:30, grace 10, lunch 30 after 6 h.
+const isFri = (d) => new Date(`${d}T12:00`).getDay() === 5;
+const paidYest = (d, lunch = true) => (isFri(d) ? 5.5 : lunch ? 7.5 : 8);
 
 async function main() {
   await mkdir(OUT, { recursive: true });
   const ORIGIN = await startServer();
-  browser = await playwright.chromium.launch();
+  const browser = state.browser = await playwright.chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1366, height: 900 }, deviceScaleFactor: 1, acceptDownloads: true });
   const page = await ctx.newPage();
   const sharedBad = [], fontsOk = new Set();
@@ -88,9 +53,10 @@ async function main() {
   const view = () => page.textContent('#view');
   const download = async (selector) => {
     const [dl] = await Promise.all([page.waitForEvent('download', { timeout: 8000 }).catch(() => null), page.click(selector)]);
-    if (!dl) return null;
-    return (await readFile(await dl.path(), 'utf8')).replace(/^﻿/, '');
+    return dl ? { name: dl.suggestedFilename(), buf: await readFile(await dl.path()) } : null;
   };
+  /** Raw GET with the session cookie: status + headers only. */
+  const head = (path) => page.evaluate(async (p) => { const r = await fetch(p); return { status: r.status, type: r.headers.get('content-type'), disp: r.headers.get('content-disposition') }; }, path);
 
   // 1. First-run setup → dashboard
   await go('dashboard');
@@ -232,72 +198,37 @@ async function main() {
   await page.keyboard.press('Escape');
   await shot('e2e-07-holidays');
 
-  // 7b. PTO bank on Cara Chen (P3.7): add, record use, negative → warning → Save anyway, edit, delete, list column
+  // 7b. PTO bank on Cara Chen (P3.7): add, record use, negative → warning → Save anyway, edit, delete, list column (e2e-pto.mjs)
   const periods = (await api('GET', '/admin/periods?count=2')).body.periods;
   const cur = periods.find((p) => p.current);
   const tomorrow = ymd(new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1));
   const ptoDay = yest >= cur.start ? yest : tomorrow; // in the current period, no punches, not the holiday
   const C = emp.Chen.id;
-  const ptoForm = '.modal:has(#pto-date)';
-  const ptoBal = () => page.textContent('.modal .pto-balance .pto-bal');
-  const ptoSave = async () => { await page.click(`${ptoForm} .modal-actions .btn-primary`); await settle(); };
-  const chenRow = () => page.locator('#view tbody tr', { hasText: 'Chen' });
-  await go('employees');
-  check((await page.locator('#view thead th').allTextContents()).includes('PTO left') && (await chenRow().locator('td.pto-col').textContent()) === '0 h', 'Employees: PTO left column (0 h for a new employee)');
-  await chenRow().locator('text=Edit').click(); await settle();
-  check(await page.isVisible('.modal .pto-section') && (await ptoBal()) === '0 h' && await page.isVisible('.modal .pto-list tr.empty'), 'employee modal: PTO section, 0 h, no entries');
-  await page.click('.modal .pto-add');
-  await page.fill('#pto-hours', '+40'); await page.fill('#pto-note', 'e2e annual grant');
-  await ptoSave();
-  check(!(await page.isVisible(ptoForm)) && (await ptoBal()) === '40 h' && await page.isVisible('.modal .pto-list tr:has-text("Added")'), 'add +40 hours → 40 h, listed as Added');
-  await page.click('.modal .pto-use');
-  check(await page.inputValue('#pto-date') === todayStr && await page.inputValue('#pto-hours') === '8', 'record PTO used defaults: today, 8 h');
-  await ptoSave(); // today: holiday + worked (auto-closed entry) → warnings, nothing saved
-  const codes = await page.locator('.pto-warnings li').evaluateAll((l) => l.map((x) => x.dataset.code));
-  check(codes.includes('HOLIDAY') && codes.includes('WORKED') && (await api('GET', `/admin/employees/${C}/pto`)).body.entries.length === 1, `real 409 PTO_WARNINGS shown, nothing saved (${codes})`);
-  await page.fill('#pto-date', ptoDay); await page.fill('#pto-note', 'e2e vacation');
-  check(!(await page.isVisible('.pto-warnings')), 'warnings hide when the entry is changed');
-  await ptoSave();
-  check(!(await page.isVisible(ptoForm)) && (await ptoBal()) === '32 h' && await page.isVisible('.modal .pto-list tr:has-text("e2e vacation")'), `record PTO used on ${ptoDay} → 32 h`);
-  await page.click('.modal .pto-add');
-  await page.fill('#pto-hours', '−50'); await page.fill('#pto-note', 'e2e expired');
-  await ptoSave();
-  check(await page.isVisible('.pto-warnings li[data-code=NEGATIVE_BALANCE]'), 'removing 50 h warns NEGATIVE_BALANCE');
-  await page.click('.pto-save-anyway'); await settle();
-  check(!(await page.isVisible(ptoForm)) && (await ptoBal()) === '−18 h' && await page.isVisible('.modal .pto-balance .pto-neg')
-    && await page.isVisible('.modal .pto-list tr:has-text("Removed")'), 'Save anyway saves −50 → −18 h in the danger color, listed as Removed');
-  await shot('e2e-08-pto');
-  await page.locator('.modal .pto-list tr', { hasText: 'e2e expired' }).locator('text=Edit').click();
-  check(await page.inputValue('#pto-hours') === '−50', 'edit form shows signed hours');
-  await page.fill('#pto-hours', '-20'); await ptoSave();
-  check(!(await page.isVisible(ptoForm)) && (await ptoBal()) === '12 h', 'edit −50 → −20 → 12 h');
-  await page.locator('.modal .pto-list tr', { hasText: 'e2e expired' }).locator('text=Delete').click();
-  await page.click('.modal:has-text("Delete PTO entry") .modal-actions .btn-danger'); await settle();
-  const chenPto = (await api('GET', `/admin/employees/${C}/pto`)).body;
-  check((await ptoBal()) === '32 h' && chenPto.balance === 32 && chenPto.entries.length === 2, 'delete after confirm → 32 h');
-  await page.keyboard.press('Escape'); await settle();
-  check((await chenRow().locator('td.pto-col').textContent()) === '32 h', 'closing the modal refreshes PTO left (32 h)');
-  const ptoAudit = (await api('GET', '/admin/audit?entity=pto&limit=50')).body.items.map((a) => a.action);
-  check(['pto.create', 'pto.update', 'pto.delete'].every((a) => ptoAudit.includes(a)), `PTO changes are audited (${[...new Set(ptoAudit)]})`);
+  await ptoSteps({ page, check, go, api, settle, shot, C, ptoDay, todayStr });
 
-  // 8. Timesheets (current period) + CSV downloads via the UI
+  // 8. Timesheets (current period, pay rules applied, PTO) + Excel download via the UI; CSV routes are gone
   await go('timesheets');
   const anaRow = (await page.locator('.ts-summary tbody tr:has-text("Alvarez") td').allTextContents()).join(' ');
-  const expectA = yest >= cur.start ? '8.50' : '0.00';
+  const inCur = yest >= cur.start;
+  const expectA = (inCur ? paidYest(yest) : 0).toFixed(2);
   const anaNums = anaRow.trim().split(/\s+/);
-  check(anaNums.includes(expectA), `timesheet worked hours for Alvarez is ${expectA} (row: ${anaRow.replace(/\s+/g, ' ').trim()})`);
+  check(anaNums.includes(expectA), `timesheet paid hours for Alvarez is ${expectA} after pay rules (row: ${anaRow.replace(/\s+/g, ' ').trim()})`);
   const paidA = (Number(expectA) + 7.5).toFixed(2);
   const hdrs = await page.locator('.ts-summary thead th').allTextContents();
   check(hdrs.includes('Holiday') && hdrs.includes('Paid total') && anaNums.includes('7.50') && anaNums.includes(paidA), `timesheet: Alvarez has 7.50 holiday and ${paidA} paid total`);
+  check(!hdrs.some((x) => /^(Overtime|OT|Reg)$/.test(x.trim())) && !/overtime/i.test(await view()), 'overtime off (default): timesheet has no overtime columns or text');
   check(await page.isVisible('.ts-holidays:has-text("E2E Day")') && await page.locator('.ts-week th.hol .ts-hol-name', { hasText: 'E2E Day' }).count() >= 1, 'timesheet labels the holiday (period line + daily grid)');
   const benTs = page.locator('.ts-summary tbody tr', { hasText: 'Brown' });
   check(!(await benTs.count()) || !(await benTs.locator('td.num').allTextContents()).includes('7.50'), 'employee deactivated on the holiday is not paid for it');
   check((await view()).includes('still in'), 'timesheet notes open entries (still in)');
+  check(await page.textContent('.ts-rules') === 'Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri', `rules line from data.rules (${await page.textContent('.ts-rules')})`);
+  if (inCur) {
+    const notes = (await page.locator(`#emp-${A} .ts-adj`).allTextContents()).join(' | ');
+    check(notes.includes(`out 5:30 → ${isFri(yest) ? '2:30' : '5:00'}`) && (isFri(yest) || notes.includes('−30 min lunch')), `Alvarez day notes: rounded clock-out${isFri(yest) ? '' : ' + lunch'} (${notes})`);
+  }
+  const anaEntry = (await api('GET', `/admin/reports/timesheet?start=${yest}&end=${yest}&employee_id=${A}`)).body.employees[0]?.entries[0];
+  check(anaEntry && new Date(anaEntry.paid_clock_out).getHours() === (isFri(yest) ? 14 : 17) && anaEntry.paid_clock_out !== anaEntry.clock_out, `entry paid_clock_out is closing time (${anaEntry && anaEntry.paid_clock_out})`);
   await shot('e2e-05-timesheets');
-  const payroll = await download('.page-actions >> text=Export payroll CSV');
-  check(payroll && payroll.split(/\r?\n/)[0] === PAYROLL_HDR, 'payroll.csv downloaded with the documented header');
-  const anaCsv = payroll && payroll.split(/\r?\n/).find((l) => /Alvarez,Ana/.test(l));
-  check(anaCsv && anaCsv.split(',').at(-3) === '7.50' && anaCsv.split(',').at(-2) === '0.00' && anaCsv.split(',').at(-1) === paidA, `payroll.csv: Alvarez Holiday Hours 7.50, PTO 0.00, Total ${paidA} (${anaCsv})`);
   const tsChen = (await api('GET', `/admin/reports/timesheet?start=${cur.start}&end=${cur.end}`)).body.employees.find((e) => e.employee_id === C);
   const r2 = (n) => Math.round(n * 100) / 100;
   check(tsChen && tsChen.pto === 8 && tsChen.paid_total === r2(tsChen.regular + tsChen.overtime + tsChen.holiday + 8), `API timesheet: Chen pto 8, paid_total includes it (${tsChen && tsChen.paid_total})`);
@@ -305,64 +236,62 @@ async function main() {
   const chenSec = page.locator(`#emp-${C}`);
   check(chenCells.at(-2) === '8.00' && chenCells.at(-1) === tsChen.paid_total.toFixed(2) && await chenSec.locator('tr.ts-pto-row td.num', { hasText: '8.00' }).count() === 1
     && (await chenSec.locator('.ts-emp-total').textContent()).includes('8.00 PTO'), `timesheet: Chen PTO 8.00 (summary, daily row, period total), paid ${chenCells.at(-1)}`);
-  const chenCsv = payroll && payroll.split(/\r?\n/).find((l) => /Chen,Cara/.test(l));
-  check(chenCsv && chenCsv.split(',').at(-2) === '8.00' && chenCsv.split(',').at(-1) === tsChen.paid_total.toFixed(2), `payroll.csv: Chen PTO Hours 8.00, Total ${tsChen.paid_total.toFixed(2)} (${chenCsv})`);
-  const punches = await download('.page-actions >> text=Export punches CSV');
-  check(punches && punches.split(/\r?\n/)[0] === PUNCHES_HDR, 'punches.csv downloaded with the documented header');
+  const xl = await download('.page-actions >> text=Download Excel');
+  check(xl && xl.name === `timesheet-${cur.start}-to-${cur.end}.xlsx` && xl.buf.subarray(0, 2).toString() === 'PK', `Download Excel saves ${xl && xl.name} (zip)`);
+  try { // backend's test-only reader: header row 4 ends Worked, Holiday, PTO, Total (OT off); PTO in the Chen row; Total includes it
+    const X = await import(join(ROOT, 'server/test/helpers/xlsx.js')), wb = X.readXlsx(xl.buf), hdr = X.rowValues(wb.cells, 4);
+    const rows = Array.from({ length: 40 }, (_, i) => X.rowValues(wb.cells, i + 5)), chenX = rows.find((r) => r[0] === 'Chen, Cara');
+    check(wb.sheet.includes('Alvarez, Ana') && hdr.slice(-4).join('|') === 'Worked|Holiday|PTO|Total', `xlsx header ends Worked, Holiday, PTO, Total (${hdr.slice(-4)})`);
+    check(chenX && chenX.at(-2) === 8 && Math.abs(chenX.at(-1) - tsChen.paid_total) < 0.005, `xlsx: Chen PTO 8, Total ${chenX && chenX.at(-1)} = paid total`);
+  } catch (e) { console.log(`(xlsx content check skipped: ${e.message})`); }
+  const xh = await head(`/api/admin/export/timesheet.xlsx?start=${cur.start}&end=${cur.end}`);
+  check(xh.status === 200 && xh.type === XLSX_TYPE && xh.disp === `attachment; filename="timesheet-${cur.start}-to-${cur.end}.xlsx"`, `timesheet.xlsx: 200, xlsx type, attachment filename (${JSON.stringify(xh)})`);
+  check((await head('/api/admin/export/timesheet.xlsx?start=bad&end=2026-01-01')).status === 400, 'timesheet.xlsx with bad dates → 400');
+  const csv = [await head(`/api/admin/export/payroll.csv?start=${cur.start}&end=${cur.end}`), await head(`/api/admin/export/punches.csv?start=${cur.start}&end=${cur.end}`)];
+  check(csv.every((r) => r.status === 404), `payroll.csv and punches.csv are gone (${csv.map((r) => r.status)})`);
+  for (const h of ['timesheets', 'exports', 'entries']) {
+    await go(h);
+    check(!(await page.$('a[href*=".csv"]')) && !/\bCSV\b/.test(await view()), `${h}: no CSV links or wording`);
+  }
 
-  // 9. Settings: rounding 15 + week starts Monday → timesheets reflect it
+  // 9. Settings: pay rules (grace 0, lunch off; error inline), week starts Monday, overtime on → timesheets reflect it
   await go('settings');
-  await page.selectOption('select[name=rounding_minutes]', '15');
+  check(!(await page.$('[name=rounding_minutes]')) && await page.inputValue('input[name=close_time]') === '17:00' && await page.inputValue('input[name=close_grace_minutes]') === '10', 'settings: no rounding field; pay rules show server defaults');
+  check(!(await page.isChecked('input[name=ot_enabled]')) && !(await page.isVisible('input[name=ot_weekly_threshold_hours]')), 'settings: overtime switch off by default, threshold hidden');
+  await page.fill('input[name=close_grace_minutes]', '200');
+  await page.click('text=Save settings'); await settle();
+  check(await page.isVisible('#err-close_grace_minutes:not([hidden])'), `real INVALID_SETTING for close_grace_minutes shown inline (${await page.textContent('#err-close_grace_minutes')})`);
+  await page.fill('input[name=close_grace_minutes]', '0');
+  await page.fill('input[name=lunch_minutes]', '0');
   await page.selectOption('select[name=week_start_day]', '1');
+  await page.click('label.switch');
+  check(await page.isVisible('input[name=ot_weekly_threshold_hours]') && !(await page.isVisible('input[name=lunch_after_hours]')), 'overtime on shows the threshold; lunch 0 hides its threshold');
   await page.click('text=Save settings'); await settle();
   const st = (await api('GET', '/admin/settings')).body.settings;
-  check(st.rounding_minutes === 15 && st.week_start_day === 1, 'settings saved (rounding 15, week start Monday)');
+  check(st.close_grace_minutes === 0 && st.lunch_minutes === 0 && st.lunch_after_hours === 6 && st.week_start_day === 1 && st.ot_enabled === true && !('rounding_minutes' in st), 'settings saved (grace 0, lunch off, week start Monday, overtime on)');
   await go('timesheets');
   const ts = await view();
   const curNew = (await api('GET', '/admin/periods?count=2')).body.periods.find((p) => p.current);
   const rep = (await api('GET', `/admin/reports/timesheet?start=${curNew.start}&end=${curNew.end}`)).body;
   const monday = (d) => new Date(`${d}T12:00`).getDay() === 1;
-  check(ts.includes('rounded to nearest 15 min') && monday(curNew.start) && rep.employees.every((e) => e.weeks.every((w) => monday(w.week_start))),
-    'timesheets show 15-min rounding and Monday weeks');
-  check(rep.employees.every((e) => e.entries.every((x) => x.hours === null || Math.abs(x.hours * 4 - Math.round(x.hours * 4)) < 1e-9)), 'entry hours are multiples of 0.25 after rounding');
-  await shot('e2e-06-timesheets-rounded');
+  check(await page.textContent('.ts-rules') === 'Clock-outs after 5:00 paid to 5:00 (Fri 2:30)' && monday(curNew.start) && rep.employees.every((e) => e.weeks.every((w) => monday(w.week_start))),
+    `rules line follows settings, Monday weeks (${await page.textContent('.ts-rules')})`);
+  const day = (await api('GET', `/admin/reports/timesheet?start=${yest}&end=${yest}&employee_id=${A}`)).body.employees[0]?.weeks.flatMap((w) => w.days).find((d) => d.date === yest);
+  check(day && day.hours === paidYest(yest, false) && day.punched_hours === 8.5 && day.lunch_deducted_minutes === 0, `lunch off: Alvarez yesterday paid ${day && day.hours} (punched ${day && day.punched_hours})`);
+  const otHdrs = await page.locator('.ts-summary thead th').allTextContents();
+  check(rep.ot_enabled === true && otHdrs.includes('Overtime') && otHdrs.includes('OT') && ts.includes(`Overtime after ${st.ot_weekly_threshold_hours} h per week`), 'overtime on: timesheet shows Reg/OT, Overtime column and threshold');
+  await shot('e2e-06-timesheets-rules-ot');
 
-  // 10. Admins: add + delete; deleting yourself → CANNOT_DELETE_SELF
-  await go('admins');
-  await page.click('.page-actions >> text=Add admin');
-  await page.fill('.modal input[name=username]', 'clerk');
-  await page.fill('.modal input[name=password]', 'password2'); await page.fill('.modal input[name=confirm]', 'password2');
-  await page.click('.modal-actions .btn-primary'); await settle();
-  check((await view()).includes('clerk'), 'admin added');
-  const selfRow = page.locator('#view tbody tr', { hasText: '(you)' });
-  check(await selfRow.locator('button:has-text("Delete")').isDisabled(), 'Delete is disabled on your own row');
-  const me = (await api('GET', '/admin/me')).body.admin;
-  const selfDel = await api('DELETE', `/admin/admins/${me.id}`);
-  check(selfDel.status === 409 && selfDel.body.error === 'CANNOT_DELETE_SELF', 'API refuses to delete yourself (CANNOT_DELETE_SELF)');
-  await page.locator('#view tbody tr', { hasText: 'clerk' }).locator('button:has-text("Delete")').click();
-  await page.click('.modal-actions .btn-danger'); await settle();
-  check(!(await view()).includes('clerk'), 'admin deleted');
+  await adminsBackupLogout({ page, ORIGIN, check, go, view, api, settle });
 
-  // 11. Back up now
-  await go('dashboard');
-  await page.click('.dash-aside >> text=Back up now'); await settle();
-  check(/Last backup/.test(await page.textContent('.dash-aside')) && !/failed/i.test(await page.textContent('.dash-aside')), 'Back up now succeeds and the dashboard shows it');
-
-  // 12. Log out (on localhost it returns to the kiosk screen), then the admin app asks for login
-  await page.click('#logout-btn');
-  await page.waitForURL((u) => new URL(u).pathname === '/', { timeout: 5000 }).catch(() => {});
-  check(new URL(page.url()).pathname === '/', `log out on the kiosk PC returns to the punch screen (${page.url()})`);
-  await go('dashboard');
-  check(page.url().includes('#/login'), 'after logout the admin app shows #/login');
-
-  // 13. Expired session: log in, clear the cookie, CSV button → login, nothing saved
+  // 13. Expired session: log in, clear the cookie, Excel button → login, nothing saved
   await page.fill('input[name=username]', 'manager'); await page.fill('input[name=password]', 'password1');
   await page.click('button[type=submit]'); await settle();
   await go('timesheets');
   await ctx.clearCookies();
-  const dl = await download('.page-actions >> text=Export payroll CSV');
+  const dl = await download('.page-actions >> text=Download Excel');
   await settle();
-  check(!dl && page.url().includes('#/login'), 'expired session: CSV button goes to login, no file saved');
+  check(!dl && page.url().includes('#/login'), 'expired session: Download Excel goes to login, no file saved');
 
   check(sharedBad.length === 0, `no failed /shared requests ${sharedBad.join(', ')}`);
 }

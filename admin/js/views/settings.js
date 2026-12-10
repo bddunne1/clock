@@ -1,20 +1,26 @@
 // Settings form (partial PATCH of changed keys) + backup status / "Back up now".
 import { get, patch, post, errorText, ApiError } from '../api.js';
-import { h, field, select, toast, busy, setError, pageHead } from '../ui.js';
-import { state, setBrand } from '../state.js';
+import { h, field, select, toast, busy, setError, pageHead, switchControl } from '../ui.js';
+import { state, setBrand, otEnabled } from '../state.js';
 import { WEEKDAYS, parseDate, fmtDateTime, weekStart } from '../time.js';
+import { graceExample } from '../pay-rules.js';
 
 const ANNOUNCE_MAX = 200; // server limit (docs/API.md)
 const PREVIEW_LINES = 3; // the kiosk shows at most this many lines
 
-// key → { label, type, hint, ...input attrs }
+// key → { label, type, hint, otHint / offHint (shown only while overtime is on / off), ...input attrs }
 const FIELDS = {
   company_name: { label: 'Company name', type: 'text', maxlength: 80, hint: 'Shown on the kiosk screen and printed timesheets.' },
   announcement: { label: 'Announcement', type: 'textarea', maxlength: ANNOUNCE_MAX, hint: 'Shown on the kiosk idle screen and after every punch. Leave empty for none.' },
-  week_start_day: { label: 'Work week starts on', type: 'weekday', hint: 'Overtime is calculated per work week.' },
+  week_start_day: { label: 'Work week starts on', type: 'weekday', hint: 'Timesheets group hours by work week.', otHint: 'Overtime is calculated per work week.' },
   pay_period_anchor: { label: 'Pay period start (any past period start date)', type: 'date', hint: 'Pay periods are 14 days, counted forward and back from this date. Must fall on the week start day.' },
+  ot_enabled: { label: 'Calculate overtime', type: 'switch', offHint: 'Off: every hour worked is a regular hour, on timesheets and in the Excel timesheet.', otHint: 'On: hours over the weekly limit below are overtime.' },
   ot_weekly_threshold_hours: { label: 'Overtime after (hours per week)', type: 'number', min: 1, max: 168, step: 1, hint: 'Whole hours, 1 to 168.' },
-  rounding_minutes: { label: 'Rounding (reports & export only)', type: 'rounding', hint: 'Raw punch times are never changed. Each clock-in/out is rounded to the nearest interval.' },
+  close_time: { label: 'Closing time (Mon–Thu and weekends)', type: 'time' },
+  close_time_friday: { label: 'Friday closing time', type: 'time' },
+  close_grace_minutes: { label: 'Round clock-outs within (minutes before closing)', type: 'number', min: 0, max: 120, step: 1 },
+  lunch_minutes: { label: 'Lunch break (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'If the breaks between a day\u2019s punches add up to less, the difference is deducted. Not on Fridays. 0 = off.' },
+  lunch_after_hours: { label: 'Required on days over (hours)', type: 'number', min: 0, max: 24, step: 1, hint: 'Whole hours, 0 to 24. Counted after the closing-time rounding.' },
   auto_clockout_time: { label: 'Auto clock-out time', type: 'time', hint: 'Anyone still clocked in at this time is clocked out and flagged for review.' },
   kiosk_confirm_seconds: { label: 'Confirmation screen (seconds)', type: 'number', min: 1, max: 30, step: 1 },
   min_punch_interval_seconds: { label: 'Ignore repeat punches within (seconds)', type: 'number', min: 0, max: 3600, step: 1, hint: 'Prevents accidental double scans.' },
@@ -26,7 +32,8 @@ const FIELDS = {
 
 const SECTIONS = [
   ['General', 'What people see on the kiosk and on printed timesheets.', ['company_name', 'announcement']],
-  ['Pay periods and overtime', 'How hours are grouped and counted for payroll.', ['week_start_day', 'pay_period_anchor', 'ot_weekly_threshold_hours', 'rounding_minutes']],
+  ['Pay periods and overtime', 'How hours are grouped and counted for payroll.', ['week_start_day', 'pay_period_anchor', 'ot_enabled', 'ot_weekly_threshold_hours']],
+  ['Pay rules', 'How punches become paid hours on timesheets and the Excel export. Stored punch times are never changed.', ['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'lunch_after_hours']],
   ['Time clock', 'How the punch screen behaves.', ['auto_clockout_time', 'kiosk_confirm_seconds', 'min_punch_interval_seconds', 'kiosk_allowed_ips']],
   ['Backup', 'A copy of the database is saved every day.', ['backup_dir', 'backup_time', 'backup_keep']],
 ];
@@ -36,7 +43,6 @@ function makeInput(key, def, value) {
   switch (def.type) {
     case 'textarea': return h('textarea', { name, rows: 2, maxlength: def.maxlength }, value ?? '');
     case 'weekday': return select(name, WEEKDAYS.map((d, i) => [i, d]), value);
-    case 'rounding': return select(name, [[0, 'No rounding (exact)'], [5, 'Nearest 5 minutes'], [6, 'Nearest 6 minutes (1/10 hour)'], [15, 'Nearest 15 minutes']], value);
     case 'iplist': return h('textarea', { name, rows: 3 }, (Array.isArray(value) ? value : []).join('\n'));
     default: return h('input', { name, type: def.type, value: value ?? '', min: def.min, max: def.max, step: def.step, maxlength: def.maxlength, placeholder: def.placeholder });
   }
@@ -44,7 +50,8 @@ function makeInput(key, def, value) {
 
 function readInput(def, el) {
   switch (def.type) {
-    case 'weekday': case 'rounding': case 'number': return el.value === '' ? null : Number(el.value);
+    case 'switch': return el.checked;
+    case 'weekday': case 'number': return el.value === '' ? null : Number(el.value);
     case 'iplist': return el.value.split(/[\s,]+/).map((s) => s.trim()).filter(Boolean);
     default: return el.value.trim();
   }
@@ -82,6 +89,9 @@ export async function render(root) {
   const anchorWarn = h('div.field-error', { hidden: true });
   const saveBtn = h('button.btn.btn-primary', { type: 'submit' }, 'Save settings');
   const backupBox = h('div.backup-status');
+  const wraps = {};
+  // Saved value, or what a missing key means (switch: older server = overtime always on; see otEnabled).
+  const saved = (k) => settings[k] ?? (k === 'ot_enabled' ? otEnabled(settings) : FIELDS[k].type === 'iplist' ? [] : '');
 
   const form = h('form.settings-form', { novalidate: true }, formErr);
   for (const [title, note, keys] of SECTIONS) {
@@ -89,15 +99,18 @@ export async function render(root) {
     const sec = h('section.form-section', h('div.form-section-head', h('h2', title), h('p', note)), body);
     for (const k of keys) {
       const def = FIELDS[k];
-      const el = inputs[k] = makeInput(k, def, settings[k]);
+      const ctl = def.type === 'switch' ? switchControl(k, saved(k), def.label) : null;
+      const el = inputs[k] = ctl ? ctl.input : makeInput(k, def, settings[k]);
       errs[k] = h('div.field-error', { hidden: true, id: `err-${k}` });
       el.setAttribute('aria-describedby', `err-${k}`);
       el.addEventListener('input', () => {
         saveBtn.classList.add('pulse');
         if (!errs[k].hidden) { errs[k].hidden = true; el.removeAttribute('aria-invalid'); }
       });
-      body.append(field(def.label, el, def.hint ? h('div.hint', def.hint) : null, k === 'announcement' ? announceExtras(el) : null,
-        k === 'pay_period_anchor' ? anchorWarn : null, errs[k]));
+      const hint = def.hint || def.otHint || def.offHint ? h('div.hint', def.hint,
+        def.otHint ? h('span.ot-only', def.hint ? ` ${def.otHint}` : def.otHint) : null, def.offHint ? h('span.ot-off', def.offHint) : null) : null;
+      const extras = [hint, k === 'announcement' ? announceExtras(el) : null, k === 'pay_period_anchor' ? anchorWarn : null, errs[k]];
+      body.append(wraps[k] = ctl ? h('div.field.field-switch', ctl, ...extras) : field(def.label, el, ...extras));
     }
     if (title === 'Backup') body.append(backupBox);
     form.append(sec);
@@ -120,6 +133,26 @@ export async function render(root) {
   });
   checkAnchor();
 
+  // Overtime off: hide the threshold (its value is kept, never sent) and every overtime hint.
+  const applyOt = () => {
+    const on = inputs.ot_enabled.checked;
+    wraps.ot_weekly_threshold_hours.hidden = !on;
+    form.querySelectorAll('.ot-only').forEach((n) => { n.hidden = !on; });
+    form.querySelectorAll('.ot-off').forEach((n) => { n.hidden = on; });
+  };
+  inputs.ot_enabled.addEventListener('change', applyOt);
+  applyOt();
+
+  // Pay rules: live example under the grace field; lunch threshold hidden (and not sent) while lunch is 0.
+  const graceHint = h('div.hint.grace-example');
+  errs.close_grace_minutes.before(graceHint);
+  const applyRules = () => {
+    graceHint.textContent = graceExample(inputs.close_time.value, inputs.close_grace_minutes.value);
+    wraps.lunch_after_hours.hidden = inputs.lunch_minutes.value !== '' && Number(inputs.lunch_minutes.value) === 0;
+  };
+  ['close_time', 'close_grace_minutes', 'lunch_minutes'].forEach((k) => inputs[k].addEventListener('input', applyRules));
+  applyRules();
+
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     setError(formErr, null);
@@ -127,8 +160,9 @@ export async function render(root) {
     if (!checkAnchor()) { inputs.pay_period_anchor.focus(); return; }
     const changes = {};
     for (const [k, def] of Object.entries(FIELDS)) {
+      if (wraps[k].hidden) continue; // OT threshold while overtime is off, lunch threshold while lunch is off
       const v = readInput(def, inputs[k]);
-      if (JSON.stringify(v) !== JSON.stringify(settings[k] ?? (def.type === 'iplist' ? [] : ''))) changes[k] = v;
+      if (JSON.stringify(v) !== JSON.stringify(saved(k))) changes[k] = v;
     }
     if (!changes.company_name && 'company_name' in changes) { errs.company_name.textContent = 'Required.'; errs.company_name.hidden = false; return; }
     if (!Object.keys(changes).length) { toast('No changes to save.'); return; }

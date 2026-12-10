@@ -1,42 +1,53 @@
-// QA (independent): hours math — rounding ties, midnight/week/period splits, DST, OT at the threshold,
+// QA (independent): hours math — pay-rule boundaries, midnight/week/period splits, DST, OT at the threshold,
 // period anchor vs week_start_day. Judged against docs/SPEC.md "Business rules" + API "Reporting semantics".
 import './helpers/tz.js';
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { roundToMinutes, periodFor, weekStart } from '../src/lib/time.js';
-import { summarize, entryHours, splitOvertime } from '../src/lib/hours.js';
+import { periodFor, weekStart } from '../src/lib/time.js';
+import { summarize, entryHours, splitOvertime, hoursOnDate } from '../src/lib/hours.js';
 import { startServer, setupAdmin, local, iso } from './helpers/server.js';
 
 const E = (a, b) => ({ clock_in: a.toISOString(), clock_out: b ? b.toISOString() : null });
 const hm = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
 
-describe('rounding (nearest N, ties up, local wall clock)', () => {
-  test('exact ties round up for 5/6/15', () => {
-    assert.equal(hm(roundToMinutes(local(2026, 11, 30, 8, 7, 30), 15)), '8:15:00');
-    assert.equal(hm(roundToMinutes(local(2026, 11, 30, 8, 7, 29), 15)), '8:00:00');
-    assert.equal(hm(roundToMinutes(local(2026, 11, 30, 8, 2, 30), 5)), '8:05:00');
-    assert.equal(hm(roundToMinutes(local(2026, 11, 30, 8, 3, 0), 6)), '8:06:00');
-    assert.equal(hm(roundToMinutes(local(2026, 11, 30, 8, 2, 59), 6)), '8:00:00');
+const RULES = { close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6 };
+const paidOn = (entries, d) => hoursOnDate(entries, d, RULES);
+
+describe('pay rules: boundaries (Mon Nov 30 2026; Fri Dec 4)', () => {
+  test('end of day: grace window is [close − grace, close); seconds count', () => {
+    const out = (h, m, s = 0) => paidOn([E(local(2026, 11, 30, 12, 0), local(2026, 11, 30, h, m, s))], '2026-11-30');
+    assert.equal(out(16, 49, 59), 4.83); // just before the window: unchanged (4h49m59s)
+    assert.equal(out(16, 50, 0), 4.83); // window start: stays 16:50
+    assert.equal(out(16, 59, 59), 4.83); // → 16:50
+    assert.equal(out(17, 0, 0), 5); // closing: 17:00
+    assert.equal(out(23, 59, 0), 5); // → 17:00 (≤ 6 h worked: no lunch)
   });
-  test('6-minute grid is anchored to the hour (tenths of an hour)', () => {
-    // 8:57 → 9:00 (nearest tenth), not some UTC-epoch-anchored grid
-    assert.equal(hm(roundToMinutes(local(2026, 11, 30, 8, 57, 0), 6)), '9:00:00');
-    assert.equal(hm(roundToMinutes(local(2026, 11, 30, 8, 56, 59), 6)), '8:54:00');
+  test('lunch: only when worked is MORE than lunch_after_hours (after end-of-day rounding)', () => {
+    assert.equal(paidOn([E(local(2026, 11, 30, 8, 0), local(2026, 11, 30, 14, 0))], '2026-11-30'), 6); // exactly 6 h
+    assert.equal(paidOn([E(local(2026, 11, 30, 8, 0), local(2026, 11, 30, 14, 1))], '2026-11-30'), 5.52); // 6h01 − 30
+    // 10:50 → 16:55 = 6h05 raw, but 16:55 → 16:50 makes it exactly 6 h: no lunch
+    assert.equal(paidOn([E(local(2026, 11, 30, 10, 50), local(2026, 11, 30, 16, 55))], '2026-11-30'), 6);
   });
-  test('rounding across midnight moves the time to the next day', () => {
-    const r = roundToMinutes(local(2026, 11, 29, 23, 53), 15);
-    assert.equal(r.getTime(), local(2026, 11, 30, 0, 0).getTime());
+  test('lunch: break ≥ lunch_minutes → nothing deducted; several gaps add up', () => {
+    const day = (gaps) => {
+      const es = [];
+      let t = local(2026, 11, 30, 8, 0).getTime();
+      for (const g of [...gaps, null]) {
+        es.push(E(new Date(t), new Date(t + 2.5 * 3_600_000)));
+        t += 2.5 * 3_600_000 + (g || 0) * 60_000;
+      }
+      return paidOn(es, '2026-11-30');
+    };
+    assert.equal(day([30, 0]), 7.5); // 7.5 h worked, 30 min break → no deduction
+    assert.equal(day([10, 15]), 7.42); // 25 min break → 5 min deducted
+    assert.equal(day([0, 0]), 7); // no break → 30 min
   });
-  test('rounding in the fall-back repeated hour keeps the correct instant', () => {
-    // 2026-11-01 01:07 CST (second 1 AM) = 07:07Z → 01:00 CST = 07:00Z
-    const d = new Date('2026-11-01T07:07:00Z');
-    assert.equal(roundToMinutes(d, 15).toISOString(), '2026-11-01T07:00:00.000Z');
-    // 01:53 CDT (first 1 AM) = 06:53Z → 02:00 CDT == 01:00 CST = 07:00Z
-    assert.equal(roundToMinutes(new Date('2026-11-01T06:53:00Z'), 15).toISOString(), '2026-11-01T07:00:00.000Z');
+  test('Friday: closes 14:30, no lunch rule', () => {
+    assert.equal(paidOn([E(local(2026, 12, 4, 7, 0), local(2026, 12, 4, 16, 0))], '2026-12-04'), 7.5); // → 14:30
+    assert.equal(paidOn([E(local(2026, 12, 4, 7, 0), local(2026, 12, 4, 14, 22))], '2026-12-04'), 7.33); // → 14:20
   });
-  test('raw duration under the step: 8:07 → 8:08 with 15 min rounding', () => {
-    assert.equal(entryHours(E(local(2026, 11, 30, 8, 7), local(2026, 11, 30, 8, 8)), 15), 0.25);
-    assert.equal(entryHours(E(local(2026, 11, 30, 8, 1), local(2026, 11, 30, 8, 2)), 15), 0);
+  test('entry.hours stays punched (rules are report-only)', () => {
+    assert.equal(entryHours(E(local(2026, 11, 30, 8, 0), local(2026, 11, 30, 17, 12))), 9.2);
   });
 });
 
@@ -133,10 +144,12 @@ describe('timesheet API: lunch, midnight, DST, anchor changes', () => {
     assert.equal(e.entries.length, 2);
   });
 
-  test('fall-back night shift via API = 9 h, hours split into the two pay-period weeks', async () => {
+  test('fall-back night shift via API = 9 h − lunch, hours split into the two pay-period weeks', async () => {
     assert.equal((await add(iso(2026, 10, 31, 22, 0), iso(2026, 11, 1, 6, 0))).status, 201);
     const t = (await admin.get(`/api/admin/reports/timesheet?start=2026-10-18&end=2026-10-31&employee_id=${emp.id}`)).data.employees[0];
-    assert.equal(t.total, 2); // clipped to the period
+    // Clipped to the period. Pay rules: ends on another date → not rounded; 9 h worked > 6 → 30 min lunch
+    // comes off the clock-in date (Sat) → 2 − 0.5.
+    assert.equal(t.total, 1.5);
     const t2 = (await admin.get(`/api/admin/reports/timesheet?start=2026-11-01&end=2026-11-14&employee_id=${emp.id}`)).data.employees[0];
     assert.equal(t2.total, 7);
     // Entry list shows it in the period where it started only
@@ -162,14 +175,17 @@ describe('timesheet API: lunch, midnight, DST, anchor changes', () => {
     assert.equal(r.status, 200);
   });
 
-  test('rounding applies to entry.hours and timesheet; raw times untouched', async () => {
-    await admin.patch('/api/admin/settings', { rounding_minutes: 15 });
+  test('pay rules apply to the timesheet only; entry.hours and stored times untouched', async () => {
     const r = await add(iso(2026, 12, 7, 8, 7, 30), iso(2026, 12, 7, 16, 52, 29));
     assert.equal(r.status, 201);
-    assert.equal(r.data.entry.hours, 8.5); // 8:15 → 16:45
-    assert.equal(r.data.entry.clock_in, iso(2026, 12, 7, 8, 7, 30));
-    const t = (await admin.get(`/api/admin/reports/timesheet?start=2026-12-06&end=2026-12-06&employee_id=${emp.id}`)).data;
-    assert.equal(t.rounding_minutes, 15);
-    await admin.patch('/api/admin/settings', { rounding_minutes: 0 });
+    assert.equal(r.data.entry.hours, 8.75); // punched 8h44m59s
+    assert.equal(r.data.entry.clock_out, iso(2026, 12, 7, 16, 52, 29));
+    const t = (await admin.get(`/api/admin/reports/timesheet?start=2026-12-07&end=2026-12-07&employee_id=${emp.id}`)).data;
+    const day = t.employees[0].weeks[0].days[0];
+    // 16:52:29 → 16:50 (8h42m30s), then 30 min lunch → 8h12m30s
+    assert.deepEqual([day.punched_hours, day.hours, day.lunch_deducted_minutes], [8.75, 8.21, 30]);
+    assert.equal(day.clock_out_rounded.to, iso(2026, 12, 7, 16, 50));
+    assert.equal(t.employees[0].entries[0].paid_clock_out, iso(2026, 12, 7, 16, 50));
+    assert.equal(t.employees[0].entries[0].clock_out, iso(2026, 12, 7, 16, 52, 29));
   });
 });

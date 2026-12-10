@@ -9,6 +9,7 @@ import { tmpdir } from 'node:os';
 import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { unzip, cells } from '../server/test/helpers/xlsx.js';
 
 const require = createRequire(import.meta.url);
 const { chromium } = require('playwright');
@@ -89,9 +90,16 @@ try {
   await page.waitForTimeout(500);
   check((await page.evaluate(() => document.body.innerText)).includes('F<img'), 'employee list shows the literal name');
 
-  // CSV round trip: punches.csv includes the edited entry with guarded/quoted name.
-  const csv = (await api('GET', `/api/admin/export/punches.csv?start=${ymd}&end=${ymd}`)).data;
-  check(typeof csv === 'string' && csv.split('\r\n').length >= 3 && csv.includes('"F<img src=x onerror=""window.__xss'), 'punches.csv contains the edited entry, quoted');
+  // Excel round trip: timesheet.xlsx holds the hostile name as escaped inline text, never as a formula.
+  // Range starts at the edited entry's own local date (clock_in = now - 3 h can be yesterday shortly after midnight).
+  const ci = new Date(Date.now() - 3 * 3600e3); const ymdIn = `${ci.getFullYear()}-${String(ci.getMonth() + 1).padStart(2, '0')}-${String(ci.getDate()).padStart(2, '0')}`;
+  const xres = await fetch(`${base}/api/admin/export/timesheet.xlsx?start=${ymdIn}&end=${ymd}`, { headers: { cookie } });
+  const files = unzip(Buffer.from(await xres.arrayBuffer()));
+  const sheetName = [...files.keys()].find((k) => /^xl\/worksheets\/sheet\d+\.xml$/.test(k));
+  const sheetXml = sheetName ? files.get(sheetName).toString('utf8') : '';
+  const nameCell = [...cells(sheetXml).values()].find((c) => typeof c.v === 'string' && c.v.includes('F<img src=x onerror='));
+  check(xres.status === 200 && !!nameCell && nameCell.f === null && !sheetXml.includes('<img'), 'timesheet.xlsx contains the hostile name as escaped text, not markup or a formula');
+  check((await api('GET', `/api/admin/export/punches.csv?start=${ymdIn}&end=${ymd}`)).status === 404, 'old punches.csv export is gone (404)');
 } catch (err) {
   failures++;
   console.error('FAIL exception', err);

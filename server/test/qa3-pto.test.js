@@ -4,7 +4,8 @@
 import './helpers/tz.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { startServer, setupAdmin, local, iso } from './helpers/server.js';
+import { startServer, setupAdmin, local, iso, RULES_OFF } from './helpers/server.js';
+import { readXlsx, rowValues } from './helpers/xlsx.js';
 
 async function boot(at = local(2026, 1, 2, 9, 0)) {
   const srv = await startServer({ at });
@@ -17,6 +18,13 @@ async function boot(at = local(2026, 1, 2, 9, 0)) {
   s.entry = (employee_id, a, b) => s.c.post('/api/admin/entries', { employee_id, clock_in: iso(...a), clock_out: b ? iso(...b) : null, reason: 'qa' });
   s.audit = async (q = '') => (await s.c.get(`/api/admin/audit?entity=pto&limit=200${q}`)).data;
   return s;
+}
+// timesheet.xlsx rows keyed by employee name → [name, ...day cells, ...totals]; `head` = header row.
+async function sheetRows(s, q) {
+  const x = readXlsx((await s.c.get(`/api/admin/export/timesheet.xlsx?${q}`)).data);
+  const out = { head: rowValues(x.cells, 4) };
+  for (let r = 5; x.cells.has(`A${r}`); r++) out[x.cells.get(`A${r}`).v] = rowValues(x.cells, r);
+  return out;
 }
 const codes = (r) => (r.data.warnings || []).map((w) => w.code).join(',');
 const res = (r) => `${r.status} ${codes(r)}${r.data.error ? ` ${r.data.error}:${r.data.field || ''}` : ''}`;
@@ -207,10 +215,10 @@ test('qa3 balances: quarter-hour sums, future rows, deletes; pto_balance on list
   } finally { await s.srv.stop(); }
 });
 
-test('qa3 timesheet + payroll: OT excludes holiday and PTO; range vs week; inactive inclusion rules', async () => {
+test('qa3 timesheet + xlsx: OT excludes holiday and PTO; range vs week; inactive inclusion rules', async () => {
   const s = await boot();
   try {
-    await s.c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-04' });
+    await s.c.patch('/api/admin/settings', { pay_period_anchor: '2026-01-04', ot_enabled: true, ...RULES_OFF }); // raw hours, OT on
     await s.c.post('/api/admin/holidays', { date: '2026-01-19', name: 'MLK' });
     const A = await s.emp('Al', 'Alpha', 'A'); const J = await s.emp('Ja', 'Juliet', 'J'); const K = await s.emp('Ki', 'Kilo', 'K');
     const L = await s.emp('Li', 'Lima', 'L');
@@ -232,34 +240,46 @@ test('qa3 timesheet + payroll: OT excludes holiday and PTO; range vs week; inact
     assert.equal(a.weeks[1].pto, 0);
     const j = ts.employees.find((e) => e.employee_code === 'J');
     assert.deepEqual([j.pto, j.holiday, j.paid_total], [2.5, 8, 10.5]);
-    const csv = (await s.c.get('/api/admin/export/payroll.csv?start=2026-01-18&end=2026-01-31')).data.trim().split(/\r?\n/);
-    assert.equal(csv[0], 'Employee Code,Last Name,First Name,Period Start,Period End,Regular Hours,Overtime Hours,Holiday Hours,PTO Hours,Total Hours');
-    assert.ok(csv.includes('A,Alpha,Al,2026-01-18,2026-01-31,40.00,4.00,8.00,16.00,68.00'), csv.join('\n'));
-    assert.ok(csv.includes('J,Juliet,Ja,2026-01-18,2026-01-31,0.00,0.00,8.00,2.50,10.50'), csv.join('\n'));
+    const x = await sheetRows(s, 'start=2026-01-18&end=2026-01-31');
+    assert.deepEqual(x.head.slice(15), ['Regular', 'Overtime', 'Holiday', 'PTO', 'Total']);
+    assert.deepEqual(x['Alpha, Al'].slice(15), [40, 4, 8, 16, 68]);
+    assert.deepEqual(x['Juliet, Ja'].slice(15), [0, 0, 8, 2.5, 10.5]);
+    assert.deepEqual([x['Alpha, Al'][2], x['Alpha, Al'][7]], [null, null], 'PTO-only days stay blank in day cells');
+    assert.deepEqual(x.Total.slice(18), [16 + 2.5 + x['Kilo, Ki'][18] + x['Lima, Li'][18], 68 + 10.5 + 8 + 8]);
     // A range after MLK: inactive K (add rows only) and L (nothing) are not included; J (use) is
     const ts2 = (await s.c.get('/api/admin/reports/timesheet?start=2026-01-25&end=2026-01-31')).data;
     assert.deepEqual(ts2.employees.map((e) => e.employee_code).sort(), ['A', 'J']);
-    const csv2 = (await s.c.get('/api/admin/export/payroll.csv?start=2026-01-25&end=2026-01-31')).data.trim().split(/\r?\n/).slice(1).map((l) => l.split(',')[0]);
-    assert.deepEqual(csv2.sort(), ['A', 'J']);
+    const x2 = await sheetRows(s, 'start=2026-01-25&end=2026-01-31');
+    assert.deepEqual(Object.keys(x2).filter((k) => !['head', 'Total'].includes(k)), ['Alpha, Al', 'Juliet, Ja']);
     // range starting mid-week: PTO before the start in the same week is not counted
     const ts3 = (await s.c.get(`/api/admin/reports/timesheet?start=2026-01-20&end=2026-01-24&employee_id=${A.id}`)).data.employees[0];
     assert.equal(ts3.pto, 8);
-    // punches.csv unchanged
-    assert.match((await s.c.get('/api/admin/export/punches.csv?start=2026-01-18&end=2026-01-31')).data, /^Employee Code,Last Name,First Name,Date,Clock In,Clock Out,Hours,In Source,Out Source,Auto Closed,Flagged\r?\n/);
+    // CSV exports are gone
+    assert.equal((await s.c.get('/api/admin/export/payroll.csv?start=2026-01-18&end=2026-01-31')).status, 404);
+    // OT off: no Overtime column; paid_total = regular + holiday + pto
+    await s.c.patch('/api/admin/settings', { ot_enabled: false });
+    const off = (await s.c.get('/api/admin/reports/timesheet?start=2026-01-18&end=2026-01-31')).data.employees.find((e) => e.employee_code === 'A');
+    assert.deepEqual([off.regular, off.overtime, off.holiday, off.pto, off.paid_total], [44, 0, 8, 16, 68]);
+    const x3 = await sheetRows(s, 'start=2026-01-18&end=2026-01-31');
+    assert.deepEqual(x3.head.slice(15), ['Worked', 'Holiday', 'PTO', 'Total']);
+    assert.deepEqual(x3['Alpha, Al'].slice(15), [44, 8, 16, 68]);
   } finally { await s.srv.stop(); }
 });
 
-test('qa3 timesheet: week_start_day=1, rounding does not touch PTO, DST days', async () => {
+test('qa3 timesheet: week_start_day=1, pay rules do not touch PTO, DST days', async () => {
   const s = await boot();
   try {
-    await s.c.patch('/api/admin/settings', { rounding_minutes: 15, week_start_day: 1 });
+    assert.equal((await s.c.patch('/api/admin/settings', { week_start_day: 1 })).status, 200); // default pay rules on
     const D = await s.emp('Di', 'Delta', 'D');
+    await s.at(local(2026, 3, 20, 9, 0)); // entries cannot be in the future
+    assert.equal((await s.entry(D.id, [2026, 3, 2, 8, 20], [2026, 3, 2, 16, 55])).status, 201); // out → 16:50 (grace), − 30 min lunch = 8 h
     for (const d of ['2026-03-01', '2026-03-02', '2026-03-07', '2026-03-08', '2026-03-09', '2026-11-01']) {
       await s.pto(D.id, { kind: 'use', date: d, hours: d === '2026-03-02' ? 1.75 : 0.25, confirm: true });
     }
     const get = async (a, b) => (await s.c.get(`/api/admin/reports/timesheet?start=${a}&end=${b}&employee_id=${D.id}`)).data.employees[0];
     const e = await get('2026-03-02', '2026-03-10');
     assert.equal(e.pto, 2.5);
+    assert.deepEqual([e.total, e.paid_total, e.weeks[0].days[0].hours, e.weeks[0].days[0].pto_hours], [8, 10.5, 8, 1.75]);
     assert.deepEqual(e.weeks.map((w) => [w.week_start, w.pto]), [['2026-03-02', 2.25], ['2026-03-09', 0.25]]);
     assert.deepEqual(e.weeks[0].days.map((d) => [d.date, d.pto_hours]).filter(([, h]) => h), [['2026-03-02', 1.75], ['2026-03-07', 0.25], ['2026-03-08', 0.25]]);
     const f = await get('2026-10-26', '2026-11-01');
