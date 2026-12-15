@@ -16,6 +16,7 @@ Updated: 2026-12-15 · Session 4 (branch claude/trusting-gates-cy2ta8): pay-rule
 - [x] 2026-12-08 merged session 2a branch (wizardly-brown) into practical-knuth: Setup sent on 12-08 had the OLD CSV export; rebuild needed.
 - [x] P3.10 PTO bank (hours; admin add/use; warnings + Save anyway; PTO in timesheets + Excel PTO column; not in OT; QA round 3). Built on stale zealous-ptolemy, then merged practical-knuth 12-10.
 - [x] 2026-12-15 Timesheet "Pay rules" row: collapsible (per week + remembered show-all), AM/PM, missed-punch warning, punched→paid; docs/PAY-RULES.md (plain-language guide)
+- [x] 2026-12-15 Kiosk repeat-read buffer (same badge ignored 10 s after a successful punch; kiosk/js/repeat-guard.js). Not in a Setup yet (0.1.3 pending user OK).
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
