@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-10 · Session 3: PTO bank merged onto practical-knuth (branch eager-goodall-huw0s5), version 0.1.1, Setup 0.1.1 build
+Updated: 2026-12-15 · Session 4 (branch claude/trusting-gates-cy2ta8): pay-rules guide + collapsible Pay rules row
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -15,6 +15,7 @@ Updated: 2026-12-10 · Session 3: PTO bank merged onto practical-knuth (branch e
 - [x] P3.9 Packaging (branch practical-knuth): server exe `PunchClockServer.exe` (Node SEA, `npm run build:exe`, `test:exe`), Electron app `PunchClock.exe` (desktop/, `build:desktop`, `test:desktop`), one-file `PunchClock-Setup-<v>.exe` (NSIS, `npm run installer`, needs makensis). Edge kiosk removed. App logs %APPDATA%\PunchClock\logs.
 - [x] 2026-12-08 merged session 2a branch (wizardly-brown) into practical-knuth: Setup sent on 12-08 had the OLD CSV export; rebuild needed.
 - [x] P3.10 PTO bank (hours; admin add/use; warnings + Save anyway; PTO in timesheets + Excel PTO column; not in OT; QA round 3). Built on stale zealous-ptolemy, then merged practical-knuth 12-10.
+- [x] 2026-12-15 Timesheet "Pay rules" row: collapsible (per week + remembered show-all), AM/PM, missed-punch warning, punched→paid; docs/PAY-RULES.md (plain-language guide)
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now

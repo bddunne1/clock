@@ -71,7 +71,8 @@ After Rule 1, if the day's worked time is **more than 6 hours**, the person must
 clocks them out automatically and flags the entry as a missed punch.
 - Rule 1: 11:59 PM is after closing, so it becomes **5:00 PM**.
 - Paid time runs from 4:57 PM to 5:00 PM = **3 minutes (0.05 h)**. Punched time is 7 h 02 m.
-- The Timesheets "Pay rules" row shows `out 11:59 → 5:00`, meaning **11:59 PM paid as 5:00 PM**.
+- The Timesheets "Pay rules" row flags the week with **1 missed punch** and, when opened, shows
+  `Missed punch: auto clock-out 11:59 PM → paid 5:00 PM` and `Punched 7.03 h → paid 0.05 h`.
 - **What to do:** the entry is flagged. Check with the employee and edit the clock-out to the time
   they really left. The rules then apply to the corrected time.
 
@@ -82,8 +83,13 @@ clocks them out automatically and flags the entry as a missed punch.
 - **Overtime** (when it's switched on) and all totals use the paid hours, after the rules.
 - **Holiday and PTO hours** are never touched by these rules. They're added on top and never count
   toward overtime.
-- **On the Timesheets page, each day also shows** the hours before the rules, how many lunch minutes
-  were deducted, and which clock-out was snapped, with its original and paid times.
+- **On the Timesheets page, each week has a "Pay rules" row.** It is collapsed by default to one line,
+  for example `5 adjustments · −10.58 h · 1 missed punch (Thu)`. Missed punches are shown in warning
+  colours even while the row is collapsed. Click **Pay rules** to open one week, or use
+  **Show pay rule details** in the filter row to open every week (the app remembers that choice).
+  Opened, each day lists what changed: `Out 5:07 PM → paid 5:00 PM`,
+  `Short lunch: −10 min (30 min required)`, `Punched 9.10 h → paid 8.52 h`. Printing shows whatever is
+  open on screen.
 - **On the employee's entries list**, each entry still shows its raw punched hours.
 
 ## Changing the rules (Settings page)

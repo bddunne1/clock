@@ -223,8 +223,8 @@ async function main() {
   check((await view()).includes('still in'), 'timesheet notes open entries (still in)');
   check(await page.textContent('.ts-rules') === 'Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri', `rules line from data.rules (${await page.textContent('.ts-rules')})`);
   if (inCur) {
-    const notes = (await page.locator(`#emp-${A} .ts-adj`).allTextContents()).join(' | ');
-    check(notes.includes(`out 5:30 → ${isFri(yest) ? '2:30' : '5:00'}`) && (isFri(yest) || notes.includes('−30 min lunch')), `Alvarez day notes: rounded clock-out${isFri(yest) ? '' : ' + lunch'} (${notes})`);
+    const notes = (await page.locator(`#emp-${A} .ts-adj`).allTextContents()).join(' | ').replace(/\s/g, ' '); // collapsed rows still hold the detail text
+    check(notes.includes(`Out 5:30 PM → paid ${isFri(yest) ? '2:30' : '5:00'} PM`) && (isFri(yest) || notes.includes('Short lunch: −30 min (30 min required)')), `Alvarez day notes: rounded clock-out${isFri(yest) ? '' : ' + lunch'} (${notes})`);
   }
   const anaEntry = (await api('GET', `/admin/reports/timesheet?start=${yest}&end=${yest}&employee_id=${A}`)).body.employees[0]?.entries[0];
   check(anaEntry && new Date(anaEntry.paid_clock_out).getHours() === (isFri(yest) ? 14 : 17) && anaEntry.paid_clock_out !== anaEntry.clock_out, `entry paid_clock_out is closing time (${anaEntry && anaEntry.paid_clock_out})`);
