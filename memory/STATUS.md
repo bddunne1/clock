@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-10 · Session 3: PTO bank merged onto practical-knuth (branch eager-goodall-huw0s5), version 0.1.1, Setup 0.1.1 build
+Updated: 2026-12-16 · Session 4 (branch great-knuth-797255): start-of-day pay rule
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -15,6 +15,7 @@ Updated: 2026-12-10 · Session 3: PTO bank merged onto practical-knuth (branch e
 - [x] P3.9 Packaging (branch practical-knuth): server exe `PunchClockServer.exe` (Node SEA, `npm run build:exe`, `test:exe`), Electron app `PunchClock.exe` (desktop/, `build:desktop`, `test:desktop`), one-file `PunchClock-Setup-<v>.exe` (NSIS, `npm run installer`, needs makensis). Edge kiosk removed. App logs %APPDATA%\PunchClock\logs.
 - [x] 2026-12-08 merged session 2a branch (wizardly-brown) into practical-knuth: Setup sent on 12-08 had the OLD CSV export; rebuild needed.
 - [x] P3.10 PTO bank (hours; admin add/use; warnings + Save anyway; PTO in timesheets + Excel PTO column; not in OT; QA round 3). Built on stale zealous-ptolemy, then merged practical-knuth 12-10.
+- [~] P3.11 Start-of-day rule (first clock-in: <8:00→8:00, 8:00–8:10 as punched, 8:11–8:30→8:30, 8:31–8:40→+10 min, later as punched; 6 settings + switch; admin preview). Server+admin done, 342 tests; QA round running. User doc: https://claude.ai/artifact/PvVVahNijxU2TkD5eV9kEX
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
@@ -22,6 +23,7 @@ Setup 0.1.1 built 12-10 (sha256 ccf9e4c0…e958, 124 MiB) and sent with notes; u
 Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe && npm run build:desktop && npm run installer`; unsigned → SmartScreen/Smart App Control). First try: user ran exe inside zip → nothing. Payroll: totals typed into Paychex from the Excel timesheet (Exports page). Backups → Kiosk user's OneDrive folder (decided).
 
 ## Backlog
+- After QA: bump version, rebuild Setup. Demo kiosk hours_today (demo/demo-mock.js) ignores the start rule.
 - Orchestrator-owned leftovers (user to OK): root package.json description says "payroll CSV export"; admin/CLAUDE.md Rules line mentions CSV endpoints; server/test/CLAUDE.md mentions CSV.
 - Optional: validate close_time ≥ grace (00:00 close would zero days).
 - Badge: new reader sends 8 digits + Enter (12-07); current settings handle it. Retune interKeyMs only if scans land in PIN box.
