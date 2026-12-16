@@ -13,7 +13,6 @@ Updated: 2026-12-16 · Session 4 (branch great-knuth-797255): start-of-day pay r
 - [x] P3.7 Overtime switch: setting ot_enabled (default OFF); off = no OT in timesheets/print, payroll CSV (column removed), exports/holidays/settings text
 - [x] P3.8 Pay rules (last clock-out 4:50–5:00→4:50, after→5:00, Fri 2:20/2:30; lunch ≥30 min on days >6 h, not Fri; settings) + Excel timesheet export; all CSV exports and N-min rounding removed
 - [x] P3.9 Packaging (branch practical-knuth): server exe `PunchClockServer.exe` (Node SEA, `npm run build:exe`, `test:exe`), Electron app `PunchClock.exe` (desktop/, `build:desktop`, `test:desktop`), one-file `PunchClock-Setup-<v>.exe` (NSIS, `npm run installer`, needs makensis). Edge kiosk removed. App logs %APPDATA%\PunchClock\logs.
-- [x] 2026-12-08 merged session 2a branch (wizardly-brown) into practical-knuth: Setup sent on 12-08 had the OLD CSV export; rebuild needed.
 - [x] P3.10 PTO bank (hours; admin add/use; warnings + Save anyway; PTO in timesheets + Excel PTO column; not in OT; QA round 3). Built on stale zealous-ptolemy, then merged practical-knuth 12-10.
 - [~] P3.11 Start-of-day rule (first clock-in: <8:00→8:00, 8:00–8:10 as punched, 8:11–8:30→8:30, 8:31–8:40→+10 min, later as punched; 6 settings + switch; admin preview). Server+admin done, 342 tests; QA round running. User doc: https://claude.ai/artifact/PvVVahNijxU2TkD5eV9kEX
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
