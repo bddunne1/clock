@@ -11,7 +11,7 @@
 - Dropped from STATUS backlog for space: optional validation close_time ≥ grace (00:00 close zeroes days).
 
 - Then: detail print without signatures, continuous flow (0b36bbb); vacation bank (API.md "Vacation bank", migration 005; server/src/lib/vacation.js, admin/js/vacation.js). QA5 clean. Setup 0.1.6 zip sent.
-- Open for user: should holiday eligibility use hire_date instead of created_at? Holiday row of dashes prints for employees not paid that holiday (cosmetic).
+- Holiday eligibility stays on created_at (user, 12-16). Holiday row of dashes prints for employees not paid that holiday (cosmetic).
 
 ## To resume
 1. Read `memory/STATUS.md`; `git fetch` and compare all `origin/claude/*` package.json versions.

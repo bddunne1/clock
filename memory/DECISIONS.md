@@ -46,3 +46,4 @@
 2026-12-16 Printing (user): desktop app gets its own print preview (Win11 dialog has none for desktop apps). Timesheets: Print summary = 1 landscape page, all employees, same numbers as Excel; Print detail = per-employee, filter-aware, page per employee.
 2026-12-16 Vacation (user): separate bank from PTO; full/half day, always 8 h/day; paid, not OT; per-employee days/year refilling on hire-date anniversary. Orchestrator: refill = reset to full allowance (no carryover, told user); adjust rows ±0.5 day; warnings like PTO + NO_HIRE_DATE/BEFORE_HIRE/PTO_SAME_DAY.
 2026-12-16 QA5 (orchestrator): kept — weekend vacation allowed, no warning; holiday eligibility still uses created_at, not hire_date (ask user if it matters); vacation-only days blank in xlsx day cells like PTO.
+2026-12-16 Holidays (user): keep holiday eligibility on created_at (date added to PunchClock), not hire_date.
