@@ -241,11 +241,11 @@ test('qa3 timesheet + xlsx: OT excludes holiday and PTO; range vs week; inactive
     const j = ts.employees.find((e) => e.employee_code === 'J');
     assert.deepEqual([j.pto, j.holiday, j.paid_total], [2.5, 8, 10.5]);
     const x = await sheetRows(s, 'start=2026-01-18&end=2026-01-31');
-    assert.deepEqual(x.head.slice(15), ['Regular', 'Overtime', 'Holiday', 'PTO', 'Total']);
-    assert.deepEqual(x['Alpha, Al'].slice(15), [40, 4, 8, 16, 68]);
-    assert.deepEqual(x['Juliet, Ja'].slice(15), [0, 0, 8, 2.5, 10.5]);
+    assert.deepEqual(x.head.slice(15), ['Regular', 'Overtime', 'Holiday', 'PTO', 'Vacation', 'Total']);
+    assert.deepEqual(x['Alpha, Al'].slice(15), [40, 4, 8, 16, 0, 68]);
+    assert.deepEqual(x['Juliet, Ja'].slice(15), [0, 0, 8, 2.5, 0, 10.5]);
     assert.deepEqual([x['Alpha, Al'][2], x['Alpha, Al'][7]], [null, null], 'PTO-only days stay blank in day cells');
-    assert.deepEqual(x.Total.slice(18), [16 + 2.5 + x['Kilo, Ki'][18] + x['Lima, Li'][18], 68 + 10.5 + 8 + 8]);
+    assert.deepEqual(x.Total.slice(18), [16 + 2.5 + x['Kilo, Ki'][18] + x['Lima, Li'][18], 0, 68 + 10.5 + 8 + 8]);
     // A range after MLK: inactive K (add rows only) and L (nothing) are not included; J (use) is
     const ts2 = (await s.c.get('/api/admin/reports/timesheet?start=2026-01-25&end=2026-01-31')).data;
     assert.deepEqual(ts2.employees.map((e) => e.employee_code).sort(), ['A', 'J']);
@@ -261,8 +261,8 @@ test('qa3 timesheet + xlsx: OT excludes holiday and PTO; range vs week; inactive
     const off = (await s.c.get('/api/admin/reports/timesheet?start=2026-01-18&end=2026-01-31')).data.employees.find((e) => e.employee_code === 'A');
     assert.deepEqual([off.regular, off.overtime, off.holiday, off.pto, off.paid_total], [44, 0, 8, 16, 68]);
     const x3 = await sheetRows(s, 'start=2026-01-18&end=2026-01-31');
-    assert.deepEqual(x3.head.slice(15), ['Worked', 'Holiday', 'PTO', 'Total']);
-    assert.deepEqual(x3['Alpha, Al'].slice(15), [44, 8, 16, 68]);
+    assert.deepEqual(x3.head.slice(15), ['Worked', 'Holiday', 'PTO', 'Vacation', 'Total']);
+    assert.deepEqual(x3['Alpha, Al'].slice(15), [44, 8, 16, 0, 68]);
   } finally { await s.srv.stop(); }
 });
 

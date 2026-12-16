@@ -6,6 +6,7 @@ import { queryEntryRows, serializeEntry } from './entries.js';
 import { badRequest } from './http.js';
 import { holidaysInRange } from './holidays.js';
 import { ptoUseInRange } from './pto.js';
+import { vacationUseInRange } from './vacation.js';
 
 export function listPeriods(ctx, count = 8) {
   const n = Math.min(Math.max(Number.parseInt(count, 10) || 8, 1), 100);
@@ -69,6 +70,13 @@ export function timesheet(ctx, query) {
     ptoByEmp.get(p.employee_id).push(p);
     if (!emps.has(p.employee_id)) emps.set(p.employee_id, db.prepare('SELECT * FROM employees WHERE id = ?').get(p.employee_id));
   }
+  // Vacation use in range is paid too: same rule as PTO.
+  const vacByEmp = new Map();
+  for (const v of vacationUseInRange(db, start, end, employeeId)) {
+    if (!vacByEmp.has(v.employee_id)) vacByEmp.set(v.employee_id, []);
+    vacByEmp.get(v.employee_id).push(v);
+    if (!emps.has(v.employee_id)) emps.set(v.employee_id, db.prepare('SELECT * FROM employees WHERE id = ?').get(v.employee_id));
+  }
   const sorted = [...emps.values()].sort((a, b) =>
     a.last_name.localeCompare(b.last_name, undefined, { sensitivity: 'base' }) ||
     a.first_name.localeCompare(b.first_name, undefined, { sensitivity: 'base' }) || a.id - b.id);
@@ -80,6 +88,7 @@ export function timesheet(ctx, query) {
       weekStartDay: s.week_start_day, threshold, rules,
       holidays: eligibleHolidays(holidays, e),
       pto: ptoByEmp.get(e.id) || [],
+      vacation: vacByEmp.get(e.id) || [],
     });
     const inRange = list.filter((r) => {
       const d = ymd(new Date(r.clock_in));
@@ -97,6 +106,7 @@ export function timesheet(ctx, query) {
       total: sum.total,
       holiday: sum.holiday,
       pto: sum.pto,
+      vacation: sum.vacation,
       paid_total: sum.paid_total,
       entries: inRange.map((r) => ({
         ...serializeEntry(r), paid_clock_in: sum.paidIn.get(r) ?? r.clock_in, paid_clock_out: sum.paidOut.get(r) ?? null,

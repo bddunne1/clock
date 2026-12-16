@@ -4,20 +4,23 @@ import { parseId } from '../services/http.js';
 import { listEmployees, getEmployee, createEmployee, updateEmployee } from '../services/employees.js';
 import { listHolidays, createHoliday, updateHoliday, deleteHoliday } from '../services/holidays.js';
 import { listPto, createPto, updatePto, deletePto } from '../services/pto.js';
+import { listVacation, createVacation, updateVacation, deleteVacation } from '../services/vacation.js';
+import { ymd } from '../lib/time.js';
 import { listEntries, createEntry, updateEntry, deleteEntry, resolveEntry } from '../services/entries.js';
 
 export function dataRouter(ctx) {
   const r = Router();
   const { db } = ctx;
+  const today = () => ymd(ctx.now()); // server's local date (vacation balances)
 
   r.get('/employees', (req, res) => {
-    res.json({ employees: listEmployees(db, { active: String(req.query.active ?? 'all'), q: req.query.q }) });
+    res.json({ employees: listEmployees(db, { active: String(req.query.active ?? 'all'), q: req.query.q }, today()) });
   });
   r.post('/employees', (req, res) => {
     res.status(201).json({ employee: createEmployee(ctx, req.body, req.admin.id) });
   });
   r.get('/employees/:id', (req, res) => {
-    res.json({ employee: getEmployee(db, parseId(req.params.id)) });
+    res.json({ employee: getEmployee(db, parseId(req.params.id), today()) });
   });
   r.patch('/employees/:id', (req, res) => {
     res.json({ employee: updateEmployee(ctx, parseId(req.params.id), req.body, req.admin.id) });
@@ -68,6 +71,21 @@ export function dataRouter(ctx) {
   r.delete('/pto/:id', (req, res) => {
     const reason = (req.body && typeof req.body === 'object' && req.body.reason) || req.query.reason;
     deletePto(ctx, parseId(req.params.id), req.admin.id, reason);
+    res.status(204).end();
+  });
+
+  r.get('/employees/:id/vacation', (req, res) => {
+    res.json(listVacation(db, parseId(req.params.id), today()));
+  });
+  r.post('/employees/:id/vacation', (req, res) => {
+    res.status(201).json(createVacation(ctx, parseId(req.params.id), req.body, req.admin.id));
+  });
+  r.patch('/vacation/:id', (req, res) => {
+    res.json(updateVacation(ctx, parseId(req.params.id), req.body, req.admin.id));
+  });
+  r.delete('/vacation/:id', (req, res) => {
+    const reason = (req.body && typeof req.body === 'object' && req.body.reason) || req.query.reason;
+    deleteVacation(ctx, parseId(req.params.id), req.admin.id, reason);
     res.status(204).end();
   });
   return r;

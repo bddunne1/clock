@@ -108,21 +108,21 @@ test('timesheet.xlsx: package parts, styles, layout, rows, totals (OT off)', asy
   assert.deepEqual(x.cells.get('A1'), { v: 'Acme & Sons <HQ>', s: 1, f: null }); // bold, large
   assert.equal(x.cells.get('A2').v, 'Pay period: Nov 29 – Dec 12, 2026');
   assert.deepEqual(rowValues(x.cells, 3), []);
-  // Header: Employee, 14 dates (holiday adds its name on a second line), Worked/Holiday/PTO/Total
+  // Header: Employee, 14 dates (holiday adds its name on a second line), Worked/Holiday/PTO/Vacation/Total
   const head = rowValues(x.cells, 4);
-  assert.equal(head.length, 19);
+  assert.equal(head.length, 20);
   assert.deepEqual([head[0], head[1], head[2], head[5], head[14]], ['Employee', 'Sun 11/29', 'Mon 11/30', 'Thu 12/3\nFounders', 'Sat 12/12']);
-  assert.deepEqual(head.slice(15), ['Worked', 'Holiday', 'PTO', 'Total']);
+  assert.deepEqual(head.slice(15), ['Worked', 'Holiday', 'PTO', 'Vacation', 'Total']);
   assert.ok(['A4', 'B4', 'S4'].every((ref) => [2, 3].includes(x.cells.get(ref).s))); // bold + borders
   // Employees sorted like the timesheet; day cells numeric 0.00 (blank when 0)
   const ann5 = rowValues(x.cells, 5);
   assert.deepEqual(ann5.slice(0, 6), ['Lee, Ann', null, 8.33, 8.5, 8.5, null]);
-  assert.deepEqual(ann5.slice(15), [25.33, 8, 0, 33.33]);
+  assert.deepEqual(ann5.slice(15), [25.33, 8, 0, 0, 33.33]);
   assert.deepEqual(x.cells.get('C5'), { v: 8.33, s: 4, f: null });
-  assert.deepEqual(rowValues(x.cells, 6), ['Young, Zed', ...Array(14).fill(null), 0, 8, 0, 8]);
+  assert.deepEqual(rowValues(x.cells, 6), ['Young, Zed', ...Array(14).fill(null), 0, 8, 0, 0, 8]);
   // Total row: bold+border, SUM formulas with cached values over every numeric column
   assert.deepEqual(rowValues(x.cells, 7).slice(0, 4), ['Total', 0, 8.33, 8.5]);
-  assert.deepEqual(rowValues(x.cells, 7).slice(15), [25.33, 16, 0, 41.33]);
+  assert.deepEqual(rowValues(x.cells, 7).slice(15), [25.33, 16, 0, 0, 41.33]);
   assert.deepEqual(x.cells.get('C7'), { v: 8.33, s: 6, f: 'SUM(C5:C6)' });
   assert.deepEqual(x.cells.get('A7'), { v: 'Total', s: 5, f: null });
 });
@@ -131,8 +131,8 @@ test('timesheet.xlsx: no employees → header + zero Total row; one-day range', 
   await c.patch(`/api/admin/employees/${zed.id}`, { active: false });
   const x = readXlsx((await c.get('/api/admin/export/timesheet.xlsx?start=2027-02-01&end=2027-02-01')).data);
   // Ann (active) listed with nothing; Zed inactive with no entries/holidays → not listed
-  assert.deepEqual(rowValues(x.cells, 4), ['Employee', 'Mon 2/1', 'Worked', 'Holiday', 'PTO', 'Total']);
-  assert.deepEqual(rowValues(x.cells, 5), ['Lee, Ann', null, 0, 0, 0, 0]);
-  assert.deepEqual(rowValues(x.cells, 6), ['Total', 0, 0, 0, 0, 0]);
+  assert.deepEqual(rowValues(x.cells, 4), ['Employee', 'Mon 2/1', 'Worked', 'Holiday', 'PTO', 'Vacation', 'Total']);
+  assert.deepEqual(rowValues(x.cells, 5), ['Lee, Ann', null, 0, 0, 0, 0, 0]);
+  assert.deepEqual(rowValues(x.cells, 6), ['Total', 0, 0, 0, 0, 0, 0]);
   assert.equal(x.cells.get('A2').v, 'Pay period: Feb 1 – Feb 1, 2027');
 });

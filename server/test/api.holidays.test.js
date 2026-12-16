@@ -155,14 +155,14 @@ test('timesheet.xlsx: holiday header line + Holiday, PTO columns; Total = regula
   const x = readXlsx(r.data);
   const head = rowValues(x.cells, 4);
   assert.equal(head[12], 'Thu 11/26\nThanksgiving'); // B = Nov 15 … M = Nov 26
-  assert.deepEqual(head.slice(15), ['Regular', 'Overtime', 'Holiday', 'PTO', 'Total']);
+  assert.deepEqual(head.slice(15), ['Regular', 'Overtime', 'Holiday', 'PTO', 'Vacation', 'Total']);
   const rows = [5, 6, 7].map((n) => rowValues(x.cells, n));
   assert.deepEqual(rows.map((v) => [v[0], ...v.slice(15)]), [
-    ['Ames, Ann', 40, 0, 8, 0, 48],
-    ['Cole, Cal', 36, 0, 0, 0, 36],
-    ['Earl, Eve', 0, 0, 8, 0, 8],
+    ['Ames, Ann', 40, 0, 8, 0, 0, 48],
+    ['Cole, Cal', 36, 0, 0, 0, 0, 36],
+    ['Earl, Eve', 0, 0, 8, 0, 0, 8],
   ]);
-  assert.deepEqual(rowValues(x.cells, 8).slice(15), [76, 0, 16, 0, 92]);
+  assert.deepEqual(rowValues(x.cells, 8).slice(15), [76, 0, 16, 0, 0, 92]);
 });
 
 test('kiosk status: holiday { name } on that local date, else null', async () => {

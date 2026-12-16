@@ -5,6 +5,8 @@ import { audit } from './store.js';
 import { fail, badRequest, optStr, parseBool } from './http.js';
 import { round2 } from '../lib/hours.js';
 import { PTO_SIGNED_SQL } from './pto.js';
+import { vacationBalances } from './vacation.js';
+import { isYmd, ymd } from '../lib/time.js';
 
 // pto_balance comes from one grouped aggregate joined in (no per-employee queries).
 const SELECT = `SELECT e.*, EXISTS(SELECT 1 FROM time_entries t WHERE t.employee_id = e.id
@@ -13,7 +15,8 @@ const SELECT = `SELECT e.*, EXISTS(SELECT 1 FROM time_entries t WHERE t.employee
   LEFT JOIN (SELECT employee_id, SUM(${PTO_SIGNED_SQL}) AS balance FROM pto_entries GROUP BY employee_id) pb
     ON pb.employee_id = e.id`;
 
-export function serializeEmployee(r) {
+/** `vacationBalance` = days left in the current vacation year (null without hire date / before it). */
+export function serializeEmployee(r, vacationBalance = null) {
   return {
     id: r.id,
     employee_code: r.employee_code,
@@ -26,6 +29,9 @@ export function serializeEmployee(r) {
     deactivated_at: r.deactivated_at ?? null,
     clocked_in: !!r.clocked_in,
     pto_balance: round2(r.pto_balance ?? 0),
+    hire_date: r.hire_date ?? null,
+    vacation_days_per_year: r.vacation_days_per_year ?? 0,
+    vacation_balance: vacationBalance,
     created_at: r.created_at,
     updated_at: r.updated_at,
   };
@@ -35,13 +41,19 @@ export function getEmployeeRow(db, id) {
   return db.prepare(`${SELECT} WHERE e.id = ?`).get(id);
 }
 
-export function getEmployee(db, id) {
-  const r = getEmployeeRow(db, id);
-  if (!r) fail(404, 'NOT_FOUND', 'Employee not found');
-  return serializeEmployee(r);
+/** Serialize rows with their vacation balance as of `today` (server's local date, YYYY-MM-DD). */
+function withBalances(db, rows, today) {
+  const bal = vacationBalances(db, rows, today);
+  return rows.map((r) => serializeEmployee(r, bal.get(r.id)));
 }
 
-export function listEmployees(db, { active = 'all', q = '' } = {}) {
+export function getEmployee(db, id, today = ymd(new Date())) {
+  const r = getEmployeeRow(db, id);
+  if (!r) fail(404, 'NOT_FOUND', 'Employee not found');
+  return withBalances(db, [r], today)[0];
+}
+
+export function listEmployees(db, { active = 'all', q = '' } = {}, today = ymd(new Date())) {
   const where = [];
   const params = [];
   if (active === '1' || active === '0') {
@@ -57,7 +69,7 @@ export function listEmployees(db, { active = 'all', q = '' } = {}) {
   }
   const sql = `${SELECT} ${where.length ? `WHERE ${where.join(' AND ')}` : ''}
     ORDER BY e.last_name COLLATE NOCASE, e.first_name COLLATE NOCASE, e.id`;
-  return db.prepare(sql).all(...params).map(serializeEmployee);
+  return withBalances(db, db.prepare(sql).all(...params), today);
 }
 
 /** Validate + normalize body fields into DB columns. partial=true for PATCH. */
@@ -80,6 +92,21 @@ function normalize(ctx, body, partial) {
     out.pin_hmac = pin === null ? null : hmacPin(ctx.secret, pin);
   }
   if (body.active !== undefined) out.active = parseBool(body.active, 'active') ? 1 : 0;
+  if (body.hire_date !== undefined) {
+    const d = body.hire_date === '' ? null : body.hire_date;
+    if (d !== null && (!isYmd(d) || d < '1950-01-01' || d > '2100-12-31')) {
+      badRequest('hire_date must be a real date YYYY-MM-DD between 1950 and 2100, or empty', { field: 'hire_date' });
+    }
+    out.hire_date = d;
+  }
+  if (body.vacation_days_per_year !== undefined) {
+    let v = body.vacation_days_per_year;
+    if (typeof v === 'string' && /^\d+(\.\d+)?$/.test(v.trim())) v = Number(v.trim());
+    if (typeof v !== 'number' || !Number.isFinite(v) || v < 0 || v > 60 || Math.round(v * 2) !== v * 2) {
+      badRequest('vacation_days_per_year must be 0 to 60 in steps of 0.5', { field: 'vacation_days_per_year' });
+    }
+    out.vacation_days_per_year = v;
+  }
   return out;
 }
 
@@ -96,7 +123,8 @@ function checkUnique(db, cols, selfId) {
   }
 }
 
-const auditView = (emp) => emp && { ...emp, clocked_in: undefined, pto_balance: undefined };
+// Derived values (clocked_in, balances) are not audited; hire_date and vacation_days_per_year are.
+const auditView = (emp) => emp && { ...emp, clocked_in: undefined, pto_balance: undefined, vacation_balance: undefined };
 
 export function createEmployee(ctx, body, adminId) {
   const cols = normalize(ctx, body, false);
@@ -104,13 +132,16 @@ export function createEmployee(ctx, body, adminId) {
   const ts = ctx.now().toISOString();
   return tx(db, () => {
     checkUnique(db, cols);
-    const row = { employee_code: null, badge_id: null, pin_hmac: null, message: null, active: 1, ...cols };
+    const row = {
+      employee_code: null, badge_id: null, pin_hmac: null, message: null, active: 1, hire_date: null, vacation_days_per_year: 0, ...cols,
+    };
     const deactivatedAt = row.active ? null : ts;
     const { lastInsertRowid } = db
-      .prepare(`INSERT INTO employees (employee_code, first_name, last_name, badge_id, pin_hmac, active, message, deactivated_at, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
-      .run(row.employee_code, row.first_name, row.last_name, row.badge_id, row.pin_hmac, row.active, row.message, deactivatedAt, ts, ts);
-    const emp = getEmployee(db, Number(lastInsertRowid));
+      .prepare(`INSERT INTO employees (employee_code, first_name, last_name, badge_id, pin_hmac, active, message, deactivated_at,
+        hire_date, vacation_days_per_year, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+      .run(row.employee_code, row.first_name, row.last_name, row.badge_id, row.pin_hmac, row.active, row.message, deactivatedAt,
+        row.hire_date, row.vacation_days_per_year, ts, ts);
+    const emp = getEmployee(db, Number(lastInsertRowid), ymd(ctx.now()));
     audit(db, { ts, adminId, action: 'employee.create', entity: 'employee', entityId: emp.id, after: auditView(emp), reason: body.reason });
     return emp;
   });
@@ -118,7 +149,8 @@ export function createEmployee(ctx, body, adminId) {
 
 export function updateEmployee(ctx, id, body, adminId) {
   const { db } = ctx;
-  const before = getEmployee(db, id);
+  const today = ymd(ctx.now());
+  const before = getEmployee(db, id, today);
   const cols = normalize(ctx, body, true);
   // Deactivation frees the PIN and badge for reuse (same transaction + audit row); re-activating
   // does not restore them.
@@ -136,7 +168,7 @@ export function updateEmployee(ctx, id, body, adminId) {
     if (!keys.length) return before;
     db.prepare(`UPDATE employees SET ${keys.map((k) => `${k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`)
       .run(...keys.map((k) => cols[k]), ts, id);
-    const after = getEmployee(db, id);
+    const after = getEmployee(db, id, today);
     const action = before.active && !after.active ? 'employee.deactivate' : 'employee.update';
     audit(db, { ts, adminId, action, entity: 'employee', entityId: id, before: auditView(before), after: auditView(after), reason: body.reason });
     return after;

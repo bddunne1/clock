@@ -134,8 +134,8 @@ describe('soft-deleted entries excluded everywhere', () => {
     assert.deepEqual([t.total, t.entries.length, t.open_entries, t.flagged_entries], [0, 0, 0, 0]);
     const x = readXlsx((await admin.get('/api/admin/export/timesheet.xlsx?start=2026-11-29&end=2026-12-12')).data);
     const rowNo = [...x.cells].find(([, c]) => c.v === 'Del, Gus')[0].slice(1);
-    // name, 14 empty day cells, Regular/Overtime/Holiday/PTO/Total all 0
-    assert.deepEqual(rowValues(x.cells, rowNo), ['Del, Gus', ...Array(14).fill(null), 0, 0, 0, 0, 0]);
+    // name, 14 empty day cells, Regular/Overtime/Holiday/PTO/Vacation/Total all 0
+    assert.deepEqual(rowValues(x.cells, rowNo), ['Del, Gus', ...Array(14).fill(null), 0, 0, 0, 0, 0, 0]);
     // kiosk sees no open entry: next punch is IN
     const k = await srv.client().post('/api/kiosk/punch', { method: 'badge', value: 'GD' });
     assert.equal(k.data.action, 'IN');
@@ -162,8 +162,8 @@ describe('Excel export (timesheet.xlsx)', () => {
     const w = rowOf(x, '=HYPERLINK("http://x","y"), Ann "AJ", Jr');
     // Mon 11/30 (column C): 8:07 → 16:53; 16:53 → 16:50 (grace) = 8h43m, − 30 min lunch = 8h13m
     assert.equal(w[2], 8.22);
-    assert.deepEqual(w.slice(15), [8.22, 0, 0, 0, 8.22]);
-    assert.deepEqual(rowOf(x, '-cmd|calc, @SUM(1)').slice(15), [0, 0, 0, 0, 0]);
+    assert.deepEqual(w.slice(15), [8.22, 0, 0, 0, 0, 8.22]);
+    assert.deepEqual(rowOf(x, '-cmd|calc, @SUM(1)').slice(15), [0, 0, 0, 0, 0, 0]);
     // The only formulas are the SUMs of the Total row.
     const formulas = [...x.cells.values()].filter((c) => c.f);
     assert.ok(formulas.length > 0 && formulas.every((c) => /^SUM\([A-Z]+\d+:[A-Z]+\d+\)$/.test(c.f)));
@@ -177,7 +177,7 @@ describe('Excel export (timesheet.xlsx)', () => {
     assert.deepEqual([sat.hours, sat.clock_out_rounded, sun.hours], [0.12, null, 2]);
     assert.equal(t.entries.find((e) => e.clock_in === iso(2026, 11, 28, 23, 53)).paid_clock_out, iso(2026, 11, 29, 2, 0));
     const x = await get('start=2026-11-29&end=2026-11-29');
-    assert.deepEqual(rowOf(x, '=HYPERLINK("http://x","y"), Ann "AJ", Jr'), ['=HYPERLINK("http://x","y"), Ann "AJ", Jr', 2, 2, 0, 0, 0, 2]);
+    assert.deepEqual(rowOf(x, '=HYPERLINK("http://x","y"), Ann "AJ", Jr'), ['=HYPERLINK("http://x","y"), Ann "AJ", Jr', 2, 2, 0, 0, 0, 0, 2]);
   });
 
   test('bad range → 400 JSON, not a spreadsheet', async () => {

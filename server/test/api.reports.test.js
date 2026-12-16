@@ -59,7 +59,7 @@ test('timesheet: pay rules (default), weekly OT on paid hours, midnight split at
     date: '2026-11-23', hours: 7.62, punched_hours: 8.23, lunch_deducted_minutes: 30,
     clock_in_rounded: { entry_id: early.id, from: iso(2026, 11, 23, 7, 53), to: iso(2026, 11, 23, 8, 0), kind: 'early' },
     clock_out_rounded: null,
-    holiday_hours: 0, holiday_name: null, pto_hours: 0,
+    holiday_hours: 0, holiday_name: null, pto_hours: 0, vacation_hours: 0,
   });
   assert.equal(early.paid_clock_in, iso(2026, 11, 23, 8, 0));
   assert.equal(early.clock_in, iso(2026, 11, 23, 7, 53)); // stored punch untouched
@@ -116,10 +116,10 @@ test('timesheet.xlsx: headers, filename, rows; bad dates → 400; removed CSV ex
   assert.equal(r.headers.get('content-disposition'), 'attachment; filename="timesheet-2026-11-15-to-2026-11-28.xlsx"');
   const x = readXlsx(r.data);
   assert.deepEqual(rowValues(x.cells, 4).slice(0, 3), ['Employee', 'Sun 11/15', 'Mon 11/16']);
-  assert.deepEqual(rowValues(x.cells, 4).slice(15), ['Regular', 'Overtime', 'Holiday', 'PTO', 'Total']); // OT on here
+  assert.deepEqual(rowValues(x.cells, 4).slice(15), ['Regular', 'Overtime', 'Holiday', 'PTO', 'Vacation', 'Total']); // OT on here
   const ann5 = rowValues(x.cells, 5);
-  assert.deepEqual([ann5[0], ann5[1], ann5[2], ann5[6], ...ann5.slice(15)], ['Lee, Ann', null, 8.5, 6.5, 72.47, 0.5, 0, 0, 72.97]);
-  assert.deepEqual(rowValues(x.cells, 7).slice(15), [79.97, 0.5, 0, 0, 80.47]);
+  assert.deepEqual([ann5[0], ann5[1], ann5[2], ann5[6], ...ann5.slice(15)], ['Lee, Ann', null, 8.5, 6.5, 72.47, 0.5, 0, 0, 0, 72.97]);
+  assert.deepEqual(rowValues(x.cells, 7).slice(15), [79.97, 0.5, 0, 0, 0, 80.47]);
   for (const q of ['start=x&end=y', 'start=2026-11-28&end=2026-11-15', 'start=2026-11-15']) {
     const bad = await c.get(`/api/admin/export/timesheet.xlsx?${q}`);
     assert.deepEqual([bad.status, bad.data.error], [400, 'BAD_REQUEST'], q);

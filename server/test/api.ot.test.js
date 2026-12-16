@@ -73,10 +73,10 @@ test('timesheet with OT off: ot_threshold null, regular = total, overtime 0, pai
 
 test('timesheet.xlsx with OT off: Worked, Holiday, PTO, Total (no Overtime); Total = Worked + Holiday + PTO', async () => {
   assert.deepEqual(await xlsx(), [
-    ['Employee', 'Worked', 'Holiday', 'PTO', 'Total'],
-    ['Lee, Ann', 77, 8, 0, 85],
-    ['Ray, Bob', 6, 8, 0, 14],
-    ['Total', 83, 16, 0, 99],
+    ['Employee', 'Worked', 'Holiday', 'PTO', 'Vacation', 'Total'],
+    ['Lee, Ann', 77, 8, 0, 0, 85],
+    ['Ray, Bob', 6, 8, 0, 0, 14],
+    ['Total', 83, 16, 0, 0, 99],
   ]);
 });
 
@@ -89,10 +89,10 @@ test('toggle on recomputes the past period (timesheet + xlsx); audited; toggle o
   assert.deepEqual(a.weeks.map((w) => [w.regular, w.overtime, w.total]), [[40, 5, 45], [32, 0, 32]]);
   assert.deepEqual([a.regular, a.overtime, a.total, a.holiday, a.paid_total], [72, 5, 77, 8, 85]);
   assert.deepEqual(await xlsx(), [
-    ['Employee', 'Regular', 'Overtime', 'Holiday', 'PTO', 'Total'],
-    ['Lee, Ann', 72, 5, 8, 0, 85],
-    ['Ray, Bob', 6, 0, 8, 0, 14],
-    ['Total', 78, 5, 16, 0, 99],
+    ['Employee', 'Regular', 'Overtime', 'Holiday', 'PTO', 'Vacation', 'Total'],
+    ['Lee, Ann', 72, 5, 8, 0, 0, 85],
+    ['Ray, Bob', 6, 0, 8, 0, 0, 14],
+    ['Total', 78, 5, 16, 0, 0, 99],
   ]);
 
   // Threshold is used only when on; changing it while on applies at request time.

@@ -189,15 +189,19 @@ export function eligibleHolidays(holidays, employee) {
  * as `holiday*`, never counted toward the OT threshold.
  * `pto` = the employee's PTO use [{date,hours}] (several rows per date allowed): per day `pto_hours`,
  * per week/period `pto`; paid, untouched by pay rules, never counted toward OT.
- * paid_total = regular + overtime + holiday + pto.
+ * `vacation` = the employee's vacation use [{date,hours}] (hours = days × 8): per day `vacation_hours`,
+ * per week/period `vacation`; paid like PTO, untouched by pay rules, never counted toward OT.
+ * paid_total = regular + overtime + holiday + pto + vacation.
  * `threshold: null` = overtime off: regular = total, overtime 0 everywhere.
  * `paidOut`/`paidIn` (Map entry → ISO) are returned for the caller; they are not part of the API shape.
  */
-export function summarize({ entries, start, end, weekStartDay = 0, threshold = 40, rules = null, holidays = [], pto = [] }) {
+export function summarize({ entries, start, end, weekStartDay = 0, threshold = 40, rules = null, holidays = [], pto = [], vacation = [] }) {
   const pr = applyPayRules(entries, rules);
   const hol = new Map(holidays.map((h) => [h.date, h]));
   const ptoByDay = new Map();
   for (const p of pto) ptoByDay.set(p.date, (ptoByDay.get(p.date) || 0) + p.hours);
+  const vacByDay = new Map();
+  for (const v of vacation) vacByDay.set(v.date, (vacByDay.get(v.date) || 0) + v.hours);
   const limit = threshold === null ? Infinity : threshold;
   const weeks = [];
   for (let ws = weekStart(start, weekStartDay); ws <= end; ws = addDays(ws, 7)) {
@@ -205,6 +209,7 @@ export function summarize({ entries, start, end, weekStartDay = 0, threshold = 4
     let ms = 0;
     let holiday = 0;
     let ptoWeek = 0;
+    let vacWeek = 0;
     for (let i = 0; i < 7; i++) {
       const date = addDays(ws, i);
       if (date < start || date > end) continue;
@@ -214,6 +219,8 @@ export function summarize({ entries, start, end, weekStartDay = 0, threshold = 4
       const ph = ptoByDay.get(date) || 0;
       holiday += h ? h.hours : 0;
       ptoWeek += ph;
+      const vh = vacByDay.get(date) || 0;
+      vacWeek += vh;
       days.push({
         date,
         hours: round2(dms / HOUR_MS),
@@ -224,15 +231,18 @@ export function summarize({ entries, start, end, weekStartDay = 0, threshold = 4
         holiday_hours: h ? round2(h.hours) : 0,
         holiday_name: h ? h.name : null,
         pto_hours: round2(ph),
+        vacation_hours: round2(vh),
       });
     }
-    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, limit), holiday: round2(holiday), pto: round2(ptoWeek), days });
+    weeks.push({ week_start: ws, ...splitOvertime(ms / HOUR_MS, limit), holiday: round2(holiday), pto: round2(ptoWeek),
+      vacation: round2(vacWeek), days });
   }
   const sum = (k) => round2(weeks.reduce((a, w) => a + w[k], 0));
   const regular = sum('regular');
   const overtime = sum('overtime');
   const holiday = sum('holiday');
   const ptoTotal = sum('pto');
+  const vacTotal = sum('vacation');
   return {
     weeks,
     regular,
@@ -240,7 +250,8 @@ export function summarize({ entries, start, end, weekStartDay = 0, threshold = 4
     total: sum('total'),
     holiday,
     pto: ptoTotal,
-    paid_total: round2(regular + overtime + holiday + ptoTotal),
+    vacation: vacTotal,
+    paid_total: round2(regular + overtime + holiday + ptoTotal + vacTotal),
     open_entries: entries.filter((e) => !e.clock_out).length,
     paidOut: pr.paidOut,
     paidIn: pr.paidIn,

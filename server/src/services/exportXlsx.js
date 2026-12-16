@@ -21,8 +21,10 @@ export function timesheetXlsx(ctx, query) {
   const dates = [];
   for (let d = ts.start; d <= ts.end; d = addDays(d, 1)) dates.push(d);
   const hol = new Map(ts.holidays.map((h) => [h.date, h]));
-  // Day cells = worked (paid) hours; PTO sits beside Holiday and is part of Total (= paid_total).
-  const totalNames = ts.ot_enabled ? ['Regular', 'Overtime', 'Holiday', 'PTO', 'Total'] : ['Worked', 'Holiday', 'PTO', 'Total'];
+  // Day cells = worked (paid) hours; PTO and Vacation sit after Holiday and are part of Total (= paid_total).
+  const totalNames = ts.ot_enabled
+    ? ['Regular', 'Overtime', 'Holiday', 'PTO', 'Vacation', 'Total']
+    : ['Worked', 'Holiday', 'PTO', 'Vacation', 'Total'];
 
   const rows = [
     { cells: [{ v: company, s: 'title' }], height: 22 },
@@ -37,8 +39,8 @@ export function timesheetXlsx(ctx, query) {
   for (const e of ts.employees) {
     const byDate = new Map(e.weeks.flatMap((w) => w.days).map((d) => [d.date, d.hours]));
     const totals = ts.ot_enabled
-      ? [e.regular, e.overtime, e.holiday, e.pto, e.paid_total]
-      : [e.total, e.holiday, e.pto, e.paid_total];
+      ? [e.regular, e.overtime, e.holiday, e.pto, e.vacation, e.paid_total]
+      : [e.total, e.holiday, e.pto, e.vacation, e.paid_total];
     rows.push({
       cells: [{ v: `${e.last_name}, ${e.first_name}`, s: 'text' }, ...dates.map((d) => (byDate.get(d) ? byDate.get(d) : null)), ...totals],
     });

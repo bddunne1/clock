@@ -263,12 +263,12 @@ test('timesheet + xlsx (OT on, rules off): PTO paid per day/week/period, not in 
 
   const x = await xlsx();
   const head = rowValues(x.cells, 4);
-  assert.deepEqual([head[1], head[14], ...head.slice(15)], ['Sun 11/29', 'Sat 12/12', 'Regular', 'Overtime', 'Holiday', 'PTO', 'Total']);
+  assert.deepEqual([head[1], head[14], ...head.slice(15)], ['Sun 11/29', 'Sat 12/12', 'Regular', 'Overtime', 'Holiday', 'PTO', 'Vacation', 'Total']);
   const timRow = rowOf(x, 'Toms, Tim');
   // Day cells stay worked hours: Mon 11/30 = 10, Fri 12/4 (PTO only) blank, Mon 12/7 (PTO only) blank
   assert.deepEqual([timRow[2], timRow[6], timRow[7], timRow[9]], [10, null, 2, null]);
-  assert.deepEqual(timRow.slice(15), [40, 2, 0, 16, 58]);
-  assert.deepEqual(rowOf(x, 'Idle, Ina'), ['Idle, Ina', ...Array(14).fill(null), 0, 0, 0, 8, 8]); // inactive, PTO only
+  assert.deepEqual(timRow.slice(15), [40, 2, 0, 16, 0, 58]);
+  assert.deepEqual(rowOf(x, 'Idle, Ina'), ['Idle, Ina', ...Array(14).fill(null), 0, 0, 0, 8, 0, 8]); // inactive, PTO only
   assert.deepEqual([cellOf(x, 'Zero, Zed'), cellOf(x, 'Gone, Gus')], [null, null]);
   assertTotalRow(x, ts.employees.length);
   assert.equal((await c.get('/api/admin/export/payroll.csv?start=2026-11-29&end=2026-12-12')).status, 404);
@@ -287,11 +287,11 @@ test('timesheet + xlsx (OT off, default pay rules): PTO untouched by rules; paid
   assert.deepEqual(tim.weeks.map((w) => [w.regular, w.overtime, w.pto]), [[40, 0, 8], [0, 0, 8]]);
   for (const e of ts.employees) assert.equal(e.paid_total, Math.round((e.regular + e.holiday + e.pto) * 100) / 100, e.name);
   const x = await xlsx();
-  assert.deepEqual(rowValues(x.cells, 4).slice(15), ['Worked', 'Holiday', 'PTO', 'Total']);
+  assert.deepEqual(rowValues(x.cells, 4).slice(15), ['Worked', 'Holiday', 'PTO', 'Vacation', 'Total']);
   const timRow = rowOf(x, 'Toms, Tim');
   assert.deepEqual([timRow[2], timRow[6]], [9.5, null]);
-  assert.deepEqual(timRow.slice(15), [40, 0, 16, 56]);
-  assert.deepEqual(rowOf(x, 'Idle, Ina').slice(15), [0, 0, 8, 8]);
+  assert.deepEqual(timRow.slice(15), [40, 0, 16, 0, 56]);
+  assert.deepEqual(rowOf(x, 'Idle, Ina').slice(15), [0, 0, 8, 0, 8]);
   assertTotalRow(x, ts.employees.length);
 });
 
