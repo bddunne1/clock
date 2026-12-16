@@ -17,20 +17,23 @@ Build the manager web app per `docs/SPEC.md` §Admin, using `docs/API.md` (all n
 Done / views checked / contract proposals / open issues.
 
 ## Notes (agent-maintained, ≤20 lines — current state of admin/)
-- 2026-12-10: PTO branch merged onto practical-knuth (OT switch, pay rules, Excel, full width). NO CSV anywhere;
+- 2026-12-16: start-of-day rule (rule 0, first clock-in) added on top of PTO/OT/pay rules/Excel. NO CSV anywhere.
 - Layout: `js/router.js` (hash routes + auth/setup guard; `placeFocus()`), `js/state.js` (`otEnabled()`), `js/api.js` (friendly errors, 401 → #/login, `downloadFile`: GET /admin/me,
-  then blob, filename from Content-Disposition), `js/ui.js`, `js/time.js`, `js/pay-rules.js` (rulesLine, dayNotes, graceExample), `js/entry-actions.js`, `js/employee-form.js`, `js/pto.js`.
-- admin.css is at 299 lines (cap): merge one-liners before adding. `.opt` cols hidden <1180 px (employees PIN, timesheet flags `.ts-flags`).
+  then blob, filename from Content-Disposition), `js/ui.js`, `js/time.js`, `js/pay-rules.js` (rulesLine, dayNotes, graceExample, start rule helpers), `js/entry-actions.js`, `js/employee-form.js`, `js/pto.js`.
+- admin.css is at 298 lines (cap): merge one-liners before adding. `.opt` cols hidden <1180 px (employees PIN, timesheet flags `.ts-flags`).
 - Large screens: `.view` no max-width; `body { zoom: var(--z) }` steps 1.05→1.6 from 1560 px (screen only); use `calc(100vh / var(--z))`. `.form-section` = container `formsec` (2 cols ≥1100).
 - ui.js: h(), fill(), table, modal (stack, focus trap, `#app.inert`, `wide`), askReason, confirmBox, toast, `downloadLink`, `badge`, `clip()`, `select()`, `nameCell()`, `switchControl()`.
 - Overtime: `ot_enabled` switch; off → no OT columns/labels/hints anywhere (timesheets, print, exports, holidays, PTO form hint).
-- Pay rules: settings group; timesheet `.ts-rules`, `tr.ts-adj-row` (`.ts-adj.adj-out`/`.adj-lunch`, wraps for 1024), day title "Punched x h, paid y h", `.ts-paid`.
+- Pay rules: settings section has `.rule-group.rg-start` + `.rg-end` (h3, 2-col grid ≥1100); timesheet `.ts-rules` (start · close · lunch), `tr.ts-adj-row`
+  (`.ts-adj.adj-in`/`.adj-late`(amber = docked)/`.adj-out`/`.adj-lunch`), day title "Punched x h, paid y h", `.ts-paid` (in + out; `.late`).
+- Start rule: START_KEYS, startRuleError (client cross-check E+G<O on first changed of E/G/O), startPreview (`.start-preview` li.sp-early|asis|open|late),
+  startRuleText. Switch off → `.off`, inputs disabled (values kept). No `start_rule_enabled` in GET settings (old server) → group hidden, keys never sent.
 - Exports: one card `.export-xlsx` → timesheet.xlsx; `.xlsx-cols` lists `Worked|Regular, Overtime`, Holiday, PTO, Total; note Total = … + Holiday + PTO.
 - PTO: `ptoSection(emp)` in the employee *edit* modal (wide): `.pto-balance`, `.pto-use`/`.pto-add` forms, 409 PTO_WARNINGS → `.pto-warnings` + `.pto-save-anyway`
   (confirm:true), INVALID_PTO → `#pto-err-<field>`, parseSigned (digits only). Employees list "PTO left" (`td.pto-col`, `.pto-neg`).
 - Timesheets: summary Regular [Overtime] Holiday PTO "Paid total" (`paid_total`, fallback total+holiday+pto); week grid Regular [OT] Holiday PTO Paid +
   rows `ts-adj-row`, `ts-hol-row`, `ts-pto-row` (colspan 5 OT on / 4 off); period line adds holiday + PTO.
-- Tests: `node admin/test/smoke.mjs [outDir]` (195 checks; harness `smoke-lib.mjs` with fixed clock NOW/TODAY Thu 2026-12-03 15:00 — never real `new Date()`;
-  parts smoke-holidays/pay/scale/pto). Mock `mock-api.mjs` 299 lines (+ `mock-pto.mjs`: Garcia +80/−8 used, Johnson −4; xlsx stub). demo/build.mjs copies both mocks.
+- Tests: `node admin/test/smoke.mjs [outDir]` (225 checks; harness `smoke-lib.mjs` with fixed clock NOW/TODAY Thu 2026-12-03 15:00 — never real `new Date()`;
+  parts smoke-holidays/pay/start/scale/pto). Mock `mock-api.mjs` 298 lines (+ `mock-pto.mjs`, `mock-start.mjs` rule 0; Davis/Brown late 8:35/8:40). demo/build.mjs copies all 3.
 - `node admin/test/e2e-real.mjs [outDir]` (real server ~4 min; harness + steps 10–12 `e2e-lib.mjs`, step 7b PTO `e2e-pto.mjs`; step 8 checks timesheet PTO + xlsx
   header `Worked, Holiday, PTO, Total` and Chen PTO/Total via server/test/helpers/xlsx.js; CSV 404). QA: `e2e/qa2-ui.e2e.mjs`, `e2e/qa3-pto.e2e.mjs`.

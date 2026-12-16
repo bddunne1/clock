@@ -1,6 +1,6 @@
 // Timesheets: pay period → per employee per week regular/OT, daily breakdown, printable.
 // Overtime off (`ot_enabled: false`, docs/API.md): no OT columns/labels anywhere; Regular = worked hours.
-// Pay rules: day `hours` are paid hours; closing-time rounding and lunch deductions are noted per day.
+// Pay rules: day `hours` are paid hours; first clock-in (start of day), closing-time rounding and lunch deductions are noted per day.
 import { get, exportUrl, errorText } from '../api.js';
 import { h, fill, pageHead, toast, select, badge, downloadLink, nameCell, clip } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName, state } from '../state.js';
@@ -151,10 +151,13 @@ function employeeDetail(e, data, opt) {
         anyHol ? h('tr.ts-hol-row', h('td.muted.small', 'Holiday'), days.map((d) => cell(d.holiday_hours)), h('td', { colspan: tail })) : null,
         anyPto ? h('tr.ts-pto-row', h('td.muted.small', 'PTO'), days.map((d) => cell(d.pto_hours)), h('td', { colspan: tail })) : null));
   });
+  const inKind = new Map(e.weeks.flatMap((w) => w.days).filter((d) => d.clock_in_rounded).map((d) => [d.clock_in_rounded.entry_id, d.clock_in_rounded.kind]));
+  const paidIn = (p) => (p.paid_clock_in && Date.parse(p.paid_clock_in) !== Date.parse(p.clock_in)
+    ? h('span.ts-paid', { class: inKind.get(p.id) === 'late' ? 'late' : undefined }, ` \u2192 paid ${fmtTime(p.paid_clock_in)}${inKind.get(p.id) === 'late' ? ' late' : ''}`) : null);
   const punches = opt.punches ? h('table.table.ts-punches',
     h('thead', h('tr', h('th', 'Date'), h('th', 'In'), h('th', 'Out'), h('th.num', 'Hours'), h('th', 'Notes'))),
     h('tbody', (e.entries || []).length ? e.entries.map((p) => h('tr',
-      h('td', fmtDate(p.clock_in)), h('td', fmtTime(p.clock_in)),
+      h('td', fmtDate(p.clock_in)), h('td', fmtTime(p.clock_in), paidIn(p)),
       h('td', p.clock_out ? (localDateOf(p.clock_out) !== localDateOf(p.clock_in) ? fmtDateTime(p.clock_out) : fmtTime(p.clock_out)) : 'Still in',
         p.paid_clock_out && p.clock_out && Date.parse(p.paid_clock_out) !== Date.parse(p.clock_out) ? h('span.ts-paid', ` \u2192 paid ${fmtTime(p.paid_clock_out)}`) : null),
       h('td.num', fmtHours(p.hours)),

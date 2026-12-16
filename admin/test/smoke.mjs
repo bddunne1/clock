@@ -3,7 +3,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { playwright, OUT, ORIGIN, problems, check, newPage, shot, settle, NOW } from './smoke-lib.mjs';
-import { payRulesChecks } from './smoke-pay.mjs';
+import { payRulesChecks } from './smoke-pay.mjs'; import { startRuleChecks } from './smoke-start.mjs';
 import { holidaysChecks } from './smoke-holidays.mjs';
 import { scaleChecks } from './smoke-scale.mjs';
 import { ptoSmoke } from './smoke-pto.mjs';
@@ -166,6 +166,7 @@ async function main() {
 
   await holidaysChecks(page, mock);
   await payRulesChecks(page, mock);
+  await startRuleChecks(page, mock);
 
 
   for (const [hash, name] of [['exports', '12-exports'], ['settings', '13-settings'], ['audit', '14-audit'], ['admins', '15-admins']]) {
@@ -278,7 +279,6 @@ async function main() {
     const sw = await page.evaluate(() => document.documentElement.scrollWidth);
     check(sw <= 1024, `${hash} has no horizontal scroll at 1024 (scrollWidth ${sw})`);
   }
-
 
   await scaleChecks(browser); // large displays: full width, scaled UI; 1024 no h-scroll
 

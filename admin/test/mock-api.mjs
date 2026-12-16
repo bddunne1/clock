@@ -6,7 +6,7 @@ const ds = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate()
 const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
 const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
 const at = (day, hh, mm) => { const d = pd(day); d.setHours(hh, mm, 0, 0); return d.toISOString(); };
-const r2 = (n) => Math.round(n * 100) / 100; const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } }); import { createPto } from './mock-pto.mjs';
+const r2 = (n) => Math.round(n * 100) / 100; const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } }); import { createPto } from './mock-pto.mjs'; import { START_DEFAULTS, START_KEYS, validateStart, startOfDay } from './mock-start.mjs';
 
 export function createMock({ needsSetup = false, loggedIn = true, now = Date.now(), today = ds(new Date(now)), otEnabled = false } = {}) {
   const shift = new Date(now) - Date.now(), clock = (ms = 0) => new Date(Date.now() + shift + ms); // `now`: fake start, keeps ticking
@@ -19,7 +19,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
     settings: {
       company_name: 'Acme Dental Group', announcement: 'Staff meeting Friday 8:30 AM in the break room.', week_start_day: 0,
       pay_period_anchor: '2026-11-15', ot_enabled: otEnabled, ot_weekly_threshold_hours: 40, auto_clockout_time: '23:59',
-      close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6,
+      close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6, ...START_DEFAULTS,
       min_punch_interval_seconds: 60, kiosk_confirm_seconds: 4, kiosk_allowed_ips: ['127.0.0.1', '::1'],
       backup_dir: 'D:\\PunchClockBackups', backup_time: '02:00', backup_keep: 30,
       last_backup: { at: clock(-9 * 3600e3).toISOString(), ok: false, path: null, error: 'Folder D:\\PunchClockBackups not found (USB drive unplugged?)' },
@@ -51,7 +51,8 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
     const day = addDays(today, -back), wd = pd(day).getDay();
     if (wd === 0 || wd === 6) continue;
     for (let e = 1; e <= 8; e++) {
-      const inM = 480 + ((e * 7 + back * 3) % 25) - 10;
+      let inM = 480 + ((e * 7 + back * 3) % 25) - 10; // 7:50–8:14; some late arrivals for the start-of-day rule:
+      if ((e === 6 && back % 4 === 1) || (e === 4 && back % 5 === 2)) inM = e === 6 ? 515 : 520; else if (e === 7 && back % 6 === 4) inM = 527; // 8:35/8:40 late, 8:47 as punched
       const len = 510 + ((e * 11 + back * 5) % 60) + (e === 2 ? 90 : 0); // James works long days → OT
       const entry = { id: eid++, employee_id: e, clock_in: at(day, Math.floor(inM / 60), inM % 60), clock_out: null,
         in_source: e === 3 ? 'pin' : 'badge', out_source: null, auto_closed: 0, flagged: 0, flag_reason: null };
@@ -103,20 +104,21 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
   const hm = (s) => { const [a, b] = s.split(':').map(Number); return a * 60 + b; };
   function payDay(date, ents) {
     const st = S.settings, closed = ents.filter((x) => x.clock_out).sort((a, b) => a.clock_in.localeCompare(b.clock_in));
+    const { rounded: inRounded, paidIn } = startOfDay(st, date, ents, at), pin = (x) => paidIn.get(x.id) || x.clock_in; // rule 0
     const paidOut = new Map(closed.map((x) => [x.id, x.clock_out])), punched = closed.reduce((s, x) => s + hours(x), 0);
     const fri = pd(date).getDay() === 5, last = closed.reduce((a, x) => (!a || x.clock_out > a.clock_out ? x : a), null);
     let rounded = null, lunch = 0;
     if (last && localDate(last.clock_out) === date) {
       const close = hm(fri ? st.close_time_friday : st.close_time), g = st.close_grace_minutes, out = mins(last.clock_out);
-      const to = out >= close ? Math.max(close, mins(last.clock_in)) : out >= close - g ? close - g : null;
+      const to = out >= close ? Math.max(close, mins(pin(last))) : out >= close - g ? close - g : null;
       if (to !== null && to !== out) { const iso = at(date, Math.floor(to / 60), Math.round(to % 60)); rounded = { entry_id: last.id, from: last.clock_out, to: iso }; paidOut.set(last.id, iso); }
     }
-    let paid = closed.reduce((s, x) => s + (new Date(paidOut.get(x.id)) - new Date(x.clock_in)) / 3600e3, 0);
+    let paid = closed.reduce((s, x) => s + Math.max(0, new Date(paidOut.get(x.id)) - new Date(pin(x))) / 3600e3, 0);
     if (!fri && st.lunch_minutes && paid > st.lunch_after_hours) {
       const gaps = closed.slice(1).reduce((s, x, i) => s + (new Date(x.clock_in) - new Date(paidOut.get(closed[i].id))) / 60000, 0);
       lunch = Math.max(0, Math.round(st.lunch_minutes - gaps)); paid -= lunch / 60;
     }
-    return { hours: r2(paid), punched_hours: r2(punched), lunch_deducted_minutes: lunch, clock_out_rounded: rounded, paidOut };
+    return { hours: r2(paid), punched_hours: r2(punched), lunch_deducted_minutes: lunch, clock_in_rounded: inRounded, clock_out_rounded: rounded, paidOut, paidIn };
   }
 
   // Holiday eligibility (docs/API.md): created on/before the date and active that day.
@@ -131,12 +133,12 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
       const ents = live().filter((x) => x.employee_id === e.id && localDate(x.clock_in) >= start && localDate(x.clock_in) <= end);
       const myHols = hols.filter((x) => eligible(e, x.date));
       if (!ents.length && !myHols.length && !S.pto.some((x) => x.employee_id === e.id && x.kind === 'use' && x.date >= start && x.date <= end)) continue; // PTO use alone gets a row
-      const weeks = [], paidOuts = new Map();
+      const weeks = [], paidOuts = new Map(), paidIns = new Map();
       for (let ws = addDays(start, -((pd(start).getDay() - S.settings.week_start_day + 7) % 7)); ws <= end; ws = addDays(ws, 7)) {
         const days = Array.from({ length: 7 }, (_, i) => {
           const date = addDays(ws, i);
-          const { paidOut, ...pay } = payDay(date, date < start || date > end ? [] : ents.filter((x) => localDate(x.clock_in) === date));
-          paidOut.forEach((v, k) => paidOuts.set(k, v));
+          const { paidOut, paidIn, ...pay } = payDay(date, date < start || date > end ? [] : ents.filter((x) => localDate(x.clock_in) === date));
+          paidOut.forEach((v, k) => paidOuts.set(k, v)); paidIn.forEach((v, k) => paidIns.set(k, v));
           const hol = myHols.find((x) => x.date === date);
           return { date, ...pay, holiday_hours: hol ? hol.hours : 0, holiday_name: hol ? hol.name : null, pto_hours: date < start || date > end ? 0 : pto.useOn(e.id, date) };
         });
@@ -147,11 +149,11 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
       const sum = (k) => r2(weeks.reduce((s, w) => s + w[k], 0));
       list.push({ employee_id: e.id, employee_code: e.employee_code, name: `${e.last_name}, ${e.first_name}`, weeks, regular: sum('regular'), overtime: sum('overtime'), total: sum('total'),
         holiday: sum('holiday'), pto: sum('pto'), paid_total: r2(sum('total') + sum('holiday') + sum('pto')),
-        entries: ents.map((x) => ({ ...outEntry(x), paid_clock_out: x.clock_out ? paidOuts.get(x.id) || x.clock_out : null })), open_entries: ents.filter((x) => !x.clock_out).length, flagged_entries: ents.filter((x) => x.flagged).length });
+        entries: ents.map((x) => ({ ...outEntry(x), paid_clock_in: paidIns.get(x.id) || x.clock_in, paid_clock_out: x.clock_out ? paidOuts.get(x.id) || x.clock_out : null })), open_entries: ents.filter((x) => !x.clock_out).length, flagged_entries: ents.filter((x) => x.flagged).length });
     }
     list.sort((a, b) => a.name.localeCompare(b.name));
-    const { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours } = S.settings;
-    return { start, end, rules: { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours }, ot_enabled: ot, ot_threshold: ot ? th : null, holidays: hols.map(({ date, name, hours }) => ({ date, name, hours })), employees: list };
+    const rules = Object.fromEntries(['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'lunch_after_hours', ...START_KEYS].map((k) => [k, S.settings[k]]));
+    return { start, end, rules, ot_enabled: ot, ot_threshold: ot ? th : null, holidays: hols.map(({ date, name, hours }) => ({ date, name, hours })), employees: list };
   }
 
   function handle(method, path, q, body) {
@@ -235,8 +237,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
       audit('entry.update', 'entry', en.id, before, en, body.reason);
       return { body: { entry: outEntry(en) } };
     }
-    if (path === '/api/admin/periods') return { body: { periods: periods(Number(q.count) || 8) } };
-    if (path === '/api/admin/reports/timesheet') return { body: timesheet(q.start, q.end, q.employee_id) };
+    if (path === '/api/admin/periods') return { body: { periods: periods(Number(q.count) || 8) } }; else if (path === '/api/admin/reports/timesheet') return { body: timesheet(q.start, q.end, q.employee_id) };
     if (path === '/api/admin/export/timesheet.xlsx') { // CSV exports are gone (404); this is a tiny stub, not a real workbook
       if (!/^\d{4}-\d{2}-\d{2}$/.test(q.start || '') || !/^\d{4}-\d{2}-\d{2}$/.test(q.end || '')) return err(400, 'BAD_REQUEST', 'start and end must be YYYY-MM-DD');
       return { status: 200, contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', raw: 'PK\u0003\u0004 mock xlsx',
@@ -268,6 +269,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
       for (const [k, max] of [['close_grace_minutes', 120], ['lunch_minutes', 120], ['lunch_after_hours', 24]]) {
         if (k in body && !(Number.isInteger(body[k]) && body[k] >= 0 && body[k] <= max)) return err(400, 'INVALID_SETTING', `Must be a whole number from 0 to ${max}.`, { field: k });
       }
+      const startErr = validateStart(body, S.settings); if (startErr) return startErr; // start-of-day rule keys + E + G < O
       if ('ot_enabled' in body && typeof body.ot_enabled !== 'boolean') return err(400, 'INVALID_SETTING', 'Calculate overtime must be true or false.', { field: 'ot_enabled' });
       if ('backup_keep' in body && !(body.backup_keep >= 1)) return err(400, 'INVALID_SETTING', 'Backups to keep must be at least 1.', { field: 'backup_keep' });
       if ('ot_weekly_threshold_hours' in body && !(Number.isInteger(body.ot_weekly_threshold_hours) && body.ot_weekly_threshold_hours >= 1 && body.ot_weekly_threshold_hours <= 168)) return err(400, 'INVALID_SETTING', 'Overtime threshold must be a whole number of hours from 1 to 168.', { field: 'ot_weekly_threshold_hours' });
@@ -278,13 +280,10 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
     }
     if (path === '/api/admin/audit') {
       let l = S.audit.filter((a) => (!q.entity || a.entity === q.entity) && (!q.entity_id || a.entity_id === Number(q.entity_id)));
-      const off = Number(q.offset) || 0, lim = Number(q.limit) || 50;
-      return { body: { items: l.slice(off, off + lim), total: l.length } };
+      const off = Number(q.offset) || 0, lim = Number(q.limit) || 50; return { body: { items: l.slice(off, off + lim), total: l.length } };
     }
     if (path === '/api/admin/admins' && method === 'GET') return { body: { admins: S.admins } };
-    if (path === '/api/admin/admins' && method === 'POST') {
-      const a = { id: S.nextId++, username: body.username, created_at: clock().toISOString(), last_login_at: null }; S.admins.push(a); return { status: 201, body: { admin: a } };
-    }
+    if (path === '/api/admin/admins' && method === 'POST') { const a = { id: S.nextId++, username: body.username, created_at: clock().toISOString(), last_login_at: null }; S.admins.push(a); return { status: 201, body: { admin: a } }; }
     if ((m = path.match(/^\/api\/admin\/admins\/(\d+)$/))) {
       if (method === 'PATCH') return { body: { admin: S.admins.find((a) => a.id === Number(m[1])) } };
       if (Number(m[1]) === S.me.id || S.admins.length <= 1) return err(409, 'LAST_ADMIN', 'no');

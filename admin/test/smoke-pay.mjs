@@ -3,7 +3,7 @@
 import { join } from 'node:path';
 import { ORIGIN, OUT, check, shot, settle } from './smoke-lib.mjs';
 
-const RULES = 'Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri';
+const RULES = 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 docked 10 min · Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri';
 const lastPatch = (mock) => mock.S.calls.filter((c) => c.method === 'PATCH' && c.path === '/api/admin/settings').pop();
 
 export async function payRulesChecks(page, mock) {
@@ -39,7 +39,7 @@ export async function payRulesChecks(page, mock) {
   await page.click('text=Save settings'); await settle(page);
   check(lastPatch(mock).body && JSON.stringify(lastPatch(mock).body) === '{"lunch_minutes":0}' && mock.S.settings.lunch_after_hours === 6, `lunch off saved alone (${JSON.stringify(lastPatch(mock).body)})`);
   await page.goto(`${ORIGIN}/admin/#/timesheets`); await settle(page);
-  check((await page.textContent('.ts-rules')) === RULES.split(' · ')[0], 'lunch off: rules line has only the closing-time part');
+  check((await page.textContent('.ts-rules')) === RULES.split(' · ').slice(0, 2).join(' · '), 'lunch off: rules line has only the start and closing-time parts');
   await page.goto(`${ORIGIN}/admin/#/settings`); await settle(page);
   await page.fill('input[name=lunch_minutes]', '30');
   check(await page.isVisible('input[name=lunch_after_hours]'), 'lunch back on shows the threshold');

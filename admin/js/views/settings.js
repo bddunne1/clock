@@ -3,7 +3,7 @@ import { get, patch, post, errorText, ApiError } from '../api.js';
 import { h, field, select, toast, busy, setError, pageHead, switchControl } from '../ui.js';
 import { state, setBrand, otEnabled } from '../state.js';
 import { WEEKDAYS, parseDate, fmtDateTime, weekStart } from '../time.js';
-import { graceExample } from '../pay-rules.js';
+import { graceExample, START_KEYS, startRuleError, startPreview } from '../pay-rules.js';
 
 const ANNOUNCE_MAX = 200; // server limit (docs/API.md)
 const PREVIEW_LINES = 3; // the kiosk shows at most this many lines
@@ -16,6 +16,12 @@ const FIELDS = {
   pay_period_anchor: { label: 'Pay period start (any past period start date)', type: 'date', hint: 'Pay periods are 14 days, counted forward and back from this date. Must fall on the week start day.' },
   ot_enabled: { label: 'Calculate overtime', type: 'switch', offHint: 'Off: every hour worked is a regular hour, on timesheets and in the Excel timesheet.', otHint: 'On: hours over the weekly limit below are overtime.' },
   ot_weekly_threshold_hours: { label: 'Overtime after (hours per week)', type: 'number', min: 1, max: 168, step: 1, hint: 'Whole hours, 1 to 168.' },
+  start_rule_enabled: { label: 'Round the first clock-in of the day', type: 'switch', hint: 'Only each person\u2019s first clock-in of the day. Later punches that day are paid as punched.' },
+  early_start_time: { label: 'Early start (paid from)', type: 'time', hint: 'The earliest anyone is paid from. Clock-ins before it are paid from this time.' },
+  early_start_grace_minutes: { label: 'Early start window (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'Clock-ins up to this many minutes after early start are paid as punched; later ones wait until opening time.' },
+  open_time: { label: 'Office opens', type: 'time', hint: 'Clocking in at opening time is on time.' },
+  late_window_minutes: { label: 'Late window (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'Clock-ins up to this many minutes after opening are late. 0 = no late window.' },
+  late_penalty_minutes: { label: 'Late penalty (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'Added to a late clock-in, so pay starts that much later.' },
   close_time: { label: 'Closing time (Mon–Thu and weekends)', type: 'time' },
   close_time_friday: { label: 'Friday closing time', type: 'time' },
   close_grace_minutes: { label: 'Round clock-outs within (minutes before closing)', type: 'number', min: 0, max: 120, step: 1 },
@@ -33,7 +39,9 @@ const FIELDS = {
 const SECTIONS = [
   ['General', 'What people see on the kiosk and on printed timesheets.', ['company_name', 'announcement']],
   ['Pay periods and overtime', 'How hours are grouped and counted for payroll.', ['week_start_day', 'pay_period_anchor', 'ot_enabled', 'ot_weekly_threshold_hours']],
-  ['Pay rules', 'How punches become paid hours on timesheets and the Excel export. Stored punch times are never changed.', ['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'lunch_after_hours']],
+  ['Pay rules', 'How punches become paid hours on timesheets and the Excel export. Stored punch times are never changed.', [
+    { id: 'start', title: 'Start of day (first clock-in)', keys: START_KEYS },
+    { id: 'end', title: 'End of day and lunch', keys: ['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'lunch_after_hours'] }]],
   ['Time clock', 'How the punch screen behaves.', ['auto_clockout_time', 'kiosk_confirm_seconds', 'min_punch_interval_seconds', 'kiosk_allowed_ips']],
   ['Backup', 'A copy of the database is saved every day.', ['backup_dir', 'backup_time', 'backup_keep']],
 ];
@@ -90,6 +98,8 @@ export async function render(root) {
   const saveBtn = h('button.btn.btn-primary', { type: 'submit' }, 'Save settings');
   const backupBox = h('div.backup-status');
   const wraps = {};
+  const groups = {};
+  const showErr = (k, msg) => { errs[k].textContent = msg; errs[k].hidden = false; inputs[k].setAttribute('aria-invalid', 'true'); inputs[k].focus(); };
   // Saved value, or what a missing key means (switch: older server = overtime always on; see otEnabled).
   const saved = (k) => settings[k] ?? (k === 'ot_enabled' ? otEnabled(settings) : FIELDS[k].type === 'iplist' ? [] : '');
 
@@ -97,7 +107,7 @@ export async function render(root) {
   for (const [title, note, keys] of SECTIONS) {
     const body = h('div.form-section-body');
     const sec = h('section.form-section', h('div.form-section-head', h('h2', title), h('p', note)), body);
-    for (const k of keys) {
+    const add = (parent, k) => {
       const def = FIELDS[k];
       const ctl = def.type === 'switch' ? switchControl(k, saved(k), def.label) : null;
       const el = inputs[k] = ctl ? ctl.input : makeInput(k, def, settings[k]);
@@ -110,7 +120,13 @@ export async function render(root) {
       const hint = def.hint || def.otHint || def.offHint ? h('div.hint', def.hint,
         def.otHint ? h('span.ot-only', def.hint ? ` ${def.otHint}` : def.otHint) : null, def.offHint ? h('span.ot-off', def.offHint) : null) : null;
       const extras = [hint, k === 'announcement' ? announceExtras(el) : null, k === 'pay_period_anchor' ? anchorWarn : null, errs[k]];
-      body.append(wraps[k] = ctl ? h('div.field.field-switch', ctl, ...extras) : field(def.label, el, ...extras));
+      parent.append(wraps[k] = ctl ? h('div.field.field-switch', ctl, ...extras) : field(def.label, el, ...extras));
+    };
+    for (const k of keys) {
+      if (typeof k === 'string') { add(body, k); continue; }
+      const g = groups[k.id] = h(`div.rule-group.rg-${k.id}`, { role: 'group', 'aria-labelledby': `rg-${k.id}` }, h('h3', { id: `rg-${k.id}` }, k.title));
+      k.keys.forEach((key) => add(g, key));
+      body.append(g);
     }
     if (title === 'Backup') body.append(backupBox);
     form.append(sec);
@@ -153,6 +169,25 @@ export async function render(root) {
   ['close_time', 'close_grace_minutes', 'lunch_minutes'].forEach((k) => inputs[k].addEventListener('input', applyRules));
   applyRules();
 
+  // Start of day: inputs dimmed + disabled while the switch is off (values kept), live plain-language preview.
+  // A server without the rule (no start_rule_enabled key) gets no group, and its keys are never sent.
+  const startVals = () => Object.fromEntries(START_KEYS.map((k) => [k, readInput(FIELDS[k], inputs[k])]));
+  const preview = h('div.start-preview', { 'aria-live': 'polite' });
+  groups.start.append(h('div.start-preview-head', 'What the first clock-in of a day is paid from'), preview);
+  groups.start.hidden = !('start_rule_enabled' in settings);
+  const applyStart = () => {
+    const on = inputs.start_rule_enabled.checked;
+    groups.start.classList.toggle('off', !on);
+    START_KEYS.slice(1).forEach((k) => { inputs[k].disabled = !on; });
+    const p = startPreview(startVals());
+    preview.className = `start-preview${p.off ? ' off' : p.error ? ' bad' : ''}`;
+    if (p.off) preview.replaceChildren(h('p', 'Off \u2014 clock-ins are paid as punched.'));
+    else if (p.error) preview.replaceChildren(h('p', p.error));
+    else preview.replaceChildren(h('ul', p.lines.map((l) => h(`li.sp-${l.kind}`, h('span.sp-when', l.when), h('span.sp-arrow', { 'aria-hidden': 'true' }, '\u2192'), h('span.sp-paid', l.paid)))));
+  };
+  START_KEYS.forEach((k) => inputs[k].addEventListener(k === 'start_rule_enabled' ? 'change' : 'input', applyStart));
+  applyStart();
+
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     setError(formErr, null);
@@ -160,11 +195,13 @@ export async function render(root) {
     if (!checkAnchor()) { inputs.pay_period_anchor.focus(); return; }
     const changes = {};
     for (const [k, def] of Object.entries(FIELDS)) {
-      if (wraps[k].hidden) continue; // OT threshold while overtime is off, lunch threshold while lunch is off
+      if (wraps[k].closest('[hidden]')) continue; // OT threshold while overtime is off, lunch threshold while lunch is off, start rule on old servers
       const v = readInput(def, inputs[k]);
       if (JSON.stringify(v) !== JSON.stringify(saved(k))) changes[k] = v;
     }
     if (!changes.company_name && 'company_name' in changes) { errs.company_name.textContent = 'Required.'; errs.company_name.hidden = false; return; }
+    const startBad = START_KEYS.some((k) => k in changes) && startRuleError(startVals(), Object.keys(changes));
+    if (startBad) { showErr(startBad.field, startBad.message); return; }
     if (!Object.keys(changes).length) { toast('No changes to save.'); return; }
     busy(saveBtn, async () => {
       try {
@@ -177,7 +214,7 @@ export async function render(root) {
         loadBackup();
       } catch (ex) {
         const f = ex instanceof ApiError && ex.body.field;
-        if (f && errs[f]) { errs[f].textContent = errorText(ex); errs[f].hidden = false; inputs[f].setAttribute('aria-invalid', 'true'); inputs[f].focus(); }
+        if (f && errs[f]) showErr(f, errorText(ex));
         else setError(formErr, errorText(ex));
       }
     });
