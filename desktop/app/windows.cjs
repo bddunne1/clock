@@ -7,6 +7,7 @@ const { hardenSession, lockDown, isShortcut } = require('./guards.cjs');
 const { waitForHealth } = require('./health.cjs');
 const { detectServerInstall, serverErrorState } = require('./startup.cjs');
 const { saveDialogOptions } = require('./downloads.cjs');
+const { attachPrintPreview, PRELOAD: PRINT_PRELOAD } = require('./print.cjs');
 
 const SPLASH = path.join(__dirname, 'splash.html');
 const ICON = path.join(__dirname, 'icon.png');
@@ -15,9 +16,9 @@ const UNRESPONSIVE_RELOAD_MS = 10000;
 const SHOW_FALLBACK_MS = 5000; // show the window even if ready-to-show never fires (never stay invisible)
 const isAdminPath = (p) => p === '/admin' || p.startsWith('/admin/');
 
-function webPrefs(dev, partition) {
+function webPrefs(dev, partition, preload) {
   return {
-    partition, contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false,
+    partition, preload, contextIsolation: true, sandbox: true, nodeIntegration: false, webviewTag: false,
     devTools: dev, spellcheck: false, backgroundThrottling: false, autoplayPolicy: 'no-user-gesture-required',
   };
 }
@@ -159,7 +160,8 @@ function createManagerWindow(ctx, parent) {
     title: 'PunchClock Manager', icon: ICON, backgroundColor: INK, autoHideMenuBar: true,
     show: false, width: 1366, height: 860, minWidth: 1024, minHeight: 640,
     parent: parent && !parent.isDestroyed() ? parent : undefined,
-    webPreferences: webPrefs(config.dev, partition),
+    // Print preload: window.print() -> PunchClock print preview (print.cjs). Manager window only.
+    webPreferences: webPrefs(config.dev, partition, PRINT_PRELOAD),
   });
   win.setMenuBarVisibility(false);
   showSoon(win, log, 'manager', () => { win.maximize(); win.show(); win.focus(); });
@@ -186,6 +188,7 @@ function createManagerWindow(ctx, parent) {
     splash.show(serverError(ctx, true));
   });
   splash.onRetry(() => wc.loadURL(adminUrl).catch(() => {}));
+  attachPrintPreview(win, ctx);
   win.on('closed', () => {
     ses.clearStorageData().catch(() => {});
     ses.clearCache().catch(() => {});

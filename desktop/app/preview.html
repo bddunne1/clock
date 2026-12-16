@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; object-src file:; frame-src file: chrome-extension:">
+  <title>PunchClock — Print preview</title>
+  <link rel="stylesheet" href="preview.css">
+</head>
+<body>
+  <header class="bar">
+    <div class="info">
+      <h1>Print preview</h1>
+      <p><strong id="pages">…</strong> · <span id="hint">Pages will print exactly as shown here.</span></p>
+    </div>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+    <div class="actions">
+      <button id="fit" type="button" title="Switch between whole pages and page width">Fit to width</button>
+      <button id="print" type="button" class="primary" title="Choose a printer and print (Ctrl+P)">Print…</button>
+      <button id="save" type="button" title="Save these pages as a PDF file (Ctrl+S)">Save as PDF…</button>
+      <button id="close" type="button" title="Close the preview (Esc)">Close</button>
+    </div>
+  </header>
+  <main id="doc" class="doc"></main>
+  <script src="preview.js"></script>
+</body>
+</html>

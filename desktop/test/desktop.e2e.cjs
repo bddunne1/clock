@@ -10,6 +10,7 @@ const { _electron } = require('playwright');
 const { REPO, sleep, freePort, waitFor, Server, seed } = require('./helpers.cjs');
 const packaged = require('./packaged.cjs');
 const startup = require('./startup.e2e.cjs');
+const printPreview = require('./print.e2e.cjs');
 
 const APP_DIR = path.join(REPO, 'dist', 'desktop', 'PunchClock-linux-x64');
 const EXE = path.join(APP_DIR, 'PunchClock');
@@ -352,6 +353,9 @@ const pageAt = (app, prefix) => waitFor(() => app.windows().find((p) => p.url().
       assert.notEqual(m.zoom, '1', `${route}: large-screen zoom not applied`);
     }
   });
+  // Manager print preview (window.print / Ctrl+P -> PDF preview window), on the logged-in manager above.
+  await printPreview.run({ check, app: appB, mgr: await pageAt(appB, `${serverB.base}/admin/`), kiosk: win, tmp: TMP,
+    log: () => startup.readLog(userData) });
   await appB.close();
   electronApp = null;
   await serverB.stop();
