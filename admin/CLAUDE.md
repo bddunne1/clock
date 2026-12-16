@@ -30,10 +30,10 @@ Done / views checked / contract proposals / open issues.
 - Start rule: START_KEYS, startRuleError (cross-check E+G<O on first changed of E/G/O), startPreview (`.start-preview` li.sp-*), startRuleText. Switch off → inputs
   disabled (values kept); an error on a start input unlocks them (UX-1) until save/blur-valid/switch. No `start_rule_enabled` (old server) → group hidden.
 - Exports: one card `.export-xlsx` → timesheet.xlsx; `.xlsx-cols` lists `Worked|Regular, Overtime`, Holiday, PTO, Total; note Total = … + Holiday + PTO.
-- PTO: `ptoSection(emp)` in the employee *edit* modal (wide): `.pto-balance`, `.pto-use`/`.pto-add` forms, 409 PTO_WARNINGS → `.pto-warnings` + `.pto-save-anyway`
-  (confirm:true), INVALID_PTO → `#pto-err-<field>`, parseSigned (digits only). Employees list "PTO left" (`td.pto-col`, `.pto-neg`).
+- PTO: `ptoSection(emp)` in the employee edit modal (`.pto-use`/`.pto-add`; 409 PTO_WARNINGS → `.pto-save-anyway` confirm:true; INVALID_PTO → `#pto-err-<field>`); list "PTO left" `.pto-neg`.
 - Timesheets: summary Regular [Overtime] Holiday PTO "Paid total" (`paid_total`); week grid + rows `ts-adj-row`, `ts-hol-row`, `ts-pto-row` (tail 5 OT on / 4 off).
-- Tests: `node admin/test/smoke.mjs [outDir]` (harness `smoke-lib.mjs`, fixed clock Thu 2026-12-03 15:00 — never real `new Date()`; parts smoke-holidays/pay(+adj)/start/scale/pto).
+  Print: `js/print-summary.js` + `print.css`. "Print summary" → body.print-summary, `.ts-print-summary-box` (`@page summary` landscape, Excel numbers, all employees,
+  refetch without employee_id); "Print detail" → body.print-detail (one employee/page, screen summary table hidden). Class cleared on afterprint/next click/hashchange.
+- Tests: `node admin/test/smoke.mjs [outDir]` (harness `smoke-lib.mjs`, fixed clock Thu 2026-12-03 15:00 — never real `new Date()`; parts smoke-holidays/pay(+adj)/start/scale/pto/print).
   Mock `mock-api.mjs` (+ `mock-pto.mjs`, `mock-start.mjs`; Garcia 11-26 auto out 0.05 h; Davis/Brown late 8:35/8:40). demo/build.mjs copies all 3.
-- `node admin/test/e2e-real.mjs [outDir]` (real server ~4 min; harness + steps 10–12 `e2e-lib.mjs`, step 7b PTO `e2e-pto.mjs`; step 8 checks timesheet PTO + xlsx
-  header `Worked, Holiday, PTO, Total` and Chen PTO/Total via server/test/helpers/xlsx.js; CSV 404). QA: `e2e/qa2-ui.e2e.mjs`, `e2e/qa3-pto.e2e.mjs`.
+- `node admin/test/e2e-real.mjs [outDir]` (real server ~4 min; `e2e-lib.mjs`, `e2e-pto.mjs`; xlsx header + PTO via server/test/helpers/xlsx.js). QA: `e2e/qa2-ui`, `qa3-pto`, `qa4-start`.

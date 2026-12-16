@@ -3,7 +3,7 @@
 import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { playwright, OUT, ORIGIN, problems, check, newPage, shot, settle, NOW } from './smoke-lib.mjs';
-import { payRulesChecks } from './smoke-pay.mjs'; import { startRuleChecks } from './smoke-start.mjs';
+import { payRulesChecks } from './smoke-pay.mjs'; import { startRuleChecks } from './smoke-start.mjs'; import { printChecks } from './smoke-print.mjs';
 import { holidaysChecks } from './smoke-holidays.mjs';
 import { scaleChecks } from './smoke-scale.mjs';
 import { ptoSmoke } from './smoke-pto.mjs';
@@ -168,7 +168,6 @@ async function main() {
   await payRulesChecks(page, mock);
   await startRuleChecks(page, mock);
 
-
   for (const [hash, name] of [['exports', '12-exports'], ['settings', '13-settings'], ['audit', '14-audit'], ['admins', '15-admins']]) {
     await page.goto(`${ORIGIN}/admin/#/${hash}`); await settle(page);
     await shot(page, name);
@@ -288,8 +287,9 @@ async function main() {
   await page.evaluate(() => { location.hash = '#/audit'; }); await settle(page);
   check(page.url().includes('#/login'), 'expired session → #/login');
 
-  // PTO bank (P3.7) on a fresh mock
+  // PTO bank (P3.7) and printing on fresh mocks
   await ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN });
+  await printChecks(browser); // Print summary / Print detail
 
   await browser.close();
   console.log(problems.length ? `\n${problems.length} problem(s):\n- ${problems.join('\n- ')}` : '\nAll checks passed.');

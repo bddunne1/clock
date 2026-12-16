@@ -3,10 +3,11 @@
 // Pay rules: day `hours` are paid hours; a collapsible "Pay rules" row per week explains first clock-in rounding (late = docked),
 // closing-time snaps (missed punches in the warning color), lunch deductions and punched → paid hours. Open/closed for all rows is kept in localStorage.
 import { get, exportUrl, errorText } from '../api.js';
-import { h, fill, pageHead, toast, select, badge, downloadLink, nameCell, clip } from '../ui.js';
+import { h, fill, pageHead, toast, select, badge, downloadLink, nameCell, clip, busy } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName, state } from '../state.js';
 import { fmtHours, fmtRange, fmtTime, fmtDate, fmtDateTime, parseDate, addDays, WEEKDAYS_SHORT, localDateOf } from '../time.js';
 import { rulesLine, dayAdjustments, weekAdjSummary, signedHours } from '../pay-rules.js';
+import { summarySheet, printAs, clearPrintMode } from '../print-summary.js';
 
 const ADJ_KEY = 'pc.ts.payRulesOpen'; // '1' = show pay rule details in every week
 const adjOpen = () => { try { return localStorage.getItem(ADJ_KEY) === '1'; } catch { return false; } };
@@ -45,8 +46,21 @@ export async function render(root) {
   const showPunches = h('input', { type: 'checkbox', checked: params.punches === '1' });
   const xlsxLink = downloadLink('Download Excel', 'btn-ghost');
   xlsxLink.title = 'Excel timesheet for this period (all employees)';
-  const printBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => window.print() }, 'Print timesheets');
   const out = h('div.timesheet');
+  const summaryBox = h('div.ts-print-summary-box'); // print-only, filled on "Print summary"
+  let last = null; // { data, start, end, employee_id } of the report on screen
+  const printSum = h('button.btn.btn-primary', { type: 'button', title: 'One landscape page for the whole pay period: paid hours per day and totals for every employee, '
+    + 'the same numbers as the Excel timesheet. Always lists all employees; ignores the Employee filter and the Daily breakdown / Show punches boxes.',
+  onclick: () => busy(printSum, async () => {
+    if (!last) return;
+    let data = last.data;
+    if (last.employee_id) { try { data = await get('/admin/reports/timesheet', { start: last.start, end: last.end }); } catch (ex) { toast(errorText(ex), 'error'); return; } }
+    fill(summaryBox, summarySheet(data, (state.settings && state.settings.company_name) || 'PunchClock'));
+    printAs('summary');
+  }) }, 'Print summary');
+  const printDet = h('button.btn.btn-ghost', { type: 'button', title: 'One page per employee, as shown below: daily breakdown, pay rules, punches if shown, and signature lines. '
+    + 'Follows the Employee filter and the check boxes.', onclick: () => printAs('detail') }, 'Print detail');
+  window.addEventListener('hashchange', clearPrintMode, { once: true });
   const adjAll = h('button.btn.btn-ghost.btn-small.ts-adj-all', { type: 'button', onclick: () => {
     const v = !adjOpen();
     try { localStorage.setItem(ADJ_KEY, v ? '1' : '0'); } catch { /* storage off: this page only */ }
@@ -59,13 +73,13 @@ export async function render(root) {
   syncAdjAll();
 
   root.append(
-    h('div.no-print', pageHead('Timesheets', xlsxLink, printBtn),
+    h('div.no-print', pageHead('Timesheets', xlsxLink, printDet, printSum),
       h('div.filters', h('div.filter-row',
         h('label.stacked', 'Pay period', periodSel), customBox,
         h('label.stacked', 'Employee', empSel),
         h('label.check', showDays, ' Daily breakdown'),
         h('label.check', showPunches, ' Show punches'), adjAll))),
-    out);
+    out, summaryBox);
 
   const range = () => {
     if (periodSel.value !== 'custom') { const [s, e] = periodSel.value.split('|'); return { start: s, end: e }; }
@@ -83,6 +97,7 @@ export async function render(root) {
     let data;
     try { data = await get('/admin/reports/timesheet', { start, end, employee_id: empSel.value }); } catch (ex) { toast(errorText(ex), 'error'); return; }
     if (my !== seq) return;
+    last = { data, start, end, employee_id: empSel.value };
     syncAdjAll();
     fill(out, ...report(data, { days: showDays.checked, punches: showPunches.checked }));
   }
