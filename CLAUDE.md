@@ -28,4 +28,4 @@ Front-office time clock for a 15–50 person office. Windows PC kiosk, RFID badg
 Node.js 22.13+/24 LTS · Express 5 · built-in `node:sqlite` (no native deps) · vanilla HTML/CSS/ES modules (no build step) · `node:test` for tests · `crypto.scrypt` for hashes · server = Windows service (`PunchClockServer.exe`, Node SEA) · staff UI = Electron desktop app `PunchClock.exe` · one-file NSIS Setup.exe.
 
 ## Git
-Branch: the one the session names. Latest work: `claude/great-knuth-797255` (2026-12-16, v0.1.4; merged `trusting-gates-cy2ta8` 0.1.3). **Before starting, `git fetch` and compare `package.json` version across all `origin/claude/*` branches; merge the newest in first.** Update this line when a session ends. Commit after each agent task passes tests.
+Branch: the one the session names. Latest work: `claude/great-knuth-797255` (2026-12-16, v0.1.5; merged `trusting-gates-cy2ta8` 0.1.3). **Before starting, `git fetch` and compare `package.json` version across all `origin/claude/*` branches; merge the newest in first.** Update this line when a session ends. Commit after each agent task passes tests.

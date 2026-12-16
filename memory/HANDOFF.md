@@ -7,7 +7,10 @@
 - User warned twice: docking may violate FLSA; past timesheets recalc on install.
 - Build: `apt-get install -y nsis`, `NODE_USE_ENV_PROXY=1`, `npm run build:exe && npm run build:desktop && npm run installer` (~5 min). qa4 e2e needs TZ=America/Chicago (set in npm script).
 
+- Then (same session): desktop print preview (desktop/app/print*.cjs, preview.*; Win11 dialog shows no preview for desktop apps) + Timesheets Print summary/Print detail (admin/js/print-summary.js, admin/print.css). Setup 0.1.5 zip sent. Not yet tried on a real Windows PC.
+- Dropped from STATUS backlog for space: optional validation close_time ≥ grace (00:00 close zeroes days).
+
 ## To resume
 1. Read `memory/STATUS.md`; `git fetch` and compare all `origin/claude/*` package.json versions.
-2. User installs Setup 0.1.4 (checks Settings > Pay rules > Start of day), then P4.
+2. User installs Setup 0.1.5 (check print preview, Print summary = 1 page, Settings > Pay rules > Start of day), then P4.
 3. Open: demo kiosk hours_today (demo/demo-mock.js) ignores the start rule; GitHub default branch still stale.

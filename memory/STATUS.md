@@ -21,7 +21,7 @@ Updated: 2026-12-16 · Session 5 (branch claude/great-knuth-797255): start-of-da
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Latest Setup: 0.1.3 (12-15, user had 0.1.2). Setup 0.1.4 built 12-16 (sha256 d5a8e3bc…af98, 123.9 MiB; start-of-day rule + 0.1.2/0.1.3) sent with RELEASE-NOTES-0.1.4.txt. Always check every branch's package.json version before bumping. User publishes the GitHub release (blocked for this session). Next: user installs over 0.1.0, enters starting PTO balances; user should change GitHub default branch off zealous-ptolemy. Then P4.
+Latest Setup: 0.1.3 (12-15, user had 0.1.2). Setup 0.1.5 built 12-16 (sha256 1c6bdc15…5e3a; print preview + summary/detail print, includes 0.1.4) sent as zip with RELEASE-NOTES-0.1.5.txt. 0.1.4 zip also sent. Always check every branch's package.json version before bumping. User publishes the GitHub release (blocked for this session). Next: user installs over 0.1.0, enters starting PTO balances; user should change GitHub default branch off zealous-ptolemy. Then P4.
 Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe && npm run build:desktop && npm run installer`; unsigned → SmartScreen/Smart App Control). First try: user ran exe inside zip → nothing. Payroll: totals typed into Paychex from the Excel timesheet (Exports page). Backups → Kiosk user's OneDrive folder (decided).
 
 ## Backlog
