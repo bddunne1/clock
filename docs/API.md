@@ -140,7 +140,8 @@ PTO entry object: `{ id, employee_id, kind: 'add'|'use', date, hours, note|null,
 - m < E → E (before 8:00 → 8:00; rounded up only, never back).
 - E ≤ m ≤ E + G → unchanged (actual clock-in, seconds kept; 8:07 pays from 8:07). Changed 2026-12-16 by user: no rounding back to 8:00.
 - E + G < m ≤ O → O (8:11–8:30 → 8:30).
-- O < m ≤ O + W → m + P (late: 8:35 → 8:45, 8:40 → 8:50). W = 0 → no late window.
+- O < m ≤ O + W → m + P (late: 8:35 → 8:45, 8:40 → 8:50). W = 0 or P = 0 → no late band (those clock-ins are paid as punched, seconds kept, no `clock_in_rounded`).
+- When the paid clock-in is capped at the clock-out (below), `kind` stays the band's kind.
 - m > O + W → unchanged (actual clock-in, seconds kept).
 - Paid clock-in is never later than that entry's clock-out (the entry then counts 0). Same rule every day of the week. Other entries that day are unchanged.
 - Rule 1 then rounds the last clock-out "never earlier than that entry's **paid** clock-in". Lunch gaps (rule 2) still use punched times (rule 0 only moves the first clock-in, so gaps are unaffected). Open entries still count 0 hours (as before); they only get `paid_clock_in` for display.
