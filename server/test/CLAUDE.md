@@ -12,20 +12,21 @@ Independently verify the app against `docs/SPEC.md` and `docs/API.md`. Find bugs
 Tests added / pass-fail counts / bugs found (severity, location, repro) ranked.
 
 ## Notes (agent-maintained, ≤20 lines)
-- Rounds 1–3 fixed; qa-*/qa2-*/qa3-* tests are regression guards (0 todo left).
-- Files: `server/test/qa-{hours,punch,admin,security,backup,edge}.test.js`, `qa2-fixes.test.js`, `qa2-gaps.test.js`,
-  `qa3-pto.test.js` (PTO), `qa4-start.test.js` (start-of-day rule: every band boundary incl. seconds/ms via kiosk
-  hours_today + timesheet + xlsx, first-entry-only, overnight spill, all weekdays + DST, end-of-day/lunch interplay,
-  caps keep kind, open entries, edits/deletes changing the first entry, settings validation/cross-check/audit, W/P = 0).
-- e2e: `e2e/qa-xss`, `qa2-ui`, `qa3-pto`, `qa4-start` (.e2e.mjs). Arg = screenshot dir; KNOWN lines = open issues, exit 0.
-  Root `npm run e2e` does not include qa4-start yet (backend owns package.json) — run it directly.
-  Gotcha: `p.goto` to the same hash does not re-render the admin view; call `p.reload()`.
-- 2026-12-16: `npm test` 353 pass / 0 fail; `npm run test:real` passes; qa4-start e2e passes (1 KNOWN).
-- Open (round 4): UX-1 Settings: invalid start values typed, then switch turned off + Save → error shown under a
-  disabled, greyed input (admin/js/views/settings.js submit runs startRuleError on disabled fields; server also
-  cross-checks while off). e2e KNOWN UX-1.
-- Contract notes r4: numeric strings ("10") accepted for the minute keys (same as other int settings); lunch threshold
-  uses paid time after rule 0 (7:00–14:00 → 6 h paid, no lunch); 8:30:59 → 8:30:00 and late m + P drop the seconds.
-- Gotcha: helper admin sessions expire after 12 h of fake time; log in again after big setTime jumps.
+- Rounds 1–4 fixed; qa-*/qa2-*/qa3-*/qa4-* tests are regression guards (0 todo left). UX-1 (round 4) fixed.
+- Files: `qa-{hours,punch,admin,security,backup,edge}`, `qa2-{fixes,gaps}`, `qa3-pto` (PTO), `qa4-start` (start-of-day rule),
+  `qa5-vacation` (year math: anniversary eve/day, Feb 29 hire, future/no/changed hire date, no carryover, next_year;
+  validation incl. 1 use day/date; all 7 warnings + order + confirm; PATCH change-only; delete; audit),
+  `qa5-vacation-pay` (timesheet vacation_hours/vacation/paid_total, OT on never counts it, pay rules never touch it,
+  inclusion, DST, xlsx Vacation column/total/style, kiosk has no vacation), `qa5-migrate` (001–004 DB + data → 005 via HTTP).
+- e2e: `e2e/qa-xss`, `qa2-ui`, `qa3-pto`, `qa4-start`, `qa5-vacation`, `qa5-print` (.e2e.mjs; shared `qa5-lib.mjs`:
+  startReal/login/check/pdfText via poppler pdftotext+pdfinfo). Arg = screenshot dir; KNOWN lines = open issues, exit 0.
+  qa5-* not yet in root `npm run e2e` (orchestrator to add) — run directly with TZ=America/Chicago.
+- qa5-print: 15 employees × 2 weeks; injects tiny text markers (name / week start+end / total) and maps them to PDF
+  pages; checks no split week, no orphan name, pages < employees, no forced breaks, no signature; summary 1 landscape page.
+  Results 12-16: 4 pages (pay rules collapsed), 8 (open), 12 (open + punches) for 15 employees.
+- 2026-12-16 round 5: no bugs found in vacation or compact print; real 0.1.5 code (worktree 74d542c) DB upgraded fine.
+- Gotchas: settings rows are JSON (`JSON.stringify(v)`) when building old DBs by hand; helper admin sessions expire after
+  12 h of fake time (log in again after big setTime jumps); `p.goto` to the same hash does not re-render — `p.reload()`;
+  addInitScript print stubs reset on reload. Active employees are always listed on timesheets.
 - Not covered yet: Windows-only behaviour (service, NTFS, UNC backup_dir), real RFID timing, touch-only kiosk use,
-  start rule with E/O inside a DST gap (e.g. 02:30 on spring-forward day).
+  start rule with E/O inside a DST gap, Electron preview of the detail print (tested in Chromium page.pdf only).
