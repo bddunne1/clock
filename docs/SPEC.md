@@ -23,13 +23,14 @@
 - Time entries: filter by employee + date range; add missing entry, edit in/out times, delete; every change requires a reason and is written to the audit log. Resolve flags.
 - Timesheets: pick pay period (biweekly) → per employee per week: total, regular, OT; daily breakdown; printable view.
 - Export: one Excel (.xlsx) timesheet per pay period: a row per employee, a column per day, worked/holiday/total, grand total row. Totals are typed into Paychex by hand (no CSV import).
-- Settings: company name, announcement, week start day, pay-period anchor date, OT threshold (40), pay rules (closing times, grace, lunch), auto clock-out time, kiosk confirmation seconds, backup folder + time + copies to keep, kiosk allowed IPs.
+- Settings: company name, announcement, week start day, pay-period anchor date, OT threshold (40), pay rules (start of day, closing times, grace, lunch), auto clock-out time, kiosk confirmation seconds, backup folder + time + copies to keep, kiosk allowed IPs.
 - PTO bank (hours): Employees list shows each employee's PTO balance (negative in red). Employee page has a PTO section: balance, "Record PTO used" (date, hours, note) and "Add / remove hours" (date, ± hours, note; e.g. annual grant, starting balance, expired hours), and a list of entries with Edit/Delete. Warnings (negative balance, holiday, worked that day, PTO already that day) ask "Save anyway?". Timesheets show PTO hours per day/week/period; PTO is paid, not counted toward OT; the Excel timesheet has a PTO column (Total includes PTO).
 - Audit log viewer. Admin users management (add/remove admins, change password).
 
 ## Business rules
 - Work week starts on `week_start_day` (0=Sun…6=Sat). Pay period = 14 days starting at `pay_period_anchor` (must fall on week_start_day) ± multiples of 14.
 - Pay rules (report/export only; raw times never altered): last clock-out of the day within 10 min before closing → closing − 10 min, after closing → closing (5:00 PM; Fri 2:30 PM). Days over 6 h (not Fri) get at least 30 min unpaid lunch (missing break time deducted). See API.md "Pay rules".
+- Start-of-day rule (every day, first clock-in only; on by default; all times adjustable in Settings): before 8:00 → 8:00; 8:00–8:10 → 8:00 (early start, +30 min); 8:11–8:30 → 8:30 (open); 8:31–8:40 → late, docked: clock-in + 10 min (8:35 → 8:45); after 8:40 → actual clock-in. See API.md "Start-of-day rule".
 - Hours split across local midnight → attributed to each day; split across week boundary → each week.
 - Weekly OT (only when the "Calculate overtime" setting is on; default off): regular = min(total, threshold); OT = total − regular. When off, regular = total and OT appears nowhere. Period totals = sum of its 2 weeks.
 - Debounce: same employee cannot punch again within `min_punch_interval_seconds` (default 60) → `TOO_SOON`.

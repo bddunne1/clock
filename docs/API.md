@@ -128,3 +128,20 @@ PTO entry object: `{ id, employee_id, kind: 'add'|'use', date, hours, note|null,
 - **Excel timesheet** (`timesheet.xlsx`, see Pay rules): header gains `PTO` between `Holiday` and `Total` (`Worked, Holiday, PTO, Total`, or with `ot_enabled` `Regular, Overtime, Holiday, PTO, Total`); per-employee PTO = period `pto`; `Total` = worked (or regular + overtime) + holiday + PTO; the Total row sums it like every numeric column. Day cells stay paid **worked** hours (unchanged, blank when 0); the PTO totals cell is 0, not blank, when there is none. Employees (incl. inactive) with PTO use in range get a row. CSV exports stay removed. Kiosk unchanged (balances are admin-only).
 - PTO and pay rules: closing-time rounding and lunch deduction apply only to punched hours; PTO hours are never changed by them. With `ot_enabled` false, `overtime` is 0 so `paid_total = regular + holiday + pto`.
 - Details (agreed): PATCH with the row's own `kind` is accepted. On PATCH, HOLIDAY/WORKED/SAME_DAY are checked only when `date` changes or `hours` increases; NEGATIVE_BALANCE and the 24 h/day limit always apply. A PATCH that changes nothing (empty, or all values equal to current) → 200, `warnings: []`, no write, no audit row, `updated_at` unchanged. Warning order: NEGATIVE_BALANCE, HOLIDAY, WORKED, SAME_DAY. Over-24 h/day reports field `hours`. DELETE takes `reason` from body or `?reason=`.
+
+## Start-of-day rule (added 2026-12-16; extends Pay rules)
+**Settings** (all audited like any setting; key-value rows, no migration — defaults fill in when missing):
+- `start_rule_enabled` true — JSON `true`/`false` only.
+- `early_start_time` "08:00" (E) · `open_time` "08:30" (O) — HH:MM.
+- `early_start_grace_minutes` 10 (G) · `late_window_minutes` 10 (W) · `late_penalty_minutes` 10 (P) — whole 0–120.
+- Cross-check on the settings as they would be saved: E + G < O, else 400 `INVALID_SETTING` with `field` = the first of `early_start_time`, `early_start_grace_minutes`, `open_time` present in the PATCH body.
+
+**Rule 0 — first clock-in** (applied before rules 1 and 2; reports, Excel export and kiosk `hours_today` only; stored punches never change). When enabled, per employee per local day (entries grouped by clock-in local date), take the day's **first** entry (earliest clock-in), open or closed. Let m = its local clock-in time truncated to the whole minute (8:30:59 counts as 8:30). Paid clock-in:
+- m ≤ E + G → E (before 8:00 → 8:00; 8:00–8:10 → 8:00).
+- E + G < m ≤ O → O (8:11–8:30 → 8:30).
+- O < m ≤ O + W → m + P (late: 8:35 → 8:45, 8:40 → 8:50). W = 0 → no late window.
+- m > O + W → unchanged (actual clock-in, seconds kept).
+- Paid clock-in is never later than that entry's clock-out (the entry then counts 0). Same rule every day of the week. Other entries that day are unchanged.
+- Rule 1 then rounds the last clock-out "never earlier than that entry's **paid** clock-in". Lunch gaps (rule 2) still use punched times (rule 0 only moves the first clock-in, so gaps are unaffected). Open entries still count 0 hours (as before); they only get `paid_clock_in` for display.
+
+**Timesheet response:** `rules` gains the six keys above. Per day add `clock_in_rounded: { entry_id, from, to, kind } | null` (ISO times; null when disabled, no entries, or paid = punched to the millisecond); `kind` ∈ `early` (m < E), `grace` (E ≤ m ≤ E + G), `open` (→ O), `late` (docked). Each entry adds `paid_clock_in` (ISO; equals `clock_in` unless rounded). `hours`/totals/xlsx/kiosk `hours_today` use the paid times.
