@@ -169,7 +169,14 @@ try {
   await save(); await p.waitForTimeout(300);
   const offErr = await errOf('early_start_time').isVisible();
   const offDis = await p.locator('[name=early_start_time]').isDisabled();
-  check(!(offErr && offDis), `invalid E then switch off + save: error shown under a disabled input (error=${offErr}, disabled=${offDis})`, 'UX-1');
+  const offSw = await p.locator('[name=start_rule_enabled]').isChecked();
+  const offFocus = await p.evaluate(() => document.activeElement && document.activeElement.name);
+  check(offErr && !offDis && !offSw && offFocus === 'early_start_time', `UX-1 fixed: invalid E then switch off + save → error under an enabled, focused input, switch stays off (error=${offErr}, disabled=${offDis}, switch=${offSw}, focus=${offFocus})`);
+  await p.fill('[name=early_start_time]', '08:00');
+  await save(); await p.waitForTimeout(500);
+  const offSaved = (await api('GET', '/api/admin/settings')).data.settings;
+  check(offSaved.start_rule_enabled === false && offSaved.early_start_time === '08:00' && await p.locator('[name=early_start_time]').isDisabled(),
+    `UX-1: fixed value saves with the switch off and the inputs lock again (enabled=${offSaved.start_rule_enabled}, E=${offSaved.early_start_time})`);
   await p.screenshot({ path: path.join(SHOTS, 'qa4-settings-off-error.png'), fullPage: true }); await grp.screenshot({ path: path.join(SHOTS, 'qa4-group-off-error.png') });
 
   // save a valid change and reload

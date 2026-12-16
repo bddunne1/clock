@@ -17,7 +17,7 @@ const FIELDS = {
   ot_enabled: { label: 'Calculate overtime', type: 'switch', offHint: 'Off: every hour worked is a regular hour, on timesheets and in the Excel timesheet.', otHint: 'On: hours over the weekly limit below are overtime.' },
   ot_weekly_threshold_hours: { label: 'Overtime after (hours per week)', type: 'number', min: 1, max: 168, step: 1, hint: 'Whole hours, 1 to 168.' },
   start_rule_enabled: { label: 'Round the first clock-in of the day', type: 'switch', hint: 'Only each person\u2019s first clock-in of the day. Later punches that day are paid as punched.' },
-  early_start_time: { label: 'Early start (paid from)', type: 'time', hint: 'The earliest anyone is paid from. Clock-ins before it are paid from this time.' },
+  early_start_time: { label: 'Early start (paid from)', type: 'time', hint: 'A first clock-in before this time is paid from this time.' },
   early_start_grace_minutes: { label: 'Early start window (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'Clock-ins up to this many minutes after early start are paid as punched; later ones wait until opening time.' },
   open_time: { label: 'Office opens', type: 'time', hint: 'Clocking in at opening time is on time.' },
   late_window_minutes: { label: 'Late window (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'Clock-ins up to this many minutes after opening are late. 0 = no late window.' },
@@ -99,7 +99,11 @@ export async function render(root) {
   const backupBox = h('div.backup-status');
   const wraps = {};
   const groups = {};
-  const showErr = (k, msg) => { errs[k].textContent = msg; errs[k].hidden = false; inputs[k].setAttribute('aria-invalid', 'true'); inputs[k].focus(); };
+  let unlocked = false; // start-rule inputs re-enabled (switch still off) so an error under one of them can be fixed
+  const showErr = (k, msg) => {
+    if (START_KEYS.indexOf(k) > 0 && !inputs.start_rule_enabled.checked) { unlocked = true; applyStart(); }
+    errs[k].textContent = msg; errs[k].hidden = false; inputs[k].setAttribute('aria-invalid', 'true'); inputs[k].focus();
+  };
   // Saved value, or what a missing key means (switch: older server = overtime always on; see otEnabled).
   const saved = (k) => settings[k] ?? (k === 'ot_enabled' ? otEnabled(settings) : FIELDS[k].type === 'iplist' ? [] : '');
 
@@ -175,17 +179,24 @@ export async function render(root) {
   const preview = h('div.start-preview', { 'aria-live': 'polite' });
   groups.start.append(h('div.start-preview-head', 'What the first clock-in of a day is paid from'), preview);
   groups.start.hidden = !('start_rule_enabled' in settings);
-  const applyStart = () => {
-    const on = inputs.start_rule_enabled.checked;
-    groups.start.classList.toggle('off', !on);
-    START_KEYS.slice(1).forEach((k) => { inputs[k].disabled = !on; });
+  // Switch off: dimmed + disabled, unless `unlocked` by an error (QA UX-1). Locked again on save, on the switch, or when focus
+  // leaves the group with valid values and no error showing (not on each keystroke, so typing a fix keeps focus).
+  function applyStart() {
+    const on = inputs.start_rule_enabled.checked, open = on || unlocked;
+    groups.start.classList.toggle('off', !open);
+    START_KEYS.slice(1).forEach((k) => { inputs[k].disabled = !open; });
     const p = startPreview(startVals());
     preview.className = `start-preview${p.off ? ' off' : p.error ? ' bad' : ''}`;
     if (p.off) preview.replaceChildren(h('p', 'Off \u2014 clock-ins are paid as punched.'));
     else if (p.error) preview.replaceChildren(h('p', p.error));
     else preview.replaceChildren(h('ul', p.lines.map((l) => h(`li.sp-${l.kind}`, h('span.sp-when', l.when), h('span.sp-arrow', { 'aria-hidden': 'true' }, '\u2192'), h('span.sp-paid', l.paid)))));
-  };
-  START_KEYS.forEach((k) => inputs[k].addEventListener(k === 'start_rule_enabled' ? 'change' : 'input', applyStart));
+  }
+  const relock = () => { if (unlocked) { unlocked = false; applyStart(); } };
+  START_KEYS.forEach((k) => inputs[k].addEventListener(k === 'start_rule_enabled' ? 'change' : 'input', k === 'start_rule_enabled' ? () => { unlocked = false; applyStart(); } : applyStart));
+  groups.start.addEventListener('focusout', () => setTimeout(() => {
+    if (groups.start.contains(document.activeElement) || startRuleError(startVals()) || START_KEYS.some((k) => !errs[k].hidden)) return;
+    relock();
+  }));
   applyStart();
 
   form.addEventListener('submit', (e) => {
@@ -210,6 +221,7 @@ export async function render(root) {
         state.settings = settings;
         setBrand(settings.company_name);
         saveBtn.classList.remove('pulse');
+        relock();
         toast('Settings saved.');
         loadBackup();
       } catch (ex) {

@@ -27,13 +27,13 @@ Done / views checked / contract proposals / open issues.
 - Pay rules: settings section has `.rule-group.rg-start` + `.rg-end` (h3, 2-col grid ≥1100); timesheet `.ts-rules` (start · close · lunch), `tr.ts-adj-row`
   (`.ts-adj.adj-in`/`.adj-late`(amber = docked)/`.adj-out`/`.adj-lunch`), day title "Punched x h, paid y h", `.ts-paid` (in + out; `.late`).
 - Start rule: START_KEYS, startRuleError (client cross-check E+G<O on first changed of E/G/O), startPreview (`.start-preview` li.sp-early|asis|open|late),
-  startRuleText. Switch off → `.off`, inputs disabled (values kept). No `start_rule_enabled` in GET settings (old server) → group hidden, keys never sent.
+  startRuleText. Switch off → `.off`, inputs disabled (values kept); an error on a start input unlocks them (UX-1) until save/blur-valid/switch. No `start_rule_enabled` in GET settings (old server) → group hidden, keys never sent.
 - Exports: one card `.export-xlsx` → timesheet.xlsx; `.xlsx-cols` lists `Worked|Regular, Overtime`, Holiday, PTO, Total; note Total = … + Holiday + PTO.
 - PTO: `ptoSection(emp)` in the employee *edit* modal (wide): `.pto-balance`, `.pto-use`/`.pto-add` forms, 409 PTO_WARNINGS → `.pto-warnings` + `.pto-save-anyway`
   (confirm:true), INVALID_PTO → `#pto-err-<field>`, parseSigned (digits only). Employees list "PTO left" (`td.pto-col`, `.pto-neg`).
 - Timesheets: summary Regular [Overtime] Holiday PTO "Paid total" (`paid_total`, fallback total+holiday+pto); week grid Regular [OT] Holiday PTO Paid +
   rows `ts-adj-row`, `ts-hol-row`, `ts-pto-row` (colspan 5 OT on / 4 off); period line adds holiday + PTO.
-- Tests: `node admin/test/smoke.mjs [outDir]` (225 checks; harness `smoke-lib.mjs` with fixed clock NOW/TODAY Thu 2026-12-03 15:00 — never real `new Date()`;
+- Tests: `node admin/test/smoke.mjs [outDir]` (227 checks; harness `smoke-lib.mjs` with fixed clock NOW/TODAY Thu 2026-12-03 15:00 — never real `new Date()`;
   parts smoke-holidays/pay/start/scale/pto). Mock `mock-api.mjs` 298 lines (+ `mock-pto.mjs`, `mock-start.mjs` rule 0; Davis/Brown late 8:35/8:40). demo/build.mjs copies all 3.
 - `node admin/test/e2e-real.mjs [outDir]` (real server ~4 min; harness + steps 10–12 `e2e-lib.mjs`, step 7b PTO `e2e-pto.mjs`; step 8 checks timesheet PTO + xlsx
   header `Worked, Holiday, PTO, Total` and Chen PTO/Total via server/test/helpers/xlsx.js; CSV 404). QA: `e2e/qa2-ui.e2e.mjs`, `e2e/qa3-pto.e2e.mjs`.

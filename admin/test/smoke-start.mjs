@@ -70,6 +70,16 @@ export async function startRuleChecks(page, mock) {
   check(JSON.stringify(patches(mock).at(-1).body) === '{"open_time":"08:45"}' && mock.S.settings.open_time === '08:45', 'office opens 8:45 saved alone');
   await page.fill('input[name=open_time]', '08:30'); await page.click('text=Save settings'); await settle(page);
 
+  // UX-1: an error under a start input while the switch is off re-enables the inputs (switch stays off) until fixed
+  const n0 = patches(mock).length;
+  await page.fill('input[name=early_start_time]', '08:25'); await g.locator('label.switch').click();
+  await page.click('text=Save settings'); await settle(page);
+  check(patches(mock).length === n0 && await page.isVisible('#err-early_start_time') && !(await page.isDisabled('input[name=early_start_time]'))
+    && !(await page.isChecked('input[name=start_rule_enabled]')) && await page.evaluate(() => document.activeElement.name === 'early_start_time'), 'switch off + cross-check error: inputs re-enabled, focused, switch stays off');
+  await page.fill('input[name=early_start_time]', '08:00'); await page.focus('input[name=company_name]'); await page.waitForTimeout(50);
+  check(await page.isDisabled('input[name=early_start_time]') && !(await page.isVisible('#err-early_start_time')), 'fixed value + focus leaves the group: inputs locked again');
+  await g.locator('label.switch').click();
+
   // Switch off: inputs disabled + dimmed, values kept, preview "Off"; only the switch is sent
   await g.locator('label.switch').click();
   const off = await page.evaluate((sel) => ({ dis: [...document.querySelectorAll(`${sel} input:not([role=switch])`)].every((i) => i.disabled),
