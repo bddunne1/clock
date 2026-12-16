@@ -19,6 +19,12 @@ export function defaultSettings(now = new Date()) {
     close_grace_minutes: 10,
     lunch_minutes: 30,
     lunch_after_hours: 6,
+    start_rule_enabled: true,
+    early_start_time: '08:00',
+    early_start_grace_minutes: 10,
+    open_time: '08:30',
+    late_window_minutes: 10,
+    late_penalty_minutes: 10,
     auto_clockout_time: '23:59',
     min_punch_interval_seconds: 60,
     kiosk_confirm_seconds: 4,
@@ -64,6 +70,8 @@ const backupDir = (v) => {
   return [s];
 };
 
+const bool = (v) => (typeof v === 'boolean' ? [v] : [null, 'must be true or false']);
+
 const hm = (v) => (parseHm(v) ? [v] : [null, 'must be a time like 17:00 (24-hour HH:MM)']);
 
 const VALIDATORS = {
@@ -71,13 +79,19 @@ const VALIDATORS = {
   announcement: str(200),
   week_start_day: int(0, 6),
   pay_period_anchor: (v) => (isYmd(v) ? [v] : [null, 'must be a date YYYY-MM-DD']),
-  ot_enabled: (v) => (typeof v === 'boolean' ? [v] : [null, 'must be true or false']),
+  ot_enabled: bool,
   ot_weekly_threshold_hours: int(1, 168),
   close_time: hm,
   close_time_friday: hm,
   close_grace_minutes: int(0, 120),
   lunch_minutes: int(0, 120),
   lunch_after_hours: int(0, 24),
+  start_rule_enabled: bool,
+  early_start_time: hm,
+  early_start_grace_minutes: int(0, 120),
+  open_time: hm,
+  late_window_minutes: int(0, 120),
+  late_penalty_minutes: int(0, 120),
   auto_clockout_time: hm,
   min_punch_interval_seconds: int(0, 3600),
   kiosk_confirm_seconds: int(1, 60),
@@ -94,6 +108,32 @@ const VALIDATORS = {
   backup_time: hm,
   backup_keep: int(1, 365),
 };
+
+const START_FIELDS = ['early_start_time', 'early_start_grace_minutes', 'open_time'];
+
+/** Minutes after midnight of an 'HH:MM' value. */
+const hmMinutes = (v) => {
+  const t = parseHm(v);
+  return t ? t.h * 60 + t.m : NaN;
+};
+
+/**
+ * Start-of-day cross-check on the merged settings (API "Start-of-day rule"): E + G < O, else the error
+ * names the first of early_start_time, early_start_grace_minutes, open_time present in the PATCH body.
+ * Only checked when the PATCH touches one of those three keys, so unrelated saves never fail on it.
+ */
+function checkStartRule(patch, merged) {
+  const field = START_FIELDS.find((k) => Object.hasOwn(patch, k));
+  if (!field) return null;
+  const e = hmMinutes(merged.early_start_time);
+  const o = hmMinutes(merged.open_time);
+  if (e + merged.early_start_grace_minutes < o) return null;
+  return {
+    ok: false,
+    field,
+    message: 'early_start_time plus early_start_grace_minutes must be before open_time',
+  };
+}
 
 /**
  * Validate a partial patch against current settings.
@@ -115,6 +155,8 @@ export function validatePatch(patch, current) {
     if (err) return { ok: false, field: key, message: `${key} ${err}` };
     values[key] = val;
   }
+  const startErr = checkStartRule(patch, { ...current, ...values });
+  if (startErr) return startErr;
   const wsd = values.week_start_day ?? current.week_start_day;
   if ('pay_period_anchor' in values) {
     if (dayOfWeek(values.pay_period_anchor) !== wsd) {

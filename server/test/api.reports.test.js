@@ -37,22 +37,32 @@ test('timesheet: pay rules (default), weekly OT on paid hours, midnight split at
   const r = await c.get('/api/admin/reports/timesheet?start=2026-11-15&end=2026-11-28');
   assert.equal(r.status, 200);
   assert.equal('rounding_minutes' in r.data, false);
-  assert.deepEqual(r.data.rules, { close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6 });
+  assert.deepEqual(r.data.rules, {
+    close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6,
+    start_rule_enabled: true, early_start_time: '08:00', early_start_grace_minutes: 10, open_time: '08:30',
+    late_window_minutes: 10, late_penalty_minutes: 10,
+  });
   assert.equal(r.data.ot_threshold, 40);
   const a = r.data.employees.find((e) => e.employee_id === ann.id);
   assert.equal(a.name, 'Ann Lee');
   assert.equal(a.employee_code, 'A1');
   // Week 1: Mon–Thu 8:00–17:00 = 9 h − 30 min lunch = 8.5; Fri out 17:00 → 14:30 = 6.5 (no lunch rule) → 40.5.
-  // Week 2: Mon–Thu 7:53–16:07 = 8h14m − 30 = 7h44m (×4) + 2 h (Sat 22:00–24:00, not rounded: ends next day).
+  // Week 2: Mon–Thu 7:53–16:07, in → 8:00 (start-of-day rule) = 8h07m − 30 = 7h37m (×4) + 2 h (Sat 22:00–24:00,
+  // not rounded: ends next day; 22:00 is after the late window so its clock-in is unchanged).
   assert.deepEqual(a.weeks.map((w) => [w.week_start, w.regular, w.overtime, w.total]), [
     ['2026-11-15', 40, 0.5, 40.5],
-    ['2026-11-22', 32.93, 0, 32.93],
+    ['2026-11-22', 32.47, 0, 32.47],
   ]);
-  assert.deepEqual([a.regular, a.overtime, a.total], [72.93, 0.5, 73.43]);
+  assert.deepEqual([a.regular, a.overtime, a.total], [72.47, 0.5, 72.97]);
+  const early = a.entries.find((e) => e.clock_in === iso(2026, 11, 23, 7, 53));
   assert.deepEqual(a.weeks[1].days[1], {
-    date: '2026-11-23', hours: 7.73, punched_hours: 8.23, lunch_deducted_minutes: 30, clock_out_rounded: null,
+    date: '2026-11-23', hours: 7.62, punched_hours: 8.23, lunch_deducted_minutes: 30,
+    clock_in_rounded: { entry_id: early.id, from: iso(2026, 11, 23, 7, 53), to: iso(2026, 11, 23, 8, 0), kind: 'early' },
+    clock_out_rounded: null,
     holiday_hours: 0, holiday_name: null, pto_hours: 0,
   });
+  assert.equal(early.paid_clock_in, iso(2026, 11, 23, 8, 0));
+  assert.equal(early.clock_in, iso(2026, 11, 23, 7, 53)); // stored punch untouched
   const fri = a.weeks[0].days[5];
   const friEntry = a.entries.find((e) => e.clock_in === iso(2026, 11, 20, 8, 0));
   assert.deepEqual([fri.hours, fri.punched_hours, fri.lunch_deducted_minutes], [6.5, 9, 0]);
@@ -62,6 +72,8 @@ test('timesheet: pay rules (default), weekly OT on paid hours, midnight split at
   assert.equal(friEntry.hours, 9); // entry.hours = punched
   const mon = a.entries.find((e) => e.clock_in === iso(2026, 11, 16, 8, 0));
   assert.equal(mon.paid_clock_out, mon.clock_out); // exactly at closing: unchanged
+  assert.equal(mon.paid_clock_in, mon.clock_in); // exactly 8:00: unchanged
+  assert.equal(a.weeks[0].days[1].clock_in_rounded, null);
   assert.equal(a.weeks[0].days[1].clock_out_rounded, null);
   assert.equal(a.weeks[1].days[6].hours, 2);
   assert.equal(a.entries.length, 10);
@@ -77,7 +89,7 @@ test('timesheet: rule settings apply at request time (grace 0 + lunch 0 → only
   const r = await c.get(`/api/admin/reports/timesheet?start=2026-11-15&end=2026-11-28&employee_id=${ann.id}`);
   assert.equal(r.data.employees.length, 1);
   const a = r.data.employees[0];
-  assert.deepEqual(a.weeks.map((w) => w.total), [42.5, 34.93]); // 4 × 9 + 6.5; 4 × 8h14m + 2
+  assert.deepEqual(a.weeks.map((w) => w.total), [42.5, 34.47]); // 4 × 9 + 6.5; 4 × 8h07m (7:53 → 8:00) + 2
   assert.deepEqual([r.data.rules.close_grace_minutes, r.data.rules.lunch_minutes], [0, 0]);
   await c.patch('/api/admin/settings', { close_time_friday: '17:00' });
   assert.equal((await c.get(`/api/admin/reports/timesheet?start=2026-11-15&end=2026-11-21&employee_id=${ann.id}`)).data.employees[0].total, 45);
@@ -106,8 +118,8 @@ test('timesheet.xlsx: headers, filename, rows; bad dates → 400; removed CSV ex
   assert.deepEqual(rowValues(x.cells, 4).slice(0, 3), ['Employee', 'Sun 11/15', 'Mon 11/16']);
   assert.deepEqual(rowValues(x.cells, 4).slice(15), ['Regular', 'Overtime', 'Holiday', 'PTO', 'Total']); // OT on here
   const ann5 = rowValues(x.cells, 5);
-  assert.deepEqual([ann5[0], ann5[1], ann5[2], ann5[6], ...ann5.slice(15)], ['Lee, Ann', null, 8.5, 6.5, 72.93, 0.5, 0, 0, 73.43]);
-  assert.deepEqual(rowValues(x.cells, 7).slice(15), [80.43, 0.5, 0, 0, 80.93]);
+  assert.deepEqual([ann5[0], ann5[1], ann5[2], ann5[6], ...ann5.slice(15)], ['Lee, Ann', null, 8.5, 6.5, 72.47, 0.5, 0, 0, 72.97]);
+  assert.deepEqual(rowValues(x.cells, 7).slice(15), [79.97, 0.5, 0, 0, 80.47]);
   for (const q of ['start=x&end=y', 'start=2026-11-28&end=2026-11-15', 'start=2026-11-15']) {
     const bad = await c.get(`/api/admin/export/timesheet.xlsx?${q}`);
     assert.deepEqual([bad.status, bad.data.error], [400, 'BAD_REQUEST'], q);

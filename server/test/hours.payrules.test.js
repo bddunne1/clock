@@ -18,7 +18,11 @@ const day = (entries, date = '2026-11-30', rules = RULES) => {
 };
 
 test('defaults are the documented rules', () => {
-  assert.deepEqual(RULES, { close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6 });
+  assert.deepEqual(RULES, {
+    close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6,
+    start_rule_enabled: true, early_start_time: '08:00', early_start_grace_minutes: 10, open_time: '08:30',
+    late_window_minutes: 10, late_penalty_minutes: 10,
+  });
 });
 
 test('example: 8:00–12:00 + 12:20–16:55 → out 16:50, 20 min break → 10 min deducted', () => {
@@ -54,8 +58,9 @@ test('example: Friday 8:00–14:26 → out 14:20, no lunch rule', () => {
   const d = day([e], '2026-12-04');
   assert.deepEqual(d.clock_out_rounded, { entry_id: e.id, from: e.clock_out, to: L(2026, 12, 4, 14, 20) });
   assert.deepEqual([d.hours, d.lunch_deducted_minutes], [6.33, 0]);
-  // A long Friday: out after 14:30 → 14:30, still no lunch rule
-  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04').hours, 8.5);
+  // A long Friday: out after 14:30 → 14:30, still no lunch rule; 6:00 in → 8:00 (start-of-day rule, 2026-12-16)
+  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04').hours, 6.5);
+  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04', { ...RULES, start_rule_enabled: false }).hours, 8.5);
 });
 
 test('example: an entry 17:30–18:00 as the day\'s last counts 0 h', () => {
@@ -132,11 +137,12 @@ test('rules null = raw (applyPayRules returns punched = paid, nothing rounded)',
 });
 
 test('weekly OT and holidays use paid hours', () => {
-  // Mon–Thu 8:00–17:30 (→ 17:00, − 30 = 8.5) ×4 = 34 + Fri 6:00–15:00 (→ 14:30 = 8.5) = 42.5; holiday hours separate.
+  // Mon–Thu 8:00–17:30 (→ 17:00, − 30 = 8.5) ×4 = 34 + Fri 6:00–15:00 (in → 8:00 by the start-of-day rule,
+  // out → 14:30 = 6.5) = 40.5; holiday hours separate.
   const entries = [];
   for (let d = 16; d <= 19; d++) entries.push(E(L(2026, 11, d, 8), L(2026, 11, d, 17, 30)));
   entries.push(E(L(2026, 11, 20, 6), L(2026, 11, 20, 15)));
   const s = summarize({ entries, start: '2026-11-15', end: '2026-11-21', threshold: 40, rules: RULES,
     holidays: [{ date: '2026-11-21', name: 'Sat holiday', hours: 8 }] });
-  assert.deepEqual([s.total, s.regular, s.overtime, s.holiday, s.paid_total], [42.5, 40, 2.5, 8, 50.5]);
+  assert.deepEqual([s.total, s.regular, s.overtime, s.holiday, s.paid_total], [40.5, 40, 0.5, 8, 48.5]);
 });

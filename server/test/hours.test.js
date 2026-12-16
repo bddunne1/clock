@@ -79,7 +79,7 @@ test('summarize: biweekly period with OT in one week only', () => {
     ['2026-11-22', 40, 0, 40],
   ]);
   assert.equal(s.weeks[0].days.length, 7);
-  const raw = { punched_hours: 9, lunch_deducted_minutes: 0, clock_out_rounded: null };
+  const raw = { punched_hours: 9, lunch_deducted_minutes: 0, clock_in_rounded: null, clock_out_rounded: null };
   assert.deepEqual(s.weeks[0].days[0], { date: '2026-11-15', hours: 0, ...raw, punched_hours: 0, holiday_hours: 0, holiday_name: null, pto_hours: 0 });
   assert.deepEqual(s.weeks[0].days[1], { date: '2026-11-16', hours: 9, ...raw, holiday_hours: 0, holiday_name: null, pto_hours: 0 });
   assert.deepEqual([s.regular, s.overtime, s.total], [80, 5, 85]);
@@ -141,6 +141,7 @@ test('summarize: pay rules applied before OT; rules null = raw', () => {
   assert.deepEqual([paid.total, paid.regular, paid.overtime], [40.33, 40, 0.33]); // 34 + 6h20m
   assert.deepEqual(paid.weeks[0].days[1], {
     date: '2026-11-16', hours: 8.5, punched_hours: 9.2, lunch_deducted_minutes: 30,
+    clock_in_rounded: null, // 8:00:00 is paid as punched (start-of-day grace band)
     clock_out_rounded: { entry_id: null, from: L(2026, 11, 16, 17, 12), to: L(2026, 11, 16, 17) },
     holiday_hours: 0, holiday_name: null, pto_hours: 0,
   });

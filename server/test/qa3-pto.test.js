@@ -272,14 +272,14 @@ test('qa3 timesheet: week_start_day=1, pay rules do not touch PTO, DST days', as
     assert.equal((await s.c.patch('/api/admin/settings', { week_start_day: 1 })).status, 200); // default pay rules on
     const D = await s.emp('Di', 'Delta', 'D');
     await s.at(local(2026, 3, 20, 9, 0)); // entries cannot be in the future
-    assert.equal((await s.entry(D.id, [2026, 3, 2, 8, 20], [2026, 3, 2, 16, 55])).status, 201); // out → 16:50 (grace), − 30 min lunch = 8 h
+    assert.equal((await s.entry(D.id, [2026, 3, 2, 8, 20], [2026, 3, 2, 16, 55])).status, 201); // in 8:20 → 8:30 (start-of-day rule), out → 16:50 (grace), − 30 min lunch = 7h50m
     for (const d of ['2026-03-01', '2026-03-02', '2026-03-07', '2026-03-08', '2026-03-09', '2026-11-01']) {
       await s.pto(D.id, { kind: 'use', date: d, hours: d === '2026-03-02' ? 1.75 : 0.25, confirm: true });
     }
     const get = async (a, b) => (await s.c.get(`/api/admin/reports/timesheet?start=${a}&end=${b}&employee_id=${D.id}`)).data.employees[0];
     const e = await get('2026-03-02', '2026-03-10');
     assert.equal(e.pto, 2.5);
-    assert.deepEqual([e.total, e.paid_total, e.weeks[0].days[0].hours, e.weeks[0].days[0].pto_hours], [8, 10.5, 8, 1.75]);
+    assert.deepEqual([e.total, e.paid_total, e.weeks[0].days[0].hours, e.weeks[0].days[0].pto_hours], [7.83, 10.33, 7.83, 1.75]);
     assert.deepEqual(e.weeks.map((w) => [w.week_start, w.pto]), [['2026-03-02', 2.25], ['2026-03-09', 0.25]]);
     assert.deepEqual(e.weeks[0].days.map((d) => [d.date, d.pto_hours]).filter(([, h]) => h), [['2026-03-02', 1.75], ['2026-03-07', 0.25], ['2026-03-08', 0.25]]);
     const f = await get('2026-10-26', '2026-11-01');

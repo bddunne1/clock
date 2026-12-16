@@ -86,8 +86,11 @@ export const iso = (...a) => local(...a).toISOString();
 
 /**
  * Pay-rule settings that leave punched hours untouched (for tests about OT/holidays/splitting, not pay
- * rules): closing at 23:59 with no grace never moves a same-day clock-out; lunch rule off.
+ * rules): closing at 23:59 with no grace never moves a same-day clock-out; lunch rule off; start-of-day
+ * rule off.
  */
-export const RULES_OFF = { close_time: '23:59', close_time_friday: '23:59', close_grace_minutes: 0, lunch_minutes: 0 };
+export const RULES_OFF = {
+  close_time: '23:59', close_time_friday: '23:59', close_grace_minutes: 0, lunch_minutes: 0, start_rule_enabled: false,
+};
 /** Day object without the pay-rule detail fields (for compact deepEqual on holiday fields). */
 export const dayCore = ({ date, hours, holiday_hours, holiday_name }) => ({ date, hours, holiday_hours, holiday_name });

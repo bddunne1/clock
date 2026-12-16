@@ -98,7 +98,9 @@ export function timesheet(ctx, query) {
       holiday: sum.holiday,
       pto: sum.pto,
       paid_total: sum.paid_total,
-      entries: inRange.map((r) => ({ ...serializeEntry(r), paid_clock_out: sum.paidOut.get(r) ?? null })),
+      entries: inRange.map((r) => ({
+        ...serializeEntry(r), paid_clock_in: sum.paidIn.get(r) ?? r.clock_in, paid_clock_out: sum.paidOut.get(r) ?? null,
+      })),
       // Counted by clock-in local date within the range, like `entries` (API "Reporting semantics").
       open_entries: inRange.filter((r) => !r.clock_out).length,
       flagged_entries: inRange.filter((r) => r.flagged).length,
