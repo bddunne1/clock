@@ -13,6 +13,7 @@ const DEFAULT_PREVIEW = [
 const patches = (mock) => mock.S.calls.filter((c) => c.method === 'PATCH' && c.path === '/api/admin/settings');
 const previewLines = (page) => page.$$eval('.start-preview li', (ls) => ls.map((l) => [...l.children].map((c) => c.textContent).join(' ')));
 const group = '.rule-group.rg-start';
+const norm = (t) => (t || '').replace(/\s/g, ' ');
 
 export async function startRuleChecks(page, mock) {
   await page.goto(`${ORIGIN}/admin/#/settings`); await settle(page);
@@ -100,6 +101,8 @@ export async function startRuleChecks(page, mock) {
 
   // Timesheet: rules line, rounded first clock-ins in the daily grid and punch list, late shown as docked
   await page.goto(`${ORIGIN}/admin/#/timesheets`); await settle(page);
+  const openSaved = await page.evaluate(() => localStorage.getItem('pc.ts.payRulesOpen'));
+  await page.evaluate(() => localStorage.setItem('pc.ts.payRulesOpen', '0')); await page.reload(); await settle(page);
   await page.selectOption('select[name=period]', { index: 1 }); await settle(page);
   await page.check('text=Show punches'); await settle(page);
   check((await page.textContent('.ts-rules')).startsWith(`${START_LINE} · Clock-outs`), `timesheet rules line starts with the start rule (${await page.textContent('.ts-rules')})`);
@@ -108,15 +111,21 @@ export async function startRuleChecks(page, mock) {
   const davis = rep.employees.find((e) => e.name.startsWith('Davis'));
   const lateDays = davis.weeks.flatMap((w) => w.days).filter((d) => d.clock_in_rounded?.kind === 'late');
   const sec = page.locator(`#emp-${davis.employee_id}`);
-  const lateNotes = await sec.locator('.ts-adj.adj-late').allTextContents();
-  check(lateDays.length > 0 && lateNotes.length === lateDays.length && lateNotes.every((t) => t === 'in 8:35 → 8:45 late'), `late first clock-ins noted as docked (${lateNotes})`);
+  // Collapsed Pay rules row: late days stay visible in the week summary, in the warning color
+  const sums = (await sec.locator('.ts-adj-sum .adj-late').allTextContents()).map(norm);
+  check(sums.length > 0 && sums.every((t) => /^\d late, docked \((Mon|Tue|Wed|Thu|Fri)(, (Mon|Tue|Wed|Thu|Fri))*\)$/.test(t)) && await sec.locator('.ts-adj-sum .adj-late').first().isVisible()
+    && sums.reduce((n, t) => n + Number(t[0]), 0) === lateDays.length, `collapsed summary lists late days as docked (${sums})`);
+  await page.click('button.ts-adj-all'); // open every week's details
+  const lateNotes = (await sec.locator('.ts-adj.adj-late').allTextContents()).map(norm);
+  check(lateDays.length > 0 && lateNotes.length === lateDays.length && lateNotes.every((t) => t === 'Late in 8:35 AM → paid 8:45 AM (docked 10 min)')
+    && (await sec.locator('.ts-adj.adj-late').first().getAttribute('title')).includes('pay starts 10 min after the clock-in'), `late first clock-ins noted as docked (${lateNotes[0]})`);
   const color = await sec.locator('.ts-adj.adj-late').first().evaluate((n) => getComputedStyle(n).color);
   const muted = await sec.locator('.ts-adj.adj-out').first().evaluate((n) => getComputedStyle(n).color);
   check(color !== muted, `late note color differs from other notes (${color} vs ${muted})`);
-  const inNotes = await page.locator('.ts-adj.adj-in').allTextContents();
-  check(inNotes.length > 0 && inNotes.every((t) => /^in \d{1,2}:\d\d → (8:00|8:30)$/.test(t)) && inNotes.some((t) => t.endsWith('8:00')) && inNotes.some((t) => t.endsWith('8:30')),
+  const inNotes = (await page.locator('.ts-adj.adj-in').allTextContents()).map(norm);
+  check(inNotes.length > 0 && inNotes.every((t) => /^In \d{1,2}:\d\d AM → paid (8:00|8:30) AM$/.test(t)) && inNotes.some((t) => t.endsWith('8:00 AM')) && inNotes.some((t) => t.endsWith('8:30 AM')),
     `early/open first clock-ins noted (${inNotes.slice(0, 4)})`);
-  check(!inNotes.some((t) => /^in 8:(0\d|10) /.test(t)), 'clock-ins 8:00–8:10 are not rounded back to 8:00');
+  check(!inNotes.some((t) => /^In 8:(0\d|10) /.test(t)), 'clock-ins 8:00–8:10 are not rounded back to 8:00');
   const firstLate = lateDays[0].clock_in_rounded;
   const latePaid = await sec.locator('.ts-punches .ts-paid.late').allTextContents();
   check(latePaid.length === lateDays.length && latePaid.every((t) => t.trim() === '→ paid 8:45 AM late')
@@ -127,6 +136,8 @@ export async function startRuleChecks(page, mock) {
   await page.emulateMedia({ media: 'print' });
   check(await sec.locator('.ts-adj.adj-late').first().isVisible() && await page.isVisible('.ts-rules:has-text("First clock-in")'), 'print: start-of-day notes and rules line');
   await page.emulateMedia({ media: 'screen' });
+  await page.click('button.ts-adj-all');
+  await page.evaluate((v) => (v === null ? localStorage.removeItem('pc.ts.payRulesOpen') : localStorage.setItem('pc.ts.payRulesOpen', v)), openSaved);
   await page.uncheck('text=Show punches'); await settle(page);
 
   // Older server without the keys: no group, nothing sent for it

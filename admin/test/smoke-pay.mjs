@@ -2,6 +2,7 @@
 // xlsx download (session checked first), no CSV links anywhere, timesheet rules line, per-day adjustment notes, print.
 import { join } from 'node:path';
 import { ORIGIN, OUT, check, shot, settle } from './smoke-lib.mjs';
+import { adjRowChecks } from './smoke-adj.mjs';
 
 const RULES = 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 docked 10 min · Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri';
 const lastPatch = (mock) => mock.S.calls.filter((c) => c.method === 'PATCH' && c.path === '/api/admin/settings').pop();
@@ -84,21 +85,29 @@ export async function payRulesChecks(page, mock) {
   const sec = page.locator(`#emp-${g.employee_id}`);
   const lunchDay = g.weeks.flatMap((w) => w.days).find((d) => d.lunch_deducted_minutes === 10);
   const outDay = g.weeks.flatMap((w) => w.days).find((d) => d.clock_out_rounded);
-  check(lunchDay && await sec.locator('.ts-adj.adj-lunch', { hasText: '−10 min lunch' }).count() >= 1, 'day with a short break shows "−10 min lunch"');
-  const outTexts = await sec.locator('.ts-adj.adj-out').allTextContents();
-  check(outDay && outTexts.length > 0 && outTexts.every((t) => /^out \d{1,2}:\d\d → (4:50|5:00|2:20|2:30)$/.test(t)), `rounded clock-outs noted (${outTexts.slice(0, 3)})`);
+  check(lunchDay && (await sec.locator('.ts-adj.adj-lunch').allTextContents()).some((t) => t.replace(/\s/g, ' ') === 'Short lunch: −10 min (30 min required)'), 'day with a short break shows "Short lunch: −10 min (30 min required)"');
+  const outTexts = (await sec.locator('.ts-adj.adj-out').allTextContents()).map((t) => t.replace(/\s/g, ' '));
+  check(outDay && outTexts.length > 0 && outTexts.every((t) => /^Out \d{1,2}:\d\d [AP]M → paid (4:50|5:00|2:20|2:30) PM$/.test(t)), `rounded clock-outs noted with AM/PM (${outTexts.slice(0, 3)})`);
   const titled = await sec.locator('.ts-week td.num[title^="Punched"]').first().getAttribute('title');
   check(!!titled && /^Punched \d+\.\d\d h, paid \d+\.\d\d h$/.test(titled), `day cell tooltip shows punched hours (${titled})`);
   const cells = (await sec.locator('.ts-week').first().locator('tbody tr').first().locator('td.num').allTextContents()).slice(0, 7);
   check(JSON.stringify(cells) === JSON.stringify(g.weeks[0].days.map((d) => (d.hours ? d.hours.toFixed(2) : '—'))), `day hours are paid hours (${cells})`);
   check(await sec.locator('.ts-punches .ts-paid', { hasText: 'paid' }).count() > 0, 'punch list shows the paid clock-out when it differs');
   check(!/rounded to|no rounding/i.test(await page.textContent('#view')), 'no "Hours rounded to" meta');
+  await adjRowChecks(page, mock, sec, g, OUT);
   await sec.scrollIntoViewIfNeeded();
   await shot(page, '32-timesheet-pay-rules', { fullPage: false });
   await page.emulateMedia({ media: 'print' });
-  check(await page.isVisible('.ts-rules') && await sec.locator('.ts-adj').first().isVisible() && !(await page.isVisible('text=Download Excel')), 'print: rules line + adjustment notes, no buttons');
+  check(await page.isVisible('.ts-rules') && await sec.locator('.ts-adj-sum').first().isVisible() && !(await sec.locator('.ts-adj').first().isVisible())
+    && !(await page.isVisible('text=Download Excel')), 'print (collapsed): rules line + pay rules summary line, no details, no buttons');
   await shot(page, '33-timesheet-print-pay-rules');
+  await page.emulateMedia({ media: 'screen' });
+  await page.click('.ts-adj-all');
+  await page.emulateMedia({ media: 'print' });
+  check(await sec.locator('.ts-adj.adj-missed').isVisible() && !(await sec.locator('.ts-adj-sum').first().isVisible()), 'print (expanded): per-day pay rule details, no summary line');
+  await shot(page, '33b-timesheet-print-pay-rules-open');
   await page.pdf({ path: join(OUT, 'timesheets-print-pay-rules.pdf'), format: 'Letter' });
   await page.emulateMedia({ media: 'screen' });
+  await page.click('.ts-adj-all');
   await page.uncheck('text=Show punches'); await settle(page);
 }

@@ -148,6 +148,39 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
       await dismiss(page);
     });
 
+    // Repeat-read buffer: the reader delivers the same card again ~1 s later -> ignored silently
+    // (no API call, confirmation untouched); a different badge right after punches normally.
+    await check(`${tag} same badge twice within 1 s -> one punch, confirmation stays`, async () => {
+      mock.punch = IN; mock.punches = [];
+      const badge = `R${w}0001`;
+      await page.keyboard.type(badge, { delay: 5 }); await page.keyboard.press('Enter');
+      await page.waitForSelector('#result.result-in');
+      await page.evaluate(() => {
+        window.__resultMutations = 0;
+        new MutationObserver((m) => { window.__resultMutations += m.length; })
+          .observe(document.getElementById('result'), { attributes: true });
+        window.__busyShown = false;
+        new MutationObserver(() => { if (!document.getElementById('busy').hidden) window.__busyShown = true; })
+          .observe(document.getElementById('busy'), { attributes: true });
+      });
+      await page.waitForTimeout(1000);
+      mock.punch = err(409, 'TOO_SOON', { retry_after: 59 }); // what the server would answer
+      await page.keyboard.type(badge, { delay: 5 }); await page.keyboard.press('Enter');
+      await page.waitForTimeout(400);
+      assert.equal(mock.punches.length, 1, 'no second /api/kiosk/punch: ' + JSON.stringify(mock.punches));
+      assert.equal(await page.locator('#result').getAttribute('class'), 'result result-in');
+      assert.equal(await resultTitle(page), 'Clocked in');
+      assert.equal(await page.evaluate(() => window.__resultMutations), 0, 'confirmation not re-rendered or hidden');
+      assert.equal(await page.evaluate(() => window.__busyShown), false, 'no busy overlay');
+      // next person in line: a different badge works normally inside the window
+      mock.punch = OUT_;
+      await page.keyboard.type(`S${w}0002`, { delay: 5 }); await page.keyboard.press('Enter');
+      await page.waitForSelector('#result.result-out');
+      assert.deepEqual(mock.punches.map((x) => x.value), [badge, `S${w}0002`]);
+      assert.equal(await resultTitle(page), 'Clocked out');
+      await dismiss(page);
+    });
+
     await check(`${tag} slow keyboard typing -> PIN digits`, async () => {
       mock.punch = IN; mock.punches = [];
       await page.keyboard.type('98765', { delay: 150 });

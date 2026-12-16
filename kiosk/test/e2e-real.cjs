@@ -125,6 +125,8 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
     catch (e) { if (attempt >= 3) throw e; }
   }
   const ids = await seed();
+  const { REPEAT_BUFFER_MS } = await import('../js/repeat-guard.js');
+  let mariaInAt = 0; // when Maria's first badge punch was confirmed
 
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ viewport: { width: 1920, height: 1080 }, deviceScaleFactor: 1, hasTouch: true });
@@ -206,7 +208,24 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
     assert.match(await page.locator('#result-message').textContent(), /Safety training is Thursday/);
     assert.equal(await page.locator('#result-announcement').isVisible(), true);
     assert.match(await page.locator('#result-announcement').textContent(), /Holiday party Friday/);
+    mariaInAt = Date.now();
     await shot('real-clocked-in');
+  });
+
+  // Reader repeat: the same card arrives again < 1 s later. The kiosk drops it silently (no request),
+  // so the server records one punch and the confirmation stays up (no TOO_SOON screen).
+  await check('same badge twice within 1 s -> one punch recorded, confirmation stays', async () => {
+    await page.waitForTimeout(Math.max(0, mariaInAt + 700 - Date.now()));
+    await scan(MARIA.badge_id, true);
+    await page.waitForTimeout(600);
+    assert.ok(Date.now() - mariaInAt < REPEAT_BUFFER_MS, 'still inside the repeat window');
+    assert.deepEqual(punches, [{ method: 'badge', value: MARIA.badge_id }], 'one /api/kiosk/punch request');
+    assert.equal(await page.locator('#result').getAttribute('class'), 'result result-in');
+    assert.equal(await page.locator('#result').isVisible(), true);
+    assert.equal(await title(), 'Clocked in');
+    const { entries } = await api('GET', `/api/admin/entries?from=2000-01-01&to=2100-12-31&employee_id=${ids.MARIA}`);
+    assert.equal(entries.length, 1, 'one entry on the server');
+    assert.equal(entries[0].clock_out, null, 'still clocked in');
     await dismiss();
   });
 
@@ -220,10 +239,15 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
     await dismiss();
   });
 
-  await check('same badge again -> TOO_SOON with live countdown', async () => {
+  // Deliberate re-swipe after the repeat window (still inside the server's 60 s interval)
+  // -> the TOO_SOON countdown is useful feedback and must still show.
+  await check('same badge again after the repeat window -> TOO_SOON with live countdown', async () => {
+    await page.waitForTimeout(Math.max(0, mariaInAt + REPEAT_BUFFER_MS + 500 - Date.now()));
+    punches.length = 0;
     await scan(MARIA.badge_id, true);
     await waitResult('error');
     assert.match(await title(), /just clocked in or out/);
+    assert.deepEqual(punches, [{ method: 'badge', value: MARIA.badge_id }]);
     const first = Number((await detail()).match(/punch again in (\d+) seconds?/)[1]);
     assert.ok(first > 40 && first <= 60, 'retry_after from server: ' + first);
     await shot('real-too-soon');

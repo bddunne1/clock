@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-16 · Session 4 (branch great-knuth-797255): start-of-day pay rule
+Updated: 2026-12-16 · Session 5 (branch claude/great-knuth-797255, merged trusting-gates 0.1.3): start-of-day pay rule → 0.1.4
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -14,15 +14,17 @@ Updated: 2026-12-16 · Session 4 (branch great-knuth-797255): start-of-day pay r
 - [x] P3.8 Pay rules (last clock-out 4:50–5:00→4:50, after→5:00, Fri 2:20/2:30; lunch ≥30 min on days >6 h, not Fri; settings) + Excel timesheet export; all CSV exports and N-min rounding removed
 - [x] P3.9 Packaging (branch practical-knuth): server exe `PunchClockServer.exe` (Node SEA, `npm run build:exe`, `test:exe`), Electron app `PunchClock.exe` (desktop/, `build:desktop`, `test:desktop`), one-file `PunchClock-Setup-<v>.exe` (NSIS, `npm run installer`, needs makensis). Edge kiosk removed. App logs %APPDATA%\PunchClock\logs.
 - [x] P3.10 PTO bank (hours; admin add/use; warnings + Save anyway; PTO in timesheets + Excel PTO column; not in OT; QA round 3). Built on stale zealous-ptolemy, then merged practical-knuth 12-10.
-- [x] P3.11 Start-of-day rule (first clock-in: <8:00→8:00, 8:00–8:10 as punched, 8:11–8:30→8:30, 8:31–8:40→+10 min, later as punched; 6 settings + switch; admin preview). Server+admin+QA4 done (353 tests, UX-1 fixed). User doc: https://claude.ai/artifact/PvVVahNijxU2TkD5eV9kEX
+- [x] 2026-12-15 Timesheet "Pay rules" row: collapsible (per week + remembered show-all), AM/PM, missed-punch warning, punched→paid; docs/PAY-RULES.md (plain-language guide)
+- [x] 2026-12-15 Kiosk repeat-read buffer (same badge ignored 10 s after a successful punch; kiosk/js/repeat-guard.js). In Setup 0.1.3.
+- [x] P3.11 Start-of-day rule (first clock-in: <8:00→8:00, 8:00–8:10 as punched, 8:11–8:30→8:30, 8:31–8:40→+10 min, later as punched; 6 settings + switch; admin preview). Server+admin+QA4 done (353 tests, UX-1 fixed). Version 0.1.4. User doc: https://claude.ai/artifact/PvVVahNijxU2TkD5eV9kEX
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Setup 0.1.1 built 12-10 (sha256 ccf9e4c0…e958, 124 MiB) and sent with notes; user publishes the GitHub release (blocked for this session). Next: user installs over 0.1.0, enters starting PTO balances; user should change GitHub default branch off zealous-ptolemy. Then P4.
+Latest Setup: 0.1.3 (12-15, user had 0.1.2). 0.1.4 = start-of-day rule (merged; all suites green 12-16); Setup 0.1.4 not built yet. Always check every branch's package.json version before bumping. User publishes the GitHub release (blocked for this session). Next: user installs over 0.1.0, enters starting PTO balances; user should change GitHub default branch off zealous-ptolemy. Then P4.
 Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe && npm run build:desktop && npm run installer`; unsigned → SmartScreen/Smart App Control). First try: user ran exe inside zip → nothing. Payroll: totals typed into Paychex from the Excel timesheet (Exports page). Backups → Kiosk user's OneDrive folder (decided).
 
 ## Backlog
-- After QA: bump version, rebuild Setup. Demo kiosk hours_today (demo/demo-mock.js) ignores the start rule.
+- Demo kiosk hours_today (demo/demo-mock.js) ignores the start rule.
 - Orchestrator-owned leftovers (user to OK): root package.json description says "payroll CSV export"; admin/CLAUDE.md Rules line mentions CSV endpoints; server/test/CLAUDE.md mentions CSV.
 - Optional: validate close_time ≥ grace (00:00 close would zero days).
 - Badge: new reader sends 8 digits + Enter (12-07); current settings handle it. Retune interKeyMs only if scans land in PIN box.
@@ -33,8 +35,6 @@ Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe &&
 ## Open questions for user
 - May override QA round 2 product calls in DECISIONS.md (PIN fallback for fast typists, 200-char announcement, last-write-wins, whole-hour OT threshold).
 
-## Demo
-Clickable demo artifact: https://claude.ai/artifact/7fDyzyRu9VE7B8nHpU92mz · rebuild `node demo/build.mjs <out>` (real kiosk+admin UI, fake in-browser API from admin/test/mock-api.mjs), publish the out dir.
-
 ## Where things are
 Branch: `claude/eager-goodall-huw0s5` (has everything incl. PTO; GitHub default branch is still stale zealous-ptolemy — user to change). Spec `docs/SPEC.md` · API `docs/API.md` ("Reporting semantics", "QA round 2 rules") · DB `docs/SCHEMA.md` · design `docs/DESIGN.md` · decisions `memory/DECISIONS.md` · handoff `memory/HANDOFF.md`
+Demo artifact: https://claude.ai/artifact/7fDyzyRu9VE7B8nHpU92mz · rebuild `node demo/build.mjs <out>` (mock API), publish the out dir.

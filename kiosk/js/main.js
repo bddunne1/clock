@@ -2,6 +2,7 @@
 import * as api from './api.js';
 import { createBadgeReader } from './badge-reader.js';
 import { createKeypad } from './keypad.js';
+import { createRepeatGuard, normalizeBadge, repeatWindowMs } from './repeat-guard.js';
 import * as screens from './screens.js';
 import * as sounds from './sounds.js';
 
@@ -17,6 +18,10 @@ const state = {
 };
 
 const now = () => new Date(Date.now() + state.clockOffset);
+
+// Same badge read again right after a successful punch (card lingers / reader
+// repeat) is ignored: window = max(REPEAT_BUFFER_MS, confirm time).
+const repeatGuard = createRepeatGuard({ windowMs: () => repeatWindowMs(state.confirmSeconds) });
 
 // ---- errors: heading = what happened, detail = what to do ----------------
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -61,13 +66,21 @@ async function doPunch(method, value) {
   if (state.busy) return;
   if (screens.isOffline()) { sounds.buzz(); return; }
   state.busy = true;
-  screens.hideResult(false);
+  const isBadge = method === 'badge';
+  // A same-badge request inside the repeat window (should not normally reach here)
+  // leaves that badge's confirmation up until we know the outcome.
+  const keepShown = isBadge && repeatGuard.shouldIgnore(value) && screens.isResultShown();
+  if (!keepShown) screens.hideResult(false);
   screens.showBusy(true);
   try {
     const r = await api.punch(method, value);
     screens.showBusy(false);
-    if (r.ok) showConfirm(r.data);
-    else showError(ERRORS[r.error] ? r.error : (r.status >= 500 ? 'SERVER_ERROR' : 'BAD_REQUEST'), r);
+    if (r.ok) {
+      if (isBadge) repeatGuard.recordSuccess(value);
+      showConfirm(r.data);
+    } else if (isBadge && repeatGuard.keepConfirmation(value, r.error)) {
+      // Racing read of the badge that just punched: keep the confirmation, silently.
+    } else showError(ERRORS[r.error] ? r.error : (r.status >= 500 ? 'SERVER_ERROR' : 'BAD_REQUEST'), r);
   } catch (e) {
     screens.showBusy(false);
     // After the error is read (or dismissed), re-check: shows Reconnecting if the server is down.
@@ -141,10 +154,12 @@ const keypad = createKeypad({
 });
 
 const reader = createBadgeReader({
-  onBadge(value) {
-    if (state.busy) return;
+  onBadge(raw) {
+    const value = normalizeBadge(raw);
+    if (state.busy) return; // this (or another) punch is in flight
+    if (repeatGuard.shouldIgnore(value)) return; // repeat read: silent, no screen change
     keypad.clear();
-    doPunch('badge', value.trim());
+    doPunch('badge', value);
   },
   onKey(key) {
     if (state.busy || screens.isOffline()) return;

@@ -3,8 +3,7 @@
 
 const pad = (n) => String(n).padStart(2, '0');
 const ds = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); };
-const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
+const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }; const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
 const at = (day, hh, mm) => { const d = pd(day); d.setHours(hh, mm, 0, 0); return d.toISOString(); };
 const r2 = (n) => Math.round(n * 100) / 100; const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } }); import { createPto } from './mock-pto.mjs'; import { START_DEFAULTS, START_KEYS, validateStart, startOfDay } from './mock-start.mjs';
 
@@ -59,7 +58,8 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
       if (back === 0) { if (e <= 5) { S.entries.push(entry); } continue; } // today: 1–5 clocked in
       entry.clock_out = new Date(new Date(entry.clock_in).getTime() + len * 60000).toISOString();
       entry.out_source = 'badge';
-      if ((e === 4 && back === 3) || (e === 7 && back === 8)) {
+      if ((e === 4 && back === 3) || (e === 7 && back === 9) || (e === 1 && back === 7)) { // Garcia (back 7): in 4:57 PM, missed punch → paid 0.05 h
+        if (e === 1) entry.clock_in = at(day, 16, 57);
         entry.clock_out = at(day, 23, 59); entry.out_source = 'auto'; entry.auto_closed = 1; entry.flagged = 1; entry.flag_reason = 'Auto clock-out: missed punch';
       }
       if (e === 1 && back % 3 === 0) { // Maria takes a 20-minute lunch on some days → split entry, 10 min deducted

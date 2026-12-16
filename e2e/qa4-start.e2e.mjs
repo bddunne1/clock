@@ -200,14 +200,14 @@ try {
     await p.waitForSelector('.ts-week');
   };
   await openTs();
-  const adj = (await p.locator('.ts-adj').allInnerTexts()).map((s) => s.trim());
+  const adj = (await p.locator('.ts-adj').allInnerTexts()).map((s) => s.replace(/\s+/g, ' ').trim()); // collapsible Pay rules row (0.1.3): AM/PM, nbsp
   console.log('     notes:', JSON.stringify(adj));
-  check(adj.includes('in 8:35 → 8:45 late'), 'Ann note "in 8:35 → 8:45 late"');
-  check(adj.includes('in 7:45 → 8:00'), 'Bob note "in 7:45 → 8:00"');
-  check(adj.includes('in 8:20 → 8:30'), 'Dan note "in 8:20 → 8:30"');
-  check(!adj.some((s) => /in 8:07/.test(s)), 'Cat (8:07) has no clock-in note');
-  check(adj.includes('out 4:55 → 4:50') && adj.includes('−5 min lunch') === false, 'Ann out 4:55 → 4:50, gap 30 min → no lunch deduction');
-  const lateCls = await p.locator('.ts-adj', { hasText: '8:35 → 8:45 late' }).getAttribute('class');
+  check(adj.includes('Late in 8:35 AM → paid 8:45 AM (docked 10 min)'), 'Ann note "Late in 8:35 AM → paid 8:45 AM (docked 10 min)"');
+  check(adj.includes('In 7:45 AM → paid 8:00 AM'), 'Bob note "In 7:45 AM → paid 8:00 AM"');
+  check(adj.includes('In 8:20 AM → paid 8:30 AM'), 'Dan note "In 8:20 AM → paid 8:30 AM"');
+  check(!adj.some((s) => /In 8:07/.test(s)), 'Cat (8:07) has no clock-in note');
+  check(adj.includes('Out 4:55 PM → paid 4:50 PM') && !adj.some((s) => /Short lunch/.test(s)), 'Ann out 4:55 PM → paid 4:50 PM, gap 30 min → no lunch deduction');
+  const lateCls = await p.locator('.ts-adj', { hasText: /Late in 8:35/ }).getAttribute('class');
   check(/adj-late/.test(lateCls), `late note styled as late (${lateCls})`);
   const punchText = (await p.locator('.ts-punches').allInnerTexts()).join('\n');
   check(/paid 8:45 AM late|paid 8:45 late/i.test(punchText.replace(/\s+/g, ' ')), 'punches column shows "→ paid 8:45 … late" for Ann');
@@ -228,7 +228,7 @@ try {
   check(st.start_rule_enabled === false, 'switch off saved');
   await openTs();
   const adj2 = (await p.locator('.ts-adj').allInnerTexts()).map((s) => s.trim());
-  check(!adj2.some((s) => s.startsWith('in ')), `switch off → no clock-in notes (${JSON.stringify(adj2)})`);
+  check(!adj2.some((s) => /^(In|Late in) /.test(s.replace(/\s+/g, ' '))), `switch off → no clock-in notes (${JSON.stringify(adj2)})`);
   check(!/First clock-in/.test(await p.locator('.timesheet').innerText()), 'switch off → header has no start rule');
   check(pageErrors.length === 0, `no page errors (${pageErrors.join(' | ')})`);
 } catch (e) {

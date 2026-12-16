@@ -1,11 +1,21 @@
 // Timesheets: pay period → per employee per week regular/OT, daily breakdown, printable.
 // Overtime off (`ot_enabled: false`, docs/API.md): no OT columns/labels anywhere; Regular = worked hours.
-// Pay rules: day `hours` are paid hours; first clock-in (start of day), closing-time rounding and lunch deductions are noted per day.
+// Pay rules: day `hours` are paid hours; a collapsible "Pay rules" row per week explains first clock-in rounding (late = docked),
+// closing-time snaps (missed punches in the warning color), lunch deductions and punched → paid hours. Open/closed for all rows is kept in localStorage.
 import { get, exportUrl, errorText } from '../api.js';
 import { h, fill, pageHead, toast, select, badge, downloadLink, nameCell, clip } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName, state } from '../state.js';
 import { fmtHours, fmtRange, fmtTime, fmtDate, fmtDateTime, parseDate, addDays, WEEKDAYS_SHORT, localDateOf } from '../time.js';
-import { rulesLine, dayNotes } from '../pay-rules.js';
+import { rulesLine, dayAdjustments, weekAdjSummary, signedHours } from '../pay-rules.js';
+
+const ADJ_KEY = 'pc.ts.payRulesOpen'; // '1' = show pay rule details in every week
+const adjOpen = () => { try { return localStorage.getItem(ADJ_KEY) === '1'; } catch { return false; } };
+function setAdjOpen(row, open) {
+  row.classList.toggle('open', open);
+  const b = row.querySelector('.ts-adj-toggle');
+  b.setAttribute('aria-expanded', String(open));
+  b.title = open ? 'Hide pay rule details for this week' : 'Show pay rule details for this week';
+}
 
 // Holiday (P3.6) and PTO (P3.7) hours: regular/overtime/total stay *worked* hours; paid_total adds holiday + PTO.
 const holHours = (x) => Number(x && x.holiday) || 0;
@@ -37,6 +47,16 @@ export async function render(root) {
   xlsxLink.title = 'Excel timesheet for this period (all employees)';
   const printBtn = h('button.btn.btn-primary', { type: 'button', onclick: () => window.print() }, 'Print timesheets');
   const out = h('div.timesheet');
+  const adjAll = h('button.btn.btn-ghost.btn-small.ts-adj-all', { type: 'button', onclick: () => {
+    const v = !adjOpen();
+    try { localStorage.setItem(ADJ_KEY, v ? '1' : '0'); } catch { /* storage off: this page only */ }
+    syncAdjAll(v); out.querySelectorAll('tr.ts-adj-row').forEach((r) => setAdjOpen(r, v));
+  } });
+  const syncAdjAll = (v = adjOpen()) => {
+    adjAll.textContent = v ? 'Hide pay rule details' : 'Show pay rule details';
+    adjAll.setAttribute('aria-pressed', String(v)); adjAll.hidden = !showDays.checked;
+  };
+  syncAdjAll();
 
   root.append(
     h('div.no-print', pageHead('Timesheets', xlsxLink, printBtn),
@@ -44,7 +64,7 @@ export async function render(root) {
         h('label.stacked', 'Pay period', periodSel), customBox,
         h('label.stacked', 'Employee', empSel),
         h('label.check', showDays, ' Daily breakdown'),
-        h('label.check', showPunches, ' Show punches')))),
+        h('label.check', showPunches, ' Show punches'), adjAll))),
     out);
 
   const range = () => {
@@ -63,6 +83,7 @@ export async function render(root) {
     let data;
     try { data = await get('/admin/reports/timesheet', { start, end, employee_id: empSel.value }); } catch (ex) { toast(errorText(ex), 'error'); return; }
     if (my !== seq) return;
+    syncAdjAll();
     fill(out, ...report(data, { days: showDays.checked, punches: showPunches.checked }));
   }
 
@@ -121,6 +142,19 @@ function report(data, opt) {
   return [head, holLine, warn, h('section.ts-summary-wrap', summary), ...details];
 }
 
+// "Pay rules" row: collapsed = toggle + one summary line (missed punches and late days always visible); open = each adjustment per day.
+function adjRow(days, adjs, tail) {
+  if (!adjs.some((a) => a.length)) return null;
+  const s = weekAdjSummary(days, adjs);
+  const row = h('tr.ts-adj-row', { class: s.missed ? 'has-missed' : undefined },
+    h('td', h('button.ts-adj-toggle', { type: 'button', onclick: () => setAdjOpen(row, !row.classList.contains('open')) }, h('span.chev', { 'aria-hidden': 'true' }, '\u25b8'), 'Pay rules')),
+    h('td.ts-adj-sum', { colspan: days.length + tail }, s.text, s.missed ? [' \u00b7 ', h('span.adj-missed', s.missedText)] : null, s.late ? [' \u00b7 ', h('span.adj-late', s.lateText)] : null),
+    adjs.map((list) => h('td.ts-adj-day', list.map((x) => h(`div.ts-adj.adj-${x.kind}`, { title: x.title }, x.text)))),
+    h('td.ts-adj-day.ts-adj-net', { colspan: tail, title: 'Paid minus punched hours this week' }, s.net ? `Week ${signedHours(s.net)}` : ''));
+  setAdjOpen(row, adjOpen());
+  return row;
+}
+
 function employeeDetail(e, data, opt) {
   const holByDate = new Map((data.holidays || []).map((x) => [x.date, x]));
   const weeks = e.weeks.map((w, i) => {
@@ -130,8 +164,7 @@ function employeeDetail(e, data, opt) {
     const anyPto = days.some((d) => Number(d.pto_hours)) || ptoHours(w) > 0;
     const cell = (n, title) => h('td.num', { class: Number(n) ? '' : 'zero', title }, Number(n) ? fmtHours(n) : '—');
     const punched = (d) => (d.punched_hours != null && Math.abs(d.punched_hours - d.hours) > 0.004 ? `Punched ${fmtHours(d.punched_hours)} h, paid ${fmtHours(d.hours)} h` : undefined);
-    const notes = days.map(dayNotes);
-    const anyAdj = notes.some((n) => n.length);
+    const adjs = days.map((d) => dayAdjustments(d, data.rules || {}, e.entries));
     const tail = opt.ot ? 5 : 4; // Regular, [OT], Holiday, PTO, Paid
     return h('table.table.ts-week',
       h('thead', h('tr', h('th', `Week ${i + 1}`),
@@ -147,7 +180,7 @@ function employeeDetail(e, data, opt) {
           h('td.num', fmtHours(w.regular)), opt.ot ? h('td.num', { class: w.overtime > 0 ? 'ot' : '' }, fmtHours(w.overtime)) : null,
           h('td.num', { class: holHours(w) ? 'hol' : 'zero' }, fmtHours(holHours(w))), h('td.num', { class: ptoHours(w) ? 'pto' : 'zero' }, fmtHours(ptoHours(w))),
           h('td.num.strong', fmtHours((Number(w.total) || 0) + holHours(w) + ptoHours(w)))),
-        anyAdj ? h('tr.ts-adj-row', h('td.muted.small', 'Pay rules'), notes.map((n) => h('td.num', n.map((x) => h(`div.ts-adj.adj-${x.kind}`, x.text)))), h('td', { colspan: tail })) : null,
+        adjRow(days, adjs, tail),
         anyHol ? h('tr.ts-hol-row', h('td.muted.small', 'Holiday'), days.map((d) => cell(d.holiday_hours)), h('td', { colspan: tail })) : null,
         anyPto ? h('tr.ts-pto-row', h('td.muted.small', 'PTO'), days.map((d) => cell(d.pto_hours)), h('td', { colspan: tail })) : null));
   });
