@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-16 · Session 5 (branch claude/great-knuth-797255, merged trusting-gates 0.1.3): start-of-day pay rule → 0.1.4
+Updated: 2026-12-16 · Session 5 (branch claude/great-knuth-797255): start-of-day rule 0.1.4; print preview + summary/detail print 0.1.5
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -17,6 +17,7 @@ Updated: 2026-12-16 · Session 5 (branch claude/great-knuth-797255, merged trust
 - [x] 2026-12-15 Timesheet "Pay rules" row: collapsible (per week + remembered show-all), AM/PM, missed-punch warning, punched→paid; docs/PAY-RULES.md (plain-language guide)
 - [x] 2026-12-15 Kiosk repeat-read buffer (same badge ignored 10 s after a successful punch; kiosk/js/repeat-guard.js). In Setup 0.1.3.
 - [x] P3.11 Start-of-day rule (first clock-in: <8:00→8:00, 8:00–8:10 as punched, 8:11–8:30→8:30, 8:31–8:40→+10 min, later as punched; 6 settings + switch; admin preview). Server+admin+QA4 done (353 tests, UX-1 fixed). Version 0.1.4. User doc: https://claude.ai/artifact/PvVVahNijxU2TkD5eV9kEX
+- [x] P3.12 Printing: desktop print preview window (PDF; Print…/Save as PDF/Close); Timesheets Print summary (1 landscape page) + Print detail (page per employee). 0.1.5.
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
@@ -26,7 +27,6 @@ Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe &&
 ## Backlog
 - Demo kiosk hours_today (demo/demo-mock.js) ignores the start rule.
 - Orchestrator-owned leftovers (user to OK): root package.json description says "payroll CSV export"; admin/CLAUDE.md Rules line mentions CSV endpoints; server/test/CLAUDE.md mentions CSV.
-- Optional: validate close_time ≥ grace (00:00 close would zero days).
 - Badge: new reader sends 8 digits + Enter (12-07); current settings handle it. Retune interKeyMs only if scans land in PIN box.
 
 ## Tests
