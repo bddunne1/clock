@@ -10,7 +10,10 @@
 - Then (same session): desktop print preview (desktop/app/print*.cjs, preview.*; Win11 dialog shows no preview for desktop apps) + Timesheets Print summary/Print detail (admin/js/print-summary.js, admin/print.css). Setup 0.1.5 zip sent. Not yet tried on a real Windows PC.
 - Dropped from STATUS backlog for space: optional validation close_time ≥ grace (00:00 close zeroes days).
 
+- Then: detail print without signatures, continuous flow (0b36bbb); vacation bank (API.md "Vacation bank", migration 005; server/src/lib/vacation.js, admin/js/vacation.js). QA5 clean. Setup 0.1.6 zip sent.
+- Open for user: should holiday eligibility use hire_date instead of created_at? Holiday row of dashes prints for employees not paid that holiday (cosmetic).
+
 ## To resume
 1. Read `memory/STATUS.md`; `git fetch` and compare all `origin/claude/*` package.json versions.
-2. User installs Setup 0.1.5 (check print preview, Print summary = 1 page, Settings > Pay rules > Start of day), then P4.
+2. User installs Setup 0.1.6, enters hire dates + vacation days/year, records vacation already taken; check print preview and Print summary/detail. Then P4.
 3. Open: demo kiosk hours_today (demo/demo-mock.js) ignores the start rule; GitHub default branch still stale.
