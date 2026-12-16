@@ -96,3 +96,22 @@ CREATE TABLE pto_entries (            -- one row = one change to an employee's P
 CREATE INDEX idx_pto_emp_date ON pto_entries(employee_id, date);
 ```
 Balance = SUM(hours WHERE kind='add') − SUM(hours WHERE kind='use') over all rows, any date (future-dated rows count). Delete is a hard delete; the audit row keeps the old values.
+
+## Migration 005_vacation (orchestrator, 2026-12-16)
+```sql
+ALTER TABLE employees ADD COLUMN hire_date TEXT;                                   -- YYYY-MM-DD local, NULL = not set
+ALTER TABLE employees ADD COLUMN vacation_days_per_year REAL NOT NULL DEFAULT 0;   -- 0–60, multiple of 0.5
+CREATE TABLE vacation_entries (       -- one row = vacation taken ('use', paid) or a manual change to a year's balance ('adjust')
+  id INTEGER PRIMARY KEY,
+  employee_id INTEGER NOT NULL REFERENCES employees(id),
+  kind TEXT NOT NULL CHECK (kind IN ('use','adjust')),
+  date TEXT NOT NULL,                 -- YYYY-MM-DD local; decides which vacation year the row counts in
+  days REAL NOT NULL,                 -- use: 0.5 or 1. adjust: signed, nonzero, multiple of 0.5, −60..60
+  note TEXT,                          -- ≤200 chars, trimmed, NULL if empty
+  created_by INTEGER REFERENCES admins(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX idx_vacation_emp_date ON vacation_entries(employee_id, date);
+```
+Vacation year (needs hire_date): from an anniversary of hire_date through the day before the next one (a Feb 29 hire date's anniversary is Feb 28 in non-leap years). Balance of a year = vacation_days_per_year + SUM(adjust days dated in it) − SUM(use days dated in it). It refills to the full allowance on each anniversary; nothing carries over. Hard delete; audit keeps old values.

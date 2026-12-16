@@ -25,6 +25,7 @@
 - Export: one Excel (.xlsx) timesheet per pay period: a row per employee, a column per day, worked/holiday/total, grand total row. Totals are typed into Paychex by hand (no CSV import).
 - Settings: company name, announcement, week start day, pay-period anchor date, OT threshold (40), pay rules (start of day, closing times, grace, lunch), auto clock-out time, kiosk confirmation seconds, backup folder + time + copies to keep, kiosk allowed IPs.
 - PTO bank (hours): Employees list shows each employee's PTO balance (negative in red). Employee page has a PTO section: balance, "Record PTO used" (date, hours, note) and "Add / remove hours" (date, ± hours, note; e.g. annual grant, starting balance, expired hours), and a list of entries with Edit/Delete. Warnings (negative balance, holiday, worked that day, PTO already that day) ask "Save anyway?". Timesheets show PTO hours per day/week/period; PTO is paid, not counted toward OT; the Excel timesheet has a PTO column (Total includes PTO).
+- Vacation bank (days, separate from PTO): each employee has a hire date and vacation days per year; the allowance refills to the full amount on each hire-date anniversary (no carryover). Managers record vacation as a full day (8 h) or half day (4 h), or adjust a year's days (±0.5 steps). Paid, not in OT. Employees list shows days left; employee page has a Vacation section like PTO; timesheets, Excel and Print summary get a Vacation column. See API.md "Vacation bank".
 - Audit log viewer. Admin users management (add/remove admins, change password).
 
 ## Business rules
