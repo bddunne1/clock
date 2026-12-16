@@ -17,7 +17,7 @@ export function createPto(h) {
   while ([0, 6].includes(pd(ptoDay).getDay()) || ptoDay === S.founders) ptoDay = addDays(ptoDay, 1);
   S.ptoDay = ptoDay;
   seed(1, 'add', addDays(today, -60), 80, 'Annual grant');
-  seed(1, 'use', ptoDay, 8, 'Vacation');
+  seed(1, 'use', ptoDay, 8, 'Personal day');
   seed(3, 'add', addDays(today, -60), 4, 'Starting balance');
   seed(3, 'use', addDays(today, -30), 8, null);
   S.entries = S.entries.filter((x) => !(x.employee_id === 1 && localDate(x.clock_in) === ptoDay));

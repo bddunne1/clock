@@ -33,6 +33,8 @@ const FRIENDLY = {
   INVALID_HOLIDAY: 'Check the holiday date, name and hours.',
   INVALID_PTO: 'Check the PTO date, hours and note.',
   PTO_WARNINGS: 'Check the warnings, then choose Save anyway.',
+  INVALID_VACATION: 'Check the vacation date, days and note.',
+  VACATION_WARNINGS: 'Check the warnings, then choose Save anyway.',
   NOT_FOUND: 'Not found.',
 };
 

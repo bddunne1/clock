@@ -18,10 +18,12 @@ function setAdjOpen(row, open) {
   b.title = open ? 'Hide pay rule details for this week' : 'Show pay rule details for this week';
 }
 
-// Holiday (P3.6) and PTO (P3.7) hours: regular/overtime/total stay *worked* hours; paid_total adds holiday + PTO.
+// Holiday (P3.6), PTO (P3.7) and vacation hours: regular/overtime/total stay *worked* hours; paid_total adds holiday + PTO + vacation.
 const holHours = (x) => Number(x && x.holiday) || 0;
 const ptoHours = (x) => Number(x && x.pto) || 0;
-const paidTotal = (e) => (e.paid_total ?? (Number(e.total) || 0) + holHours(e) + ptoHours(e));
+const vacHours = (x) => Number(x && x.vacation) || 0;
+const vacTitle = (n) => (Number(n) === 8 ? 'Vacation: full day' : Number(n) === 4 ? 'Vacation: half day' : undefined);
+const paidTotal = (e) => (e.paid_total ?? (Number(e.total) || 0) + holHours(e) + ptoHours(e) + vacHours(e));
 
 export async function render(root) {
   const params = routeParams();
@@ -125,7 +127,7 @@ function report(data, opt) {
   const rulesEl = rules ? h('p.ts-rules', rules) : null; // full width under the title (screen and print)
   const holLine = holidays.length ? h('p.ts-holidays', h('strong', `Paid holiday${holidays.length === 1 ? '' : 's'}: `),
     holidays.map((x, i) => [i ? '; ' : '', `${fmtDate(x.date)} ${x.name} (${fmtHours(x.hours)} h)`]),
-    h('span.muted', ot ? '. Holiday and PTO hours are paid but don\u2019t count toward overtime.' : '.')) : null;
+    h('span.muted', ot ? '. Holiday, PTO and vacation hours are paid but don\u2019t count toward overtime.' : '.')) : null;
 
   const warn = problems.length ? h('div.alert.alert-warn',
     h('strong', 'Review before running payroll: '),
@@ -139,20 +141,21 @@ function report(data, opt) {
   const summary = h('div.table-wrap', h('table.table.ts-summary',
     h('thead',
       h('tr', h('th', { rowspan: rs }, 'Employee'), h('th', { rowspan: rs }, 'Code'), weekHdr, h('th.num', { rowspan: rs }, 'Regular'), ot ? h('th.num', { rowspan: rs }, 'Overtime') : null, h('th.num', { rowspan: rs }, 'Holiday'),
-        h('th.num', { rowspan: rs, title: 'Paid time off used' }, 'PTO'),
-        h('th.num', { rowspan: rs, title: `Regular + ${ot ? 'overtime + ' : ''}holiday + PTO (same as Total in the Excel timesheet)` }, 'Paid total'), h('th.no-print.opt', { rowspan: rs }, '')),
+        h('th.num', { rowspan: rs, title: 'Paid time off used' }, 'PTO'), h('th.num', { rowspan: rs, title: 'Vacation taken (8 h a full day, 4 h a half day)' }, 'Vacation'),
+        h('th.num', { rowspan: rs, title: `Regular + ${ot ? 'overtime + ' : ''}holiday + PTO + vacation (same as Total in the Excel timesheet)` }, 'Paid total'), h('th.no-print.opt', { rowspan: rs }, '')),
       subHdr ? h('tr', subHdr) : null),
     h('tbody', emps.length ? emps.map((e) => h('tr',
       h('td.name', nameCell(e.name, { tag: 'a', attrs: { href: `#emp-${e.employee_id}`, onclick: (ev) => { ev.preventDefault(); document.getElementById(`emp-${e.employee_id}`)?.scrollIntoView({ behavior: 'smooth' }); } } })),
       h('td.code', e.employee_code ? nameCell(e.employee_code, { lines: 1 }) : ''),
       Array.from({ length: nWeeks }, (_, i) => { const w = e.weeks[i]; return [h('td.num', w ? fmtHours(w.regular) : ''), ot ? h('td.num', { class: w && w.overtime > 0 ? 'ot' : '' }, w ? fmtHours(w.overtime) : '') : null]; }),
       h('td.num', fmtHours(e.regular)), ot ? h('td.num', { class: e.overtime > 0 ? 'ot' : '' }, fmtHours(e.overtime)) : null,
-      h('td.num', { class: holHours(e) ? 'hol' : 'zero' }, fmtHours(holHours(e))), h('td.num', { class: ptoHours(e) ? 'pto' : 'zero' }, fmtHours(ptoHours(e))), h('td.num.strong', fmtHours(paidTotal(e))),
+      h('td.num', { class: holHours(e) ? 'hol' : 'zero' }, fmtHours(holHours(e))), h('td.num', { class: ptoHours(e) ? 'pto' : 'zero' }, fmtHours(ptoHours(e))),
+      h('td.num', { class: vacHours(e) ? 'vac' : 'zero' }, fmtHours(vacHours(e))), h('td.num.strong', fmtHours(paidTotal(e))),
       h('td.no-print.opt.ts-flags', e.open_entries ? badge(`${e.open_entries} still in`, 'in') : null, e.flagged_entries ? badge(`${e.flagged_entries} flagged`, 'flag') : null)))
-      : h('tr.empty', h('td', { colspan: (ot ? 8 : 7) + nWeeks * perWeek }, 'No hours recorded in this period. Pick another pay period or a custom range.'))),
+      : h('tr.empty', h('td', { colspan: (ot ? 9 : 8) + nWeeks * perWeek }, 'No hours recorded in this period. Pick another pay period or a custom range.'))),
     emps.length > 1 ? h('tfoot', h('tr', h('td', 'Total'), h('td', ''), Array.from({ length: nWeeks * perWeek }, () => h('td', '')),
       h('td.num', fmtHours(sum('regular'))), ot ? h('td.num', fmtHours(sum('overtime'))) : null, h('td.num', fmtHours(emps.reduce((s, e) => s + holHours(e), 0))),
-      h('td.num', fmtHours(emps.reduce((s, e) => s + ptoHours(e), 0))), h('td.num.strong', fmtHours(emps.reduce((s, e) => s + paidTotal(e), 0))), h('td.no-print.opt', ''))) : null));
+      h('td.num', fmtHours(emps.reduce((s, e) => s + ptoHours(e), 0))), h('td.num', fmtHours(emps.reduce((s, e) => s + vacHours(e), 0))), h('td.num.strong', fmtHours(emps.reduce((s, e) => s + paidTotal(e), 0))), h('td.no-print.opt', ''))) : null));
 
   const details = opt.days || opt.punches ? emps.map((e) => employeeDetail(e, data, { ...opt, ot })) : [];
   return [head, rulesEl, holLine, warn, h('section.ts-summary-wrap', summary), ...details];
@@ -178,27 +181,29 @@ function employeeDetail(e, data, opt) {
     const holName = (d) => d.holiday_name || (holByDate.get(d.date) || {}).name || null;
     const anyHol = days.some((d) => holName(d) || Number(d.holiday_hours));
     const anyPto = days.some((d) => Number(d.pto_hours)) || ptoHours(w) > 0;
+    const anyVac = days.some((d) => Number(d.vacation_hours)) || vacHours(w) > 0;
     const cell = (n, title) => h('td.num', { class: Number(n) ? '' : 'zero', title }, Number(n) ? fmtHours(n) : '—');
     const punched = (d) => (d.punched_hours != null && Math.abs(d.punched_hours - d.hours) > 0.004 ? `Punched ${fmtHours(d.punched_hours)} h, paid ${fmtHours(d.hours)} h` : undefined);
     const adjs = days.map((d) => dayAdjustments(d, data.rules || {}, e.entries));
-    const tail = opt.ot ? 5 : 4; // Regular, [OT], Holiday, PTO, Paid
+    const tail = opt.ot ? 6 : 5; // Regular, [OT], Holiday, PTO, Vacation, Paid
     return h('table.table.ts-week',
       h('thead', h('tr', h('th', `Week ${i + 1}`),
         days.map((d) => {
           const dt = parseDate(d.date); const name = holName(d);
-          return h('th.num', { class: [d.date < data.start || d.date > data.end ? 'outside' : '', name ? 'hol' : '', Number(d.pto_hours) ? 'pto' : ''].join(' ').trim() || undefined },
+          return h('th.num', { class: [d.date < data.start || d.date > data.end ? 'outside' : '', name ? 'hol' : '', Number(d.pto_hours) ? 'pto' : '', Number(d.vacation_hours) ? 'vac' : ''].join(' ').trim() || undefined },
             WEEKDAYS_SHORT[dt.getDay()], h('div.small', `${dt.getMonth() + 1}/${dt.getDate()}`),
             name ? h('div.ts-hol-name', { title: name }, name) : null);
         }),
-        h('th.num', 'Regular'), opt.ot ? h('th.num', 'OT') : null, h('th.num', 'Holiday'), h('th.num', 'PTO'), h('th.num', 'Paid'))),
+        h('th.num', 'Regular'), opt.ot ? h('th.num', 'OT') : null, h('th.num', 'Holiday'), h('th.num', 'PTO'), h('th.num', 'Vacation'), h('th.num', 'Paid'))),
       h('tbody',
-        h('tr', h('td.muted.small', anyHol || anyPto ? 'Worked' : 'Hours'), days.map((d) => cell(d.hours, punched(d))),
+        h('tr', h('td.muted.small', anyHol || anyPto || anyVac ? 'Worked' : 'Hours'), days.map((d) => cell(d.hours, punched(d))),
           h('td.num', fmtHours(w.regular)), opt.ot ? h('td.num', { class: w.overtime > 0 ? 'ot' : '' }, fmtHours(w.overtime)) : null,
           h('td.num', { class: holHours(w) ? 'hol' : 'zero' }, fmtHours(holHours(w))), h('td.num', { class: ptoHours(w) ? 'pto' : 'zero' }, fmtHours(ptoHours(w))),
-          h('td.num.strong', fmtHours((Number(w.total) || 0) + holHours(w) + ptoHours(w)))),
+          h('td.num', { class: vacHours(w) ? 'vac' : 'zero' }, fmtHours(vacHours(w))), h('td.num.strong', fmtHours((Number(w.total) || 0) + holHours(w) + ptoHours(w) + vacHours(w)))),
         adjRow(days, adjs, tail),
         anyHol ? h('tr.ts-hol-row', h('td.muted.small', 'Holiday'), days.map((d) => cell(d.holiday_hours)), h('td', { colspan: tail })) : null,
-        anyPto ? h('tr.ts-pto-row', h('td.muted.small', 'PTO'), days.map((d) => cell(d.pto_hours)), h('td', { colspan: tail })) : null));
+        anyPto ? h('tr.ts-pto-row', h('td.muted.small', 'PTO'), days.map((d) => cell(d.pto_hours)), h('td', { colspan: tail })) : null,
+        anyVac ? h('tr.ts-vac-row', h('td.muted.small', 'Vacation'), days.map((d) => cell(d.vacation_hours, vacTitle(d.vacation_hours))), h('td', { colspan: tail })) : null));
   });
   const inKind = new Map(e.weeks.flatMap((w) => w.days).filter((d) => d.clock_in_rounded).map((d) => [d.clock_in_rounded.entry_id, d.clock_in_rounded.kind]));
   const paidIn = (p) => (p.paid_clock_in && Date.parse(p.paid_clock_in) !== Date.parse(p.clock_in)
@@ -218,6 +223,6 @@ function employeeDetail(e, data, opt) {
   return h('section.ts-emp', { id: `emp-${e.employee_id}` },
     lead, opt.days ? weeks.slice(1) : null,
     punches,
-    h('div.ts-emp-total', `Period total: ${fmtHours(e.regular)} regular + ${opt.ot ? `${fmtHours(e.overtime)} overtime + ` : ''}${fmtHours(holHours(e))} holiday + ${fmtHours(ptoHours(e))} PTO = `,
+    h('div.ts-emp-total', `Period total: ${fmtHours(e.regular)} regular + ${opt.ot ? `${fmtHours(e.overtime)} overtime + ` : ''}${fmtHours(holHours(e))} holiday + ${fmtHours(ptoHours(e))} PTO + ${fmtHours(vacHours(e))} vacation = `,
       h('strong', `${fmtHours(paidTotal(e))} paid hours`), h('span.ts-worked', ` (${fmtHours(e.total)} worked)`)));
 }

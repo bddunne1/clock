@@ -102,8 +102,8 @@ export async function ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN }
   const g = mock.handle('GET', '/api/admin/reports/timesheet', { start: pStart, end: pEnd }, {}).body.employees.find((e) => e.employee_id === garcia.id);
   const th = await page.locator('.ts-summary thead th').allTextContents();
   const cells = await page.locator('.ts-summary tbody tr', { hasText: 'Garcia' }).locator('td.num').allTextContents();
-  check(th.indexOf('PTO') === th.indexOf('Holiday') + 1 && cells.at(-2) === '8.00' && cells.at(-3) === '8.00' && cells.at(-1) === g.paid_total.toFixed(2)
-    && g.paid_total === Math.round((g.total + 8 + 8) * 100) / 100, `timesheet summary: PTO column next to Holiday, paid total includes PTO (${cells.slice(-3)})`);
+  check(th.indexOf('PTO') === th.indexOf('Holiday') + 1 && cells.at(-3) === '8.00' && cells.at(-4) === '8.00' && cells.at(-1) === g.paid_total.toFixed(2)
+    && g.paid_total === Math.round((g.total + 8 + 8 + g.vacation) * 100) / 100, `timesheet summary: PTO column next to Holiday, paid total includes PTO (${cells.slice(-4)})`);
   const sec = page.locator(`#emp-${garcia.id}`);
   const ptoRow = sec.locator('tr.ts-pto-row');
   const wk = g.weeks.find((w) => w.pto > 0);

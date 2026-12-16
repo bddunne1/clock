@@ -3,8 +3,11 @@ import { post, patch, errorText, ApiError } from './api.js';
 import { h, fill, modal, field, setError, toast } from './ui.js';
 import { fmtDateTime } from './time.js';
 import { ptoSection } from './pto.js';
+import { vacationSection } from './vacation.js';
 
 const IDLE_MS = 150;
+const VAC_DAYS_MSG = 'Enter 0 to 60 days, in steps of 0.5 (for example 10 or 12.5).';
+const VAC_FIELD_MSG = { hire_date: 'Enter a real date between 1950 and 2100, or leave it empty.', vacation_days_per_year: VAC_DAYS_MSG };
 export const INACTIVE_MSG = 'Reactivate this employee to give them a badge or PIN.';
 
 /**
@@ -65,10 +68,12 @@ function badgeField(initial) {
 /** Resolves with the saved employee, or null if cancelled. */
 export function employeeForm(emp = null) {
   const isNew = !emp;
-  const e = emp || { first_name: '', last_name: '', employee_code: '', badge_id: '', has_pin: false, active: true, message: '' };
+  const e = emp || { first_name: '', last_name: '', employee_code: '', badge_id: '', has_pin: false, active: true, message: '', hire_date: null, vacation_days_per_year: 0 };
   const first = h('input', { name: 'first_name', value: e.first_name, required: true, maxlength: 60, autofocus: true });
   const last = h('input', { name: 'last_name', value: e.last_name, required: true, maxlength: 60 });
   const code = h('input', { name: 'employee_code', value: e.employee_code || '', maxlength: 40, placeholder: 'Payroll ID (shown on timesheets)' });
+  const hire = h('input', { type: 'date', name: 'hire_date', id: 'emp-hire', value: e.hire_date || '', min: '1950-01-01', max: '2100-12-31' });
+  const vacDays = h('input', { type: 'number', name: 'vacation_days_per_year', id: 'emp-vac-days', min: 0, max: 60, step: 0.5, value: e.vacation_days_per_year ?? 0 });
   const badge = badgeField(e.badge_id);
   const pin = h('input', { name: 'pin', type: 'password', inputmode: 'numeric', autocomplete: 'new-password', maxlength: 6, pattern: '\\d{4,6}', placeholder: e.has_pin ? 'Leave blank to keep current PIN' : '4–6 digits' });
   const removePin = h('input', { type: 'checkbox', name: 'remove_pin' });
@@ -100,6 +105,9 @@ export function employeeForm(emp = null) {
     err,
     h('div.row2', field('First name', first, errNode('first_name')), field('Last name', last, errNode('last_name'))),
     field('Employee code', code, errNode('employee_code')),
+    h('div.row2.vac-fields',
+      field('Hire date', hire, h('div.hint', 'Optional. Each vacation year starts on this date.'), errNode('hire_date')),
+      field('Vacation days per year', vacDays, h('div.hint', 'Vacation refills to this many days on each hire-date anniversary. Half days allowed.'), errNode('vacation_days_per_year'))),
     lockHint,
     badge.wrap, errNode('badge_id'),
     fill(pinWrap,
@@ -115,6 +123,8 @@ export function employeeForm(emp = null) {
   // PTO bank (P3.7): existing employees only; its changes save immediately (own requests), not with this form.
   const pto = isNew ? null : ptoSection(e);
   if (pto) body.append(pto.el);
+  const vac = isNew ? null : vacationSection(e, { onSetHireDate: () => { hire.scrollIntoView({ block: 'center' }); hire.focus(); } });
+  if (vac) body.append(vac.el);
 
   const showFieldErr = (k, msg) => { if (fieldErr[k]) { fieldErr[k].textContent = msg; fieldErr[k].hidden = false; } else setError(err, msg); };
   const clearErrs = () => { setError(err, null); Object.values(fieldErr).forEach((n) => { n.hidden = true; }); };
@@ -135,7 +145,11 @@ export function employeeForm(emp = null) {
           badge_id: badge.input.value.trim() || null,
           message: message.value.trim() || null,
           active: active.checked,
+          hire_date: hire.value || null,
+          vacation_days_per_year: vacDays.value === '' ? 0 : Number(vacDays.value),
         };
+        if (hire.validity.badInput) return showFieldErr('hire_date', 'Enter a full date, or leave it empty.');
+        if (vacDays.validity.badInput || !(data.vacation_days_per_year >= 0 && data.vacation_days_per_year <= 60)) return showFieldErr('vacation_days_per_year', VAC_DAYS_MSG);
         if (!data.first_name) return showFieldErr('first_name', 'Required.');
         if (!data.last_name) return showFieldErr('last_name', 'Required.');
         const locked = isLocked();
@@ -147,12 +161,13 @@ export function employeeForm(emp = null) {
         if (!isNew) {
           payload = {};
           for (const [k, v] of Object.entries(data)) {
-            const old = k === 'active' ? !!e.active : (e[k] ?? null);
+            const old = k === 'active' ? !!e.active : k === 'vacation_days_per_year' ? Number(e[k] ?? 0) : (e[k] ?? null);
             if (k === 'pin' || v !== old) payload[k] = v;
           }
           if (!Object.keys(payload).length) return close(null);
         } else {
-          for (const k of ['employee_code', 'badge_id', 'message']) if (payload[k] === null) delete payload[k];
+          for (const k of ['employee_code', 'badge_id', 'message', 'hire_date']) if (payload[k] === null) delete payload[k];
+          if (!payload.vacation_days_per_year) delete payload.vacation_days_per_year;
         }
         btn.disabled = true;
         try {
@@ -163,11 +178,12 @@ export function employeeForm(emp = null) {
           const map = { DUPLICATE_BADGE: 'badge_id', DUPLICATE_PIN: 'pin', INVALID_PIN: 'pin', DUPLICATE_CODE: 'employee_code' };
           if (ex instanceof ApiError && ex.code === 'EMPLOYEE_INACTIVE') setError(err, INACTIVE_MSG);
           else if (ex instanceof ApiError && map[ex.code]) showFieldErr(map[ex.code], errorText(ex));
+          else if (ex instanceof ApiError && VAC_FIELD_MSG[ex.body.field]) showFieldErr(ex.body.field, VAC_FIELD_MSG[ex.body.field]);
           else setError(err, errorText(ex));
         } finally { btn.disabled = false; }
       } },
     ],
   });
-  // Resolve truthy when only PTO changed, so the list refreshes its PTO column.
-  return m.done.then((v) => v || (pto && pto.changed() ? true : null));
+  // Resolve truthy when only PTO or vacation changed, so the list refreshes its PTO and Vacation columns.
+  return m.done.then((v) => v || ((pto && pto.changed()) || (vac && vac.changed()) ? true : null));
 }

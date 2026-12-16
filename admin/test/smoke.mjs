@@ -6,7 +6,7 @@ import { playwright, OUT, ORIGIN, problems, check, newPage, shot, settle, NOW } 
 import { payRulesChecks } from './smoke-pay.mjs'; import { startRuleChecks } from './smoke-start.mjs'; import { printChecks } from './smoke-print.mjs';
 import { holidaysChecks } from './smoke-holidays.mjs';
 import { scaleChecks } from './smoke-scale.mjs';
-import { ptoSmoke } from './smoke-pto.mjs';
+import { ptoSmoke } from './smoke-pto.mjs'; import { vacationSmoke } from './smoke-vacation.mjs';
 
 async function main() {
   await mkdir(OUT, { recursive: true });
@@ -151,9 +151,9 @@ async function main() {
     const smithTs = mock.handle('GET', '/api/admin/reports/timesheet', { start: pStart, end: pEnd }, {}).body.employees.find((e) => e.name.startsWith('Smith'));
     const sCells = await page.locator('.ts-summary tbody tr', { hasText: 'Smith' }).locator('td.num').allTextContents();
     const nW = await page.locator('.ts-summary thead th', { hasText: /^Week \d/ }).count();
-    check(!/overtime|\bOT\b|\bReg\b/i.test(viewText) && await page.locator('.ts-summary thead tr').count() === 1 && sCells.length === nW + 4
-      && sCells.at(-4) === smithTs.total.toFixed(2) && smithTs.overtime === 0, `OT off: timesheet has no overtime columns or text, Regular = worked (${sCells.at(-4)})`);
-    check(await sec.locator('.ts-week').first().locator('thead th').count() === 12 && !(await page.textContent('.ts-meta')).includes('Overtime'), `OT off: daily grid has Regular/Holiday/PTO/Paid only, no "Overtime after" meta line`);
+    check(!/overtime|\bOT\b|\bReg\b/i.test(viewText) && await page.locator('.ts-summary thead tr').count() === 1 && sCells.length === nW + 5
+      && sCells.at(-5) === smithTs.total.toFixed(2) && smithTs.overtime === 0, `OT off: timesheet has no overtime columns or text, Regular = worked (${sCells.at(-5)})`);
+    check(await sec.locator('.ts-week').first().locator('thead th').count() === 13 && !(await page.textContent('.ts-meta')).includes('Overtime'), `OT off: daily grid has Regular/Holiday/PTO/Vacation/Paid only, no "Overtime after" meta line`);
     await page.locator(`#emp-${g.employee_id}`).scrollIntoViewIfNeeded();
     await shot(page, '23-timesheet-holiday', { fullPage: false });
   }
@@ -173,8 +173,8 @@ async function main() {
     await shot(page, name);
   }
   await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
-  check((await page.textContent('.xlsx-cols')).includes('then Worked, Holiday, PTO and Total hours') && !/overtime/i.test(await page.textContent('#view'))
-    && (await page.textContent('#view')).includes('Total = Worked + Holiday + PTO') && !/csv|PTO Hours/i.test(await page.textContent('#view')), 'OT off: exports describes Worked/Holiday/PTO/Total columns, no overtime, no CSV');
+  check((await page.textContent('.xlsx-cols')).includes('then Worked, Holiday, PTO, Vacation and Total hours') && !/overtime/i.test(await page.textContent('#view'))
+    && (await page.textContent('#view')).includes('Total = Worked + Holiday + PTO + Vacation') && !/csv|PTO Hours/i.test(await page.textContent('#view')), 'OT off: exports describes Worked/Holiday/PTO/Vacation/Total columns, no overtime, no CSV');
   await page.goto(`${ORIGIN}/admin/#/settings`); await settle(page);
   // Overtime switch: off by default, threshold + overtime hints hidden; on reveals them
   const sw = 'input[name=ot_enabled]';
@@ -220,7 +220,7 @@ async function main() {
     check(hdr.includes('Overtime') && hdr.includes('Reg') && hdr.includes('OT') && await page.locator('.ts-summary thead tr').count() === 2
       && await smithRow.locator('td.ot').count() > 0 && (await page.textContent('.ts-meta')).includes('Overtime after 40 h per week'), 'OT on: timesheet shows Reg/OT per week, Overtime column and threshold');
     check(await page.locator('.ts-week thead th', { hasText: /^OT$/ }).count() > 0 && (await page.textContent('.ts-emp-total')).includes('overtime')
-      && (await page.textContent('.ts-holidays')).includes('toward overtime') && await page.locator('.ts-summary tfoot td').count() === 2 + 2 * 2 + 6, 'OT on: daily grid OT column, period total and holiday note mention overtime');
+      && (await page.textContent('.ts-holidays')).includes('toward overtime') && await page.locator('.ts-summary tfoot td').count() === 2 + 2 * 2 + 7, 'OT on: daily grid OT column, period total and holiday note mention overtime');
     await shot(page, '28-timesheets-ot-on');
     await page.emulateMedia({ media: 'print' });
     check(await page.isVisible('.ts-summary th:has-text("Overtime")') && await page.isVisible('.ts-meta:has-text("Overtime after")'), 'OT on: print layout shows overtime');
@@ -228,7 +228,7 @@ async function main() {
     await page.emulateMedia({ media: 'screen' });
   }
   await page.goto(`${ORIGIN}/admin/#/exports`); await settle(page);
-  check((await page.textContent('.xlsx-cols')).includes('then Regular, Overtime, Holiday, PTO and Total hours') && (await page.textContent('#view')).includes('Total = Regular + Overtime + Holiday + PTO'), 'OT on: exports describes Regular/Overtime columns');
+  check((await page.textContent('.xlsx-cols')).includes('then Regular, Overtime, Holiday, PTO, Vacation and Total hours') && (await page.textContent('#view')).includes('Total = Regular + Overtime + Holiday + PTO + Vacation'), 'OT on: exports describes Regular/Overtime columns');
   await page.goto(`${ORIGIN}/admin/#/holidays`); await settle(page);
   check((await page.textContent('.page-help')).includes("don't count toward overtime"), 'OT on: holidays help mentions overtime');
   // Switch off again: threshold hidden and never sent (saved value kept)
@@ -287,8 +287,8 @@ async function main() {
   await page.evaluate(() => { location.hash = '#/audit'; }); await settle(page);
   check(page.url().includes('#/login'), 'expired session → #/login');
 
-  // PTO bank (P3.7) and printing on fresh mocks
-  await ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN });
+  // PTO bank (P3.7), vacation bank and printing on fresh mocks
+  await ptoSmoke({ browser, newPage, check, shot, settle, ORIGIN }); await vacationSmoke({ browser, newPage, check, shot, settle, ORIGIN });
   await printChecks(browser); // Print summary / Print detail
 
   await browser.close();

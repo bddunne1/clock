@@ -24,7 +24,7 @@ export async function render(root) {
   periodSel.addEventListener('change', sync);
   if (periods.length) sync();
 
-  const totals = ot ? 'Regular, Overtime, Holiday, PTO and Total' : 'Worked, Holiday, PTO and Total';
+  const totals = ot ? 'Regular, Overtime, Holiday, PTO, Vacation and Total' : 'Worked, Holiday, PTO, Vacation and Total';
   root.append(
     pageHead('Export'),
     h('section.form-section.export-xlsx',
@@ -37,5 +37,5 @@ export async function render(root) {
         h('div.columns',
           h('p.small.xlsx-cols', `Columns: Employee, a column per day, then ${totals} hours. The last row is the grand total.`),
           h('p.small.muted', `Hours are paid hours, after the pay rules in Settings. Holiday hours come from the `, h('a', { href: '#/holidays' }, 'Holidays'),
-            ` page. PTO is the PTO used in the period (record it on each employee: Employees, then Edit; hours added to a PTO bank are never paid). Total = ${ot ? 'Regular + Overtime' : 'Worked'} + Holiday + PTO.`)))));
+            ` page. PTO is the PTO used in the period (record it on each employee: Employees, then Edit; hours added to a PTO bank are never paid). Vacation is the vacation taken in the period, 8 h a full day and 4 h a half day (record it on each employee too). Total = ${ot ? 'Regular + Overtime' : 'Worked'} + Holiday + PTO + Vacation.`)))));
 }

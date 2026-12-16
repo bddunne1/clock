@@ -6,7 +6,7 @@ import { readFile, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { ROOT, sleep, state, cleanup, startServer, adminsBackupLogout } from './e2e-lib.mjs';
-import { ptoSteps } from './e2e-pto.mjs';
+import { ptoSteps } from './e2e-pto.mjs'; import { vacationSteps } from './e2e-vacation.mjs';
 
 const require = createRequire(import.meta.url);
 let playwright;
@@ -205,6 +205,7 @@ async function main() {
   const ptoDay = yest >= cur.start ? yest : tomorrow; // in the current period, no punches, not the holiday
   const C = emp.Chen.id;
   await ptoSteps({ page, check, go, api, settle, shot, C, ptoDay, todayStr });
+  await vacationSteps({ page, check, go, api, settle, shot, C, ptoDay }); // 7c. vacation bank: leaves a half day (4 h) on ptoDay
 
   // 8. Timesheets (current period, pay rules applied, PTO) + Excel download via the UI; CSV routes are gone
   await go('timesheets');
@@ -231,18 +232,20 @@ async function main() {
   await shot('e2e-05-timesheets');
   const tsChen = (await api('GET', `/admin/reports/timesheet?start=${cur.start}&end=${cur.end}`)).body.employees.find((e) => e.employee_id === C);
   const r2 = (n) => Math.round(n * 100) / 100;
-  check(tsChen && tsChen.pto === 8 && tsChen.paid_total === r2(tsChen.regular + tsChen.overtime + tsChen.holiday + 8), `API timesheet: Chen pto 8, paid_total includes it (${tsChen && tsChen.paid_total})`);
+  check(tsChen && tsChen.pto === 8 && tsChen.vacation === 4 && tsChen.paid_total === r2(tsChen.regular + tsChen.overtime + tsChen.holiday + 8 + 4), `API timesheet: Chen pto 8 + vacation 4, paid_total includes them (${tsChen && tsChen.paid_total})`);
   const chenCells = await page.locator('.ts-summary tbody tr', { hasText: 'Chen' }).locator('td.num').allTextContents();
   const chenSec = page.locator(`#emp-${C}`);
-  check(chenCells.at(-2) === '8.00' && chenCells.at(-1) === tsChen.paid_total.toFixed(2) && await chenSec.locator('tr.ts-pto-row td.num', { hasText: '8.00' }).count() === 1
+  check(chenCells.at(-3) === '8.00' && chenCells.at(-1) === tsChen.paid_total.toFixed(2) && await chenSec.locator('tr.ts-pto-row td.num', { hasText: '8.00' }).count() === 1
     && (await chenSec.locator('.ts-emp-total').textContent()).includes('8.00 PTO'), `timesheet: Chen PTO 8.00 (summary, daily row, period total), paid ${chenCells.at(-1)}`);
+  check(chenCells.at(-2) === '4.00' && await chenSec.locator('tr.ts-vac-row td.num', { hasText: '4.00' }).count() === 1 && (await chenSec.locator('.ts-emp-total').textContent()).includes('4.00 vacation'),
+    'timesheet: Chen vacation 4.00 (summary Vacation column, daily Vacation row, period total)');
   const xl = await download('.page-actions >> text=Download Excel');
   check(xl && xl.name === `timesheet-${cur.start}-to-${cur.end}.xlsx` && xl.buf.subarray(0, 2).toString() === 'PK', `Download Excel saves ${xl && xl.name} (zip)`);
-  try { // backend's test-only reader: header row 4 ends Worked, Holiday, PTO, Total (OT off); PTO in the Chen row; Total includes it
+  try { // backend's test-only reader: header row 4 ends Worked, Holiday, PTO, Vacation, Total (OT off); PTO in the Chen row; Total includes it
     const X = await import(join(ROOT, 'server/test/helpers/xlsx.js')), wb = X.readXlsx(xl.buf), hdr = X.rowValues(wb.cells, 4);
     const rows = Array.from({ length: 40 }, (_, i) => X.rowValues(wb.cells, i + 5)), chenX = rows.find((r) => r[0] === 'Chen, Cara');
-    check(wb.sheet.includes('Alvarez, Ana') && hdr.slice(-4).join('|') === 'Worked|Holiday|PTO|Total', `xlsx header ends Worked, Holiday, PTO, Total (${hdr.slice(-4)})`);
-    check(chenX && chenX.at(-2) === 8 && Math.abs(chenX.at(-1) - tsChen.paid_total) < 0.005, `xlsx: Chen PTO 8, Total ${chenX && chenX.at(-1)} = paid total`);
+    check(wb.sheet.includes('Alvarez, Ana') && hdr.slice(-5).join('|') === 'Worked|Holiday|PTO|Vacation|Total', `xlsx header ends Worked, Holiday, PTO, Vacation, Total (${hdr.slice(-5)})`);
+    check(chenX && chenX.at(-3) === 8 && chenX.at(-2) === 4 && Math.abs(chenX.at(-1) - tsChen.paid_total) < 0.005, `xlsx: Chen PTO 8, Vacation 4, Total ${chenX && chenX.at(-1)} = paid total`);
   } catch (e) { console.log(`(xlsx content check skipped: ${e.message})`); }
   const xh = await head(`/api/admin/export/timesheet.xlsx?start=${cur.start}&end=${cur.end}`);
   check(xh.status === 200 && xh.type === XLSX_TYPE && xh.disp === `attachment; filename="timesheet-${cur.start}-to-${cur.end}.xlsx"`, `timesheet.xlsx: 200, xlsx type, attachment filename (${JSON.stringify(xh)})`);

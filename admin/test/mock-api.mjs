@@ -5,7 +5,7 @@ const pad = (n) => String(n).padStart(2, '0');
 const ds = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
 const pd = (s) => { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }; const addDays = (s, n) => { const d = pd(s); d.setDate(d.getDate() + n); return ds(d); };
 const at = (day, hh, mm) => { const d = pd(day); d.setHours(hh, mm, 0, 0); return d.toISOString(); };
-const r2 = (n) => Math.round(n * 100) / 100; const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } }); import { createPto } from './mock-pto.mjs'; import { START_DEFAULTS, START_KEYS, validateStart, startOfDay } from './mock-start.mjs';
+const r2 = (n) => Math.round(n * 100) / 100; const err = (status, error, message, extra = {}) => ({ status, body: { error, message, ...extra } }); import { createPto } from './mock-pto.mjs'; import { createVacation } from './mock-vacation.mjs'; import { START_DEFAULTS, START_KEYS, validateStart, startOfDay } from './mock-start.mjs';
 
 export function createMock({ needsSetup = false, loggedIn = true, now = Date.now(), today = ds(new Date(now)), otEnabled = false } = {}) {
   const shift = new Date(now) - Date.now(), clock = (ms = 0) => new Date(Date.now() + shift + ms); // `now`: fake start, keeps ticking
@@ -81,7 +81,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
   const empName = (id) => { const e = S.employees.find((x) => x.id === id); return e ? `${e.first_name} ${e.last_name}` : '?'; };
   const hours = (en) => (en.clock_out ? r2((new Date(en.clock_out) - new Date(en.clock_in)) / 3600e3) : null);
   const outEntry = (en) => ({ ...en, employee_name: empName(en.employee_id), hours: hours(en) });
-  const outEmp = (e) => ({ ...e, clocked_in: S.entries.some((x) => x.employee_id === e.id && !x.clock_out && !x.deleted), pto_balance: pto.balance(e.id) });
+  const outEmp = (e) => ({ ...e, clocked_in: S.entries.some((x) => x.employee_id === e.id && !x.clock_out && !x.deleted), pto_balance: pto.balance(e.id), ...vac.fields(e) });
   const localDate = (iso) => ds(new Date(iso));
   const live = () => S.entries.filter((e) => !e.deleted);
   const audit = (action, entity, entity_id, before, after, reason) => S.audit.unshift({ id: S.audit.length + 10, ts: clock().toISOString(), admin_id: S.me.id, action, entity, entity_id, before_json: before ? JSON.stringify(before) : null, after_json: after ? JSON.stringify(after) : null, reason: reason || null });
@@ -122,7 +122,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
   }
 
   // Holiday eligibility (docs/API.md): created on/before the date and active that day.
-  const eligible = (e, date) => localDate(e.created_at) <= date && (e.active ? true : e.deactivated_at ? localDate(e.deactivated_at) > date : false); const pto = createPto({ S, today, addDays, pd, localDate, live, eligible, audit, clock, nextId: () => S.nextId++ });
+  const eligible = (e, date) => localDate(e.created_at) <= date && (e.active ? true : e.deactivated_at ? localDate(e.deactivated_at) > date : false); const pto = createPto({ S, today, addDays, pd, localDate, live, eligible, audit, clock, nextId: () => S.nextId++ }); const vac = createVacation({ S, today, addDays, pd, localDate, live, eligible, audit, clock, nextId: () => S.nextId++ });
   function timesheet(start, end, empId) {
     // Overtime on/off (docs/API.md): off → regular = total, overtime 0, ot_threshold null.
     const ot = S.settings.ot_enabled === true, th = ot ? S.settings.ot_weekly_threshold_hours : Infinity;
@@ -132,7 +132,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
     for (const e of emps) {
       const ents = live().filter((x) => x.employee_id === e.id && localDate(x.clock_in) >= start && localDate(x.clock_in) <= end);
       const myHols = hols.filter((x) => eligible(e, x.date));
-      if (!ents.length && !myHols.length && !S.pto.some((x) => x.employee_id === e.id && x.kind === 'use' && x.date >= start && x.date <= end)) continue; // PTO use alone gets a row
+      if (!ents.length && !myHols.length && !S.pto.some((x) => x.employee_id === e.id && x.kind === 'use' && x.date >= start && x.date <= end) && !vac.usedIn(e.id, start, end)) continue; // PTO or vacation use alone gets a row
       const weeks = [], paidOuts = new Map(), paidIns = new Map();
       for (let ws = addDays(start, -((pd(start).getDay() - S.settings.week_start_day + 7) % 7)); ws <= end; ws = addDays(ws, 7)) {
         const days = Array.from({ length: 7 }, (_, i) => {
@@ -140,15 +140,15 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
           const { paidOut, paidIn, ...pay } = payDay(date, date < start || date > end ? [] : ents.filter((x) => localDate(x.clock_in) === date));
           paidOut.forEach((v, k) => paidOuts.set(k, v)); paidIn.forEach((v, k) => paidIns.set(k, v));
           const hol = myHols.find((x) => x.date === date);
-          return { date, ...pay, holiday_hours: hol ? hol.hours : 0, holiday_name: hol ? hol.name : null, pto_hours: date < start || date > end ? 0 : pto.useOn(e.id, date) };
+          return { date, ...pay, holiday_hours: hol ? hol.hours : 0, holiday_name: hol ? hol.name : null, pto_hours: date < start || date > end ? 0 : pto.useOn(e.id, date), vacation_hours: date < start || date > end ? 0 : vac.hoursOn(e.id, date) };
         });
         const total = r2(days.reduce((s, d) => s + d.hours, 0));
         const holiday = r2(days.reduce((s, d) => s + d.holiday_hours, 0));
-        weeks.push({ week_start: ws, regular: Math.min(total, th), overtime: r2(Math.max(0, total - th)), holiday, pto: r2(days.reduce((s, d) => s + d.pto_hours, 0)), total, days });
+        weeks.push({ week_start: ws, regular: Math.min(total, th), overtime: r2(Math.max(0, total - th)), holiday, pto: r2(days.reduce((s, d) => s + d.pto_hours, 0)), vacation: r2(days.reduce((s, d) => s + d.vacation_hours, 0)), total, days });
       }
       const sum = (k) => r2(weeks.reduce((s, w) => s + w[k], 0));
       list.push({ employee_id: e.id, employee_code: e.employee_code, name: `${e.last_name}, ${e.first_name}`, weeks, regular: sum('regular'), overtime: sum('overtime'), total: sum('total'),
-        holiday: sum('holiday'), pto: sum('pto'), paid_total: r2(sum('total') + sum('holiday') + sum('pto')),
+        holiday: sum('holiday'), pto: sum('pto'), vacation: sum('vacation'), paid_total: r2(sum('total') + sum('holiday') + sum('pto') + sum('vacation')),
         entries: ents.map((x) => ({ ...outEntry(x), paid_clock_in: paidIns.get(x.id) || x.clock_in, paid_clock_out: x.clock_out ? paidOuts.get(x.id) || x.clock_out : null })), open_entries: ents.filter((x) => !x.clock_out).length, flagged_entries: ents.filter((x) => x.flagged).length });
     }
     list.sort((a, b) => a.name.localeCompare(b.name));
@@ -168,7 +168,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
       S.loggedIn = true; return { body: { admin: S.me } };
     }
     if (path.startsWith('/api/admin/') && !S.loggedIn) return err(401, 'UNAUTHENTICATED', 'Not logged in');
-    const ptoRes = pto.handle(method, path, q, body); if (ptoRes) return ptoRes; // PTO bank routes (mock-pto.mjs)
+    const ptoRes = pto.handle(method, path, q, body) || vac.handle(method, path, q, body); if (ptoRes) return ptoRes; // PTO + vacation routes (mock-pto.mjs, mock-vacation.mjs)
     if (path === '/api/admin/logout') { S.loggedIn = false; return { status: 204 }; } else if (path === '/api/admin/me') return { body: { admin: S.me } };
     if (path === '/api/admin/dashboard') {
       const open = live().filter((x) => !x.clock_out);

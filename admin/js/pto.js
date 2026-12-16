@@ -36,7 +36,7 @@ function ptoForm(emp, kind, entry = null) {
     ? h('input', { type: 'number', name: 'hours', id: 'pto-hours', min: 0.25, max: 24, step: 0.25, value: entry ? entry.hours : 8 })
     : h('input', { type: 'text', name: 'hours', id: 'pto-hours', inputmode: 'decimal', autocomplete: 'off', placeholder: '+80 or −16', value: entry ? fmtPto(entry.hours, { sign: true }) : '' });
   const note = h('input', { type: 'text', name: 'note', id: 'pto-note', maxlength: NOTE_MAX, autocomplete: 'off', value: entry?.note || '',
-    placeholder: isUse ? 'Optional. For example: vacation, doctor' : 'Optional. For example: 2027 annual grant' });
+    placeholder: isUse ? 'Optional. For example: doctor, sick day' : 'Optional. For example: 2027 annual grant' });
   const err = h('div.alert.alert-error', { hidden: true, role: 'alert' });
   const warnBox = h('div.alert.alert-warn.pto-warnings', { hidden: true, role: 'alert' });
   const errs = {};

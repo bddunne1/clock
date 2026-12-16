@@ -32,7 +32,7 @@ export async function adjRowChecks(page, mock, sec, g) {
     && !(await row.locator('.ts-adj').first().isVisible()), `collapsed summary incl. missed punch in warning style (${norm(await row.locator('.ts-adj-sum').textContent())})`);
   const rowH = (await row.boundingBox()).height;
   check(rowH < 40, `collapsed row is one compact line (${rowH}px)`);
-  check(await gridSpans(sec), 'collapsed: every week row spans the header columns (OT off, tail 4)');
+  check(await gridSpans(sec), 'collapsed: every week row spans the header columns (OT off, tail 5)');
   await row.scrollIntoViewIfNeeded();
   await shot(page, '40-timesheet-pay-rules-collapsed', { fullPage: false });
 
@@ -75,12 +75,12 @@ export async function adjRowChecks(page, mock, sec, g) {
   await shot(page, '42-timesheet-pay-rules-1024', { fullPage: false });
   await page.setViewportSize({ width: 1366, height: 900 });
 
-  // Overtime on: tail is 5 columns; spans still line up open and closed
+  // Overtime on: tail is 6 columns (Regular, OT, Holiday, PTO, Vacation, Paid); spans still line up open and closed
   mock.S.settings.ot_enabled = true;
   await page.reload(); await settle(page);
   const okOpen = await gridSpans(sec);
   await page.click('.ts-adj-all');
-  check(okOpen && await gridSpans(sec) && await row.locator('.ts-adj-sum').getAttribute('colspan') === '12', 'OT on: pay rules row spans match (tail 5), open and closed');
+  check(okOpen && await gridSpans(sec) && await row.locator('.ts-adj-sum').getAttribute('colspan') === '13', 'OT on: pay rules row spans match (tail 6), open and closed');
   check(await page.evaluate((k) => localStorage.getItem(k), KEY) === '0', `global toggle off saves ${KEY}=0`);
   mock.S.settings.ot_enabled = false;
   await page.reload(); await settle(page);

@@ -41,7 +41,7 @@ function expected(rep) {
   const ot = rep.ot_enabled === true;
   const body = rep.employees.map((e) => {
     const by = new Map(e.weeks.flatMap((w) => w.days).map((d) => [d.date, d.hours]));
-    const tot = ot ? [e.regular, e.overtime, e.holiday, e.pto, e.paid_total] : [e.total, e.holiday, e.pto, e.paid_total];
+    const tot = ot ? [e.regular, e.overtime, e.holiday, e.pto, e.vacation, e.paid_total] : [e.total, e.holiday, e.pto, e.vacation, e.paid_total];
     return [e.name, ...dates.map((d) => (by.get(d) ? fmt(by.get(d)) : '')), ...tot.map(fmt)];
   });
   const foot = ['Total', ...body[0].slice(1).map((_, i) => fmt(Math.round(body.reduce((s, r) => s + (Number(r[i + 1]) || 0), 0) * 100) / 100))];
@@ -69,8 +69,8 @@ export async function printChecks(browser) {
     'print summary: only the summary sheet is visible');
   const rep = mock.handle('GET', '/api/admin/reports/timesheet', { start, end }, {}).body;
   const want = expected(rep), got = await sheet(page);
-  check(JSON.stringify(got.head.slice(-4)) === '["Worked","Holiday","PTO","Total"]' && !got.head.includes('Overtime') && got.head.length === 1 + want.dates.length + 4,
-    `summary columns (OT off): Employee, ${want.dates.length} dates, Worked, Holiday, PTO, Total (${got.head.slice(-4)})`);
+  check(JSON.stringify(got.head.slice(-5)) === '["Worked","Holiday","PTO","Vacation","Total"]' && !got.head.includes('Overtime') && got.head.length === 1 + want.dates.length + 5,
+    `summary columns (OT off): Employee, ${want.dates.length} dates, Worked, Holiday, PTO, Vacation, Total (${got.head.slice(-5)})`);
   check(JSON.stringify(got.body) === JSON.stringify(want.body), `summary rows match the timesheet per-day hours and totals (${got.body.length} employees)`);
   check(JSON.stringify(got.foot) === JSON.stringify(want.foot), `summary Total row sums every column (${got.foot.slice(-4)})`);
   const hol = rep.holidays.find((x) => x.date >= start && x.date <= end);
@@ -164,8 +164,8 @@ export async function printChecks(browser) {
   await page.selectOption('select[name=period]', { index: 1 }); await settle(page);
   await sumBtn.click(); await settle(page); await page.emulateMedia({ media: 'print' });
   const repOt = mock.handle('GET', '/api/admin/reports/timesheet', { start, end }, {}).body, wOt = expected(repOt), gOt = await sheet(page);
-  check(JSON.stringify(gOt.head.slice(-5)) === '["Regular","Overtime","Holiday","PTO","Total"]' && JSON.stringify(gOt.body) === JSON.stringify(wOt.body)
-    && JSON.stringify(gOt.foot) === JSON.stringify(wOt.foot) && repOt.employees.some((e) => e.overtime > 0), 'OT on: summary has Regular, Overtime, Holiday, PTO, Total matching the report');
+  check(JSON.stringify(gOt.head.slice(-6)) === '["Regular","Overtime","Holiday","PTO","Vacation","Total"]' && JSON.stringify(gOt.body) === JSON.stringify(wOt.body)
+    && JSON.stringify(gOt.foot) === JSON.stringify(wOt.foot) && repOt.employees.some((e) => e.overtime > 0), 'OT on: summary has Regular, Overtime, Holiday, PTO, Vacation, Total matching the report');
   await page.emulateMedia({ media: 'screen' });
   await ctx.close();
 

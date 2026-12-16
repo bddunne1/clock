@@ -33,7 +33,7 @@
   .ts-emp-head { margin-bottom: 2px; gap: 0 8px; } .ts-emp-head h2 { font-size: 11pt; line-height: 1.2; }
   .ts-emp-head { break-after: avoid; page-break-after: avoid; }
   .ts-emp-lead, .ts-week { break-inside: avoid; page-break-inside: avoid; }
-  .ts-week thead th:nth-child(n+2):nth-child(-n+8) { width: 10.5%; } .ts-week th:first-child { width: 1%; } /* days get the room the pay rules lines need */
+  .ts-week thead th:nth-child(n+2):nth-child(-n+8) { width: 9.5%; } .ts-week thead th:nth-child(n+9) { width: 5.5%; } .ts-week th:first-child { width: 1%; } /* days get the room the pay rules lines need */
   .ts-adj-row td { padding-bottom: 2px; } .table td.ts-adj-day { padding: 0 2px 2px; } .ts-adj, .ts-adj-net { line-height: 1.2; } .ts-adj + .ts-adj { margin-top: 2px; }
   .ts-week, .ts-punches { margin-bottom: 3px; } .ts-punches tr { break-inside: avoid; }
   .ts-emp-total { margin-top: 0; font-size: 8.5pt; break-inside: avoid; break-before: avoid; page-break-before: avoid; }

@@ -20,7 +20,7 @@ export function printAs(mode) {
 
 /**
  * Summary sheet for a timesheet response (all employees in it): employee rows × one column per date (paid worked
- * hours, blank when 0; holiday name under the date), then Worked | Regular, Overtime, then Holiday, PTO, Total
+ * hours, blank when 0; holiday name under the date), then Worked | Regular, Overtime, then Holiday, PTO, Vacation, Total
  * (= paid_total), and a Total row that sums every column. Same content as GET /export/timesheet.xlsx.
  */
 export function summarySheet(data, company) {
@@ -28,13 +28,13 @@ export function summarySheet(data, company) {
   for (let d = data.start; d <= data.end; d = addDays(d, 1)) dates.push(d);
   const hol = new Map((data.holidays || []).map((x) => [x.date, x]));
   const ot = data.ot_enabled === true;
-  const totalNames = ot ? ['Regular', 'Overtime', 'Holiday', 'PTO', 'Total'] : ['Worked', 'Holiday', 'PTO', 'Total'];
+  const totalNames = ot ? ['Regular', 'Overtime', 'Holiday', 'PTO', 'Vacation', 'Total'] : ['Worked', 'Holiday', 'PTO', 'Vacation', 'Total'];
   const rows = (data.employees || []).map((e) => {
     const byDate = new Map(e.weeks.flatMap((w) => w.days).map((d) => [d.date, Number(d.hours) || 0]));
-    const holiday = Number(e.holiday) || 0, pto = Number(e.pto) || 0;
-    const paid = e.paid_total ?? r2((Number(e.total) || 0) + holiday + pto);
+    const holiday = Number(e.holiday) || 0, pto = Number(e.pto) || 0, vacation = Number(e.vacation) || 0;
+    const paid = e.paid_total ?? r2((Number(e.total) || 0) + holiday + pto + vacation);
     return { name: e.name, days: dates.map((d) => byDate.get(d) || 0),
-      totals: ot ? [e.regular, e.overtime, holiday, pto, paid] : [e.total, holiday, pto, paid].map(Number) };
+      totals: ot ? [e.regular, e.overtime, holiday, pto, vacation, paid] : [e.total, holiday, pto, vacation, paid].map(Number) };
   });
   const sumCol = (get) => r2(rows.reduce((s, r) => s + (Number(get(r)) || 0), 0));
   const dayCell = (n) => h('td.num', n ? fmtHours(n) : '');
