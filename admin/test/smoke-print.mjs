@@ -1,9 +1,21 @@
-// Timesheet printing: "Print summary" (one landscape page, Excel numbers) vs "Print detail" (one employee per page).
+// Timesheet printing: "Print summary" (one landscape page, Excel numbers) vs "Print detail" (employees one after another, no signatures).
 // Fresh mock pages; window.print is stubbed to record the body class at print time. PDFs use preferCSSPageSize like Electron.
 import { join } from 'node:path';
 import { ORIGIN, OUT, check, newPage, shot, settle } from './smoke-lib.mjs';
 
 const pdfPages = (buf) => (buf.toString('latin1').match(/\/Type\s*\/Page(?![s\w])/g) || []).length;
+/** Link annotation URI → 0-based page index (Skia PDFs: plain objects, one /Annots array per page). */
+function linkPages(buf) {
+  const txt = buf.toString('latin1'), objs = new Map();
+  for (const m of txt.matchAll(/(\d+) 0 obj([\s\S]*?)endobj/g)) objs.set(m[1], m[2]);
+  const at = new Map();
+  [...objs.values()].filter((o) => /\/Type\s*\/Page(?![s\w])/.test(o)).forEach((o, pi) => {
+    let refs = (o.match(/\/Annots\s*\[([^\]]*)\]/) || [])[1];
+    const ind = !refs && o.match(/\/Annots\s+(\d+) 0 R/); if (ind) refs = (objs.get(ind[1]) || '').replace(/[[\]]/g, '');
+    for (const r of (refs || '').matchAll(/(\d+) 0 R/g)) { const u = (objs.get(r[1]) || '').match(/\/URI\s*\(https:\/\/mark\.test\/([^)]*)\)/); if (u) at.set(u[1], pi); }
+  });
+  return at;
+}
 const landscape = (buf) => /\/MediaBox\s*\[\s*0 0 792 612\s*\]/.test(buf.toString('latin1'));
 const stubPrint = () => { window.__prints = []; window.print = () => { window.__prints.push(document.body.className); }; };
 const lastPrint = (page) => page.evaluate(() => window.__prints.at(-1) || '');
@@ -93,19 +105,49 @@ export async function printChecks(browser) {
   const nEmp = await page.locator('.ts-emp').count();
   const brk = await page.$$eval('.ts-emp', (els) => els.map((e) => getComputedStyle(e).breakBefore));
   const headAvoid = await page.$eval('.ts-emp-head', (e) => getComputedStyle(e).breakAfter);
+  const inside = await page.$$eval('.ts-emp-lead, .ts-week', (els) => els.map((e) => getComputedStyle(e).breakInside));
   check(!(await page.isVisible('.ts-print-summary-box')) && !(await page.isVisible('.ts-summary-wrap')) && await page.isVisible('.ts-header') && nEmp === rep.employees.length,
     `print detail: header + ${nEmp} employee sections, no summary sheet/table`);
-  check(brk[0] === 'auto' && brk.slice(1).every((b) => b === 'page') && headAvoid === 'avoid', `detail: each employee after the first starts a new page, header kept with its table (${brk.slice(0, 3)}, ${headAvoid})`);
+  check(brk.every((b) => b === 'auto') && headAvoid === 'avoid' && inside.every((b) => b === 'avoid')
+    && await page.locator('.ts-emp-lead').count() === nEmp && await page.locator('.ts-emp-lead > .ts-emp-head + table.ts-week').count() === nEmp,
+    `detail: no forced page break between employees (${[...new Set(brk)]}), name header kept with its first week, week tables kept whole`);
+  const viewTxt = (await page.innerText('#view')).toLowerCase();
+  check(await page.locator('.signatures, .sig, .sig-line').count() === 0 && !viewTxt.includes('signature'), 'detail print: no employee/manager signature lines');
+  const hdr = await page.evaluate(() => ({ n: document.querySelectorAll('.ts-header').length, empRange: document.querySelectorAll('.ts-emp-head .print-only').length,
+    rulesInMeta: !!document.querySelector('.ts-meta .ts-rules'), rulesW: document.querySelector('.ts-rules')?.getBoundingClientRect().width || 0,
+    headW: document.querySelector('.ts-header').getBoundingClientRect().width, td: parseFloat(getComputedStyle(document.querySelector('.ts-week td.num')).fontSize) }));
+  check(hdr.n === 1 && hdr.empRange === 0 && !hdr.rulesInMeta && hdr.rulesW >= 0.9 * hdr.headW && hdr.td >= 11.3,
+    `detail: one page header, rules line full width under the title, body text ≥ 8.5pt (${JSON.stringify(hdr)})`);
   const davis = page.locator(`#emp-${rep.employees.find((e) => e.name.startsWith('Davis')).employee_id}`);
   const keep = [await davis.locator('.ts-adj.adj-late').first().isVisible(), (await davis.locator('.ts-adj.adj-late').first().textContent()).replace(/\s/g, ' '),
-    await page.locator('.ts-adj.adj-missed').first().isVisible(), await davis.locator('.sig-line').first().isVisible()];
-  check(keep[0] && /^Late in 8:35 AM → paid 8:45 AM/.test(keep[1]) && keep[2] && keep[3], `detail print keeps pay rules lines (late start, missed punch, AM/PM) and signatures (${keep})`);
+    await page.locator('.ts-adj.adj-missed').first().isVisible(), await page.isVisible('.ts-hol-row'), await page.isVisible('.ts-emp-total')];
+  check(keep[0] && /^Late in 8:35 AM → paid 8:45 AM/.test(keep[1]) && keep.slice(2).every(Boolean), `detail print keeps pay rules lines (late start, missed punch, AM/PM), holiday row, period total (${keep})`);
   await davis.scrollIntoViewIfNeeded();
   await shot(page, '41-print-detail');
+  // Link marks (invisible) at each week table's top + bottom and each name: the PDF's link annotations say which page each landed on
+  const marks = await page.evaluate(() => {
+    const mark = (el, id) => el.append(Object.assign(document.createElement('a'), { href: `https://mark.test/${id}`, textContent: '.', className: 'pdf-mark',
+      style: 'font-size:1px!important;color:transparent!important;text-decoration:none' }));
+    const ids = [];
+    document.querySelectorAll('.ts-emp').forEach((sec, i) => {
+      mark(sec.querySelector('h2'), `e${i}`);
+      sec.querySelectorAll('.ts-week').forEach((t, j) => { mark(t.tHead.rows[0].cells[0], `w${i}-${j}-top`); mark([...t.tBodies[0].rows].at(-1).cells[0], `w${i}-${j}-bot`); ids.push(`w${i}-${j}`); });
+    });
+    return ids;
+  });
   const detPdf = await page.pdf({ path: join(OUT, 'timesheet-detail.pdf'), preferCSSPageSize: true });
-  check(pdfPages(detPdf) >= nEmp, `detail PDF: at least one page per employee (${pdfPages(detPdf)} pages, ${nEmp} employees)`);
+  await page.evaluate(() => document.querySelectorAll('.pdf-mark').forEach((a) => a.remove()));
+  const at = linkPages(detPdf), nDet = pdfPages(detPdf);
+  const split = marks.filter((id) => at.get(`${id}-top`) === undefined || at.get(`${id}-top`) !== at.get(`${id}-bot`));
+  const orphan = [...Array(nEmp).keys()].filter((i) => at.get(`e${i}`) === undefined || at.get(`e${i}`) !== at.get(`w${i}-0-top`));
+  check(nDet <= Math.ceil(nEmp / 2) && new Set(at.values()).size === nDet, `detail PDF: employees flow one after another, ${nDet} pages for ${nEmp} employees (was ${nEmp})`);
+  check(marks.length >= nEmp && split.length === 0 && orphan.length === 0, `detail PDF: none of ${marks.length} week tables split across pages, every name on the page of its first week (split ${split}, orphan ${orphan})`);
   await page.emulateMedia({ media: 'screen' });
-  await page.click('button.ts-adj-all');
+  await page.click('button.ts-adj-all'); // pay rules rows back to one summary line each (the default)
+  await page.emulateMedia({ media: 'print' });
+  const nShort = pdfPages(await page.pdf({ path: join(OUT, 'timesheet-detail-short.pdf'), preferCSSPageSize: true }));
+  check(nShort <= Math.ceil(nEmp / 3), `detail PDF with pay rules collapsed: ${nShort} pages for ${nEmp} employees`);
+  await page.emulateMedia({ media: 'screen' });
   // Detail with an Employee filter: just that employee
   await page.selectOption('select[name=employee_id]', String(garcia.employee_id)); await settle(page);
   await detBtn.click(); await page.emulateMedia({ media: 'print' });

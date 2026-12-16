@@ -220,7 +220,7 @@ dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; min-width: 0; 
 .ts-adj-toggle:hover { color: var(--text); background: var(--panel-2); } .ts-adj-toggle .chev { display: inline-block; } .ts-adj-row.open .chev { transform: rotate(90deg); }
 .ts-adj, .ts-adj-net { font-size: 12px; line-height: 1.3; color: var(--muted); white-space: normal; } .ts-adj-sum { color: var(--muted); font-size: var(--fs-1); line-height: 1.3; white-space: normal; } .ts-adj + .ts-adj { margin-top: 4px; }
 .ts-adj.adj-missed, .ts-adj-sum .adj-missed, .ts-adj-row.has-missed .ts-adj-toggle { color: var(--out); font-weight: 600; } .ts-adj.adj-pay { color: var(--text); } .table td.ts-adj-net { text-align: right; } .table td.ts-adj-day { padding-left: 6px; padding-right: 6px; }
-.ts-paid { color: var(--muted); font-size: var(--fs-1); white-space: nowrap; } .ts-rules { max-width: 60ch; margin-left: auto; } .ts-adj.adj-late, .ts-paid.late, .ts-adj-sum .adj-late { color: var(--out); font-weight: 600; } /* late = docked */
+.ts-paid { color: var(--muted); font-size: var(--fs-1); white-space: nowrap; } .ts-rules { margin: calc(-1 * var(--space-2)) 0 var(--space-4); color: var(--muted); font-size: var(--fs-1); max-width: 120ch; } .ts-adj.adj-late, .ts-paid.late, .ts-adj-sum .adj-late { color: var(--out); font-weight: 600; } /* late = docked */
 /* Holidays (P3.6): quiet, no state color; a name under the date and a thin top rule on the day */
 .ts-holidays { margin: 0 0 var(--space-4); font-size: var(--fs-1); max-width: 90ch; overflow-wrap: anywhere; }
 .ts-week th.hol { box-shadow: inset 0 2px 0 var(--text); color: var(--text); }
@@ -230,8 +230,6 @@ dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; min-width: 0; 
 .pto-head h3 { font-size: var(--fs-2); color: var(--muted); font-weight: 600; } .pto-head .btn-row { margin-top: 0; } .pto-balance { font: 700 var(--fs-5)/1.1 var(--font-display); font-variant-numeric: tabular-nums; } .pto-balance .muted { font: 400 var(--fs-2) var(--font-body); }
 .pto-list .table td.msg .clamp { max-width: 200px; } .pto-list .table tr.empty td { padding: var(--space-4) var(--space-3); } .pto-warnings ul { margin: var(--space-2) 0 0; padding-left: 1.2em; } .pto-warnings .btn-row { margin-top: var(--space-3); }
 .page-help { max-width: 72ch; margin: calc(-1 * var(--space-2)) 0 var(--space-4); } .deactivated-at { margin-top: var(--space-1); }
-.signatures { display: flex; gap: 40px; margin-top: 28px; }
-.sig { flex: 1; font-size: 12px; } .sig-line { border-bottom: 1px solid #000; height: 28px; margin-bottom: 4px; }
 @media (max-width: 1180px) {
   :root { --side-w: 192px; }
   .view { padding: var(--space-5) var(--space-5) var(--space-7); }
@@ -276,7 +274,6 @@ dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; min-width: 0; 
   body:not(.public) .app { display: block; }
   .no-print, .sidebar, .toasts, .modal-backdrop { display: none !important; }
   .print-only { display: block !important; }
-  .signatures.print-only { display: flex !important; }
   .view { padding: 0; max-width: none; }
   .ts-title { display: block; font: 700 22px/1.1 var(--font-body); } .ts-range { font: 600 14px/1.3 var(--font-body); } .ts-header { margin: 0 0 10px; }
   .table-wrap { overflow: visible; }
@@ -286,13 +283,11 @@ dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; min-width: 0; 
   .table tfoot td { border-top: 2px solid #000; }
   .table tr.flagged td:first-child { box-shadow: none !important; }
   .ts-week, .ts-punches { border: 1px solid #999; }
-  .ts-emp { border-top: 0; padding-top: 0; margin-top: 0; break-before: page; page-break-before: always; }
-  .ts-week, .ts-emp-total, .signatures { break-inside: avoid; }
   .ts-week th.outside, .ts-week td.zero { color: #888 !important; }
   .ts-week th.hol { box-shadow: inset 0 2px 0 #000 !important; }
   .ts-hol-name { font-size: 10px; -webkit-line-clamp: unset; display: block; }
   .alert { border: 1px solid #999; border-left: 3px solid #000; }
-  .sig { color: #444 !important; } .sig-line { border-bottom: 1px solid #000; } .ts-adj, .ts-adj-sum, .ts-adj-net, .ts-paid { font-size: 9px; color: #444 !important; }
+  .ts-adj, .ts-adj-sum, .ts-adj-net, .ts-paid { font-size: 9px; color: #444 !important; }
   .ts-adj-toggle { margin: 0; padding: 0; font-size: 9px; } .ts-adj-toggle .chev { display: none; } .ts-adj-row td { padding-top: 0; padding-bottom: 3px; }
   a { text-decoration: none; }
   .clamp { display: block; -webkit-line-clamp: unset; max-width: none; }

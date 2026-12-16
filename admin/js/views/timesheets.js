@@ -58,8 +58,8 @@ export async function render(root) {
     fill(summaryBox, summarySheet(data, (state.settings && state.settings.company_name) || 'PunchClock'));
     printAs('summary');
   }) }, 'Print summary');
-  const printDet = h('button.btn.btn-ghost', { type: 'button', title: 'One page per employee, as shown below: daily breakdown, pay rules, punches if shown, and signature lines. '
-    + 'Follows the Employee filter and the check boxes.', onclick: () => printAs('detail') }, 'Print detail');
+  const printDet = h('button.btn.btn-ghost', { type: 'button', title: 'Each employee as shown below (daily breakdown, pay rules, punches if shown), one after another; '
+    + 'a new page only when the current one is full. Follows the Employee filter and the check boxes.', onclick: () => printAs('detail') }, 'Print detail');
   window.addEventListener('hashchange', clearPrintMode, { once: true });
   const adjAll = h('button.btn.btn-ghost.btn-small.ts-adj-all', { type: 'button', onclick: () => {
     const v = !adjOpen();
@@ -121,7 +121,8 @@ function report(data, opt) {
 
   const head = h('div.ts-header',
     h('div', h('div.ts-company', company), h('h1.ts-title', 'Timesheet'), h('div.ts-range', fmtRange(data.start, data.end))),
-    h('div.ts-meta', ot ? h('div', `Overtime after ${data.ot_threshold} h per week`) : null, rules ? h('div.ts-rules', rules) : null, h('div', `Printed ${fmtDateTime(new Date().toISOString())}`)));
+    h('div.ts-meta', ot ? h('div', `Overtime after ${data.ot_threshold} h per week`) : null, h('div', `Printed ${fmtDateTime(new Date().toISOString())}`)));
+  const rulesEl = rules ? h('p.ts-rules', rules) : null; // full width under the title (screen and print)
   const holLine = holidays.length ? h('p.ts-holidays', h('strong', `Paid holiday${holidays.length === 1 ? '' : 's'}: `),
     holidays.map((x, i) => [i ? '; ' : '', `${fmtDate(x.date)} ${x.name} (${fmtHours(x.hours)} h)`]),
     h('span.muted', ot ? '. Holiday and PTO hours are paid but don\u2019t count toward overtime.' : '.')) : null;
@@ -154,7 +155,7 @@ function report(data, opt) {
       h('td.num', fmtHours(emps.reduce((s, e) => s + ptoHours(e), 0))), h('td.num.strong', fmtHours(emps.reduce((s, e) => s + paidTotal(e), 0))), h('td.no-print.opt', ''))) : null));
 
   const details = opt.days || opt.punches ? emps.map((e) => employeeDetail(e, data, { ...opt, ot })) : [];
-  return [head, holLine, warn, h('section.ts-summary-wrap', summary), ...details];
+  return [head, rulesEl, holLine, warn, h('section.ts-summary-wrap', summary), ...details];
 }
 
 // "Pay rules" row: collapsed = toggle + one summary line (missed punches and late days always visible); open = each adjustment per day.
@@ -211,13 +212,12 @@ function employeeDetail(e, data, opt) {
       h('td.num', fmtHours(p.hours)),
       h('td.small', [p.auto_closed ? 'Auto clock-out' : '', p.flagged ? `Flagged: ${p.flag_reason || 'needs review'}` : '', p.in_source === 'admin' || p.out_source === 'admin' ? 'Edited by admin' : ''].filter(Boolean).join('; '))))
       : h('tr.empty', h('td', { colspan: 5 }, 'No punches.')))) : null;
+  // Print: sections flow one after another (no page per employee); the name header stays with the first week table (.ts-emp-lead).
+  const head = h('div.ts-emp-head', h('h2', e.name), h('span.muted', e.employee_code ? `Code ${e.employee_code}` : ''));
+  const lead = opt.days && weeks.length ? h('div.ts-emp-lead', head, weeks[0]) : head;
   return h('section.ts-emp', { id: `emp-${e.employee_id}` },
-    h('div.ts-emp-head', h('h2', e.name), h('span.muted', e.employee_code ? `Code ${e.employee_code}` : ''), h('span.print-only.small', fmtRange(data.start, data.end))),
-    opt.days ? weeks : null,
+    lead, opt.days ? weeks.slice(1) : null,
     punches,
     h('div.ts-emp-total', `Period total: ${fmtHours(e.regular)} regular + ${opt.ot ? `${fmtHours(e.overtime)} overtime + ` : ''}${fmtHours(holHours(e))} holiday + ${fmtHours(ptoHours(e))} PTO = `,
-      h('strong', `${fmtHours(paidTotal(e))} paid hours`), h('span.ts-worked', ` (${fmtHours(e.total)} worked)`)),
-    h('div.signatures.print-only',
-      h('div.sig', h('div.sig-line'), 'Employee signature / date'),
-      h('div.sig', h('div.sig-line'), 'Manager signature / date')));
+      h('strong', `${fmtHours(paidTotal(e))} paid hours`), h('span.ts-worked', ` (${fmtHours(e.total)} worked)`)));
 }
