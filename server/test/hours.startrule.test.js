@@ -86,11 +86,20 @@ test('switch off (or rules without the start keys) = no change', () => {
   assert.equal(applyPayRules([e], null).started.size, 0); // raw hours
 });
 
-test('W = 0: no late window (8:31 and 8:35 unchanged); 8:30:30 still → 8:30', () => {
+test('W = 0 or P = 0: no late band (paid as punched); 8:30:30 still → 8:30', () => {
   const rules = { ...RULES, late_window_minutes: 0 };
   assert.equal(day([E(M(8, 31), M(12, 0))], '2026-11-30', rules).clock_in_rounded, null);
   assert.equal(day([E(M(8, 35), M(12, 0))], '2026-11-30', rules).clock_in_rounded, null);
   assert.equal(day([E(M(8, 30, 30), M(12, 0))], '2026-11-30', rules).clock_in_rounded.to, M(8, 30));
+  // P = 0: no late band either — paid as punched, seconds kept
+  const p0 = { ...RULES, late_penalty_minutes: 0 };
+  for (const t of [[8, 35, 20], [8, 31, 0], [8, 40, 59]]) {
+    const e = E(M(...t), M(12, 0));
+    const d = day([e], '2026-11-30', p0);
+    assert.deepEqual([d.clock_in_rounded, d.paidIn.get(e), d.hours], [null, e.clock_in, d.punched_hours], t.join(':'));
+  }
+  assert.equal(day([E(M(8, 20), M(12, 0))], '2026-11-30', p0).clock_in_rounded.kind, 'open'); // other bands unaffected
+  assert.equal(day([E(M(7, 45), M(12, 0))], '2026-11-30', p0).clock_in_rounded.kind, 'early');
   // Custom P: 8:35 → 9:05
   assert.equal(day([E(M(8, 35), M(12, 0))], '2026-11-30', { ...RULES, late_penalty_minutes: 30 }).clock_in_rounded.to, M(9, 5));
 });

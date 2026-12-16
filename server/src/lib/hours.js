@@ -46,7 +46,7 @@ const addTo = (map, k, v) => map.set(k, (map.get(k) || 0) + v);
 /**
  * Rule 0 for the day's first entry: { to: Date, kind } when the paid clock-in differs from the punch,
  * else null. Compares the clock-in truncated to the minute (m): m < E → E (early); E ≤ m ≤ E + G →
- * unchanged; ≤ O → O (open); ≤ O + W → m + P (late); later unchanged. Never later than the entry's
+ * unchanged; ≤ O → O (open); ≤ O + W → m + P (late; no late band when W or P is 0); later unchanged. Never later than the entry's
  * clock-out. Off unless rules.start_rule_enabled === true.
  */
 function startOfDayTarget(date, entry, rules) {
@@ -62,7 +62,7 @@ function startOfDayTarget(date, entry, rules) {
   if (m < early) [to, kind] = [early, 'early'];
   else if (m <= graceEnd) return null; // grace band: paid as punched
   else if (m <= open) [to, kind] = [open, 'open'];
-  else if (m <= lateEnd) [to, kind] = [new Date(m.getTime() + rules.late_penalty_minutes * MINUTE_MS), 'late'];
+  else if (m <= lateEnd && rules.late_penalty_minutes > 0) [to, kind] = [new Date(m.getTime() + rules.late_penalty_minutes * MINUTE_MS), 'late'];
   else return null;
   if (entry.clock_out && to > new Date(entry.clock_out)) to = new Date(entry.clock_out); // counts 0
   return to.getTime() === inAt.getTime() ? null : { to, kind };
