@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { ORIGIN, OUT, check, shot, settle } from './smoke-lib.mjs';
 import { adjRowChecks } from './smoke-adj.mjs';
 
-const RULES = 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 docked 10 min · Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri';
+const RULES = 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri';
 const lastPatch = (mock) => mock.S.calls.filter((c) => c.method === 'PATCH' && c.path === '/api/admin/settings').pop();
 
 export async function payRulesChecks(page, mock) {

@@ -1,6 +1,6 @@
 // Timesheets: pay period → per employee per week regular/OT, daily breakdown, printable.
 // Overtime off (`ot_enabled: false`, docs/API.md): no OT columns/labels anywhere; Regular = worked hours.
-// Pay rules: day `hours` are paid hours; a collapsible "Pay rules" row per week explains first clock-in rounding (late = docked),
+// Pay rules: day `hours` are paid hours; a collapsible "Pay rules" row per week explains first clock-in rounding (late = paid from the end of the late window),
 // closing-time snaps (missed punches in the warning color), lunch deductions and punched → paid hours. Open/closed for all rows is kept in localStorage.
 import { get, exportUrl, errorText } from '../api.js';
 import { h, fill, pageHead, toast, select, badge, downloadLink, nameCell, clip, busy } from '../ui.js';

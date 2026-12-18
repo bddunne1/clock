@@ -222,7 +222,7 @@ async function main() {
   const benTs = page.locator('.ts-summary tbody tr', { hasText: 'Brown' });
   check(!(await benTs.count()) || !(await benTs.locator('td.num').allTextContents()).includes('7.50'), 'employee deactivated on the holiday is not paid for it');
   check((await view()).includes('still in'), 'timesheet notes open entries (still in)');
-  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 docked 10 min · Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri', `rules line from data.rules (${await page.textContent('.ts-rules')})`);
+  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri', `rules line from data.rules (${await page.textContent('.ts-rules')})`);
   if (inCur) {
     const notes = (await page.locator(`#emp-${A} .ts-adj`).allTextContents()).join(' | ').replace(/\s/g, ' '); // collapsed rows still hold the detail text
     check(notes.includes(`Out 5:30 PM → paid ${isFri(yest) ? '2:30' : '5:00'} PM`) && (isFri(yest) || notes.includes('Short lunch: −30 min (30 min required)')), `Alvarez day notes: rounded clock-out${isFri(yest) ? '' : ' + lunch'} (${notes})`);
@@ -277,7 +277,7 @@ async function main() {
   const curNew = (await api('GET', '/admin/periods?count=2')).body.periods.find((p) => p.current);
   const rep = (await api('GET', `/admin/reports/timesheet?start=${curNew.start}&end=${curNew.end}`)).body;
   const monday = (d) => new Date(`${d}T12:00`).getDay() === 1;
-  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 docked 10 min · Clock-outs after 5:00 paid to 5:00 (Fri 2:30)' && monday(curNew.start) && rep.employees.every((e) => e.weeks.every((w) => monday(w.week_start))),
+  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs after 5:00 paid to 5:00 (Fri 2:30)' && monday(curNew.start) && rep.employees.every((e) => e.weeks.every((w) => monday(w.week_start))),
     `rules line follows settings, Monday weeks (${await page.textContent('.ts-rules')})`);
   const day = (await api('GET', `/admin/reports/timesheet?start=${yest}&end=${yest}&employee_id=${A}`)).body.employees[0]?.weeks.flatMap((w) => w.days).find((d) => d.date === yest);
   check(day && day.hours === paidYest(yest, false) && day.punched_hours === 8.5 && day.lunch_deducted_minutes === 0, `lunch off: Alvarez yesterday paid ${day && day.hours} (punched ${day && day.punched_hours})`);

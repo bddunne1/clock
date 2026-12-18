@@ -121,7 +121,7 @@ export async function printChecks(browser) {
   const davis = page.locator(`#emp-${rep.employees.find((e) => e.name.startsWith('Davis')).employee_id}`);
   const keep = [await davis.locator('.ts-adj.adj-late').first().isVisible(), (await davis.locator('.ts-adj.adj-late').first().textContent()).replace(/\s/g, ' '),
     await page.locator('.ts-adj.adj-missed').first().isVisible(), await page.isVisible('.ts-hol-row'), await page.isVisible('.ts-emp-total')];
-  check(keep[0] && /^Late in 8:35 AM → paid 8:45 AM/.test(keep[1]) && keep.slice(2).every(Boolean), `detail print keeps pay rules lines (late start, missed punch, AM/PM), holiday row, period total (${keep})`);
+  check(keep[0] && /^Late in 8:35 AM → paid 8:40 AM$/.test(keep[1]) && keep.slice(2).every(Boolean), `detail print keeps pay rules lines (late start, missed punch, AM/PM), holiday row, period total (${keep})`);
   await davis.scrollIntoViewIfNeeded();
   await shot(page, '41-print-detail');
   // Link marks (invisible) at each week table's top + bottom and each name: the PDF's link annotations say which page each landed on
