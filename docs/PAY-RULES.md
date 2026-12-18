@@ -31,7 +31,7 @@ The details:
 - The whole rule can be switched off in Settings, and a late window of 0 turns off the late rounding.
 
 
-## Rule 1: The last clock-out of the day snaps to closing time
+## Rule 1: A last clock-out just before closing rounds down
 
 Closing time is **5:00 PM**, except Fridays, when it's **2:30 PM**.
 There is a **10-minute** grace window before closing.
@@ -40,18 +40,19 @@ There is a **10-minute** grace window before closing.
 |---|---|
 | Before 4:50 PM (Fri: before 2:20 PM) | Unchanged |
 | 4:50–4:59 PM (Fri: 2:20–2:29 PM) | **4:50 PM** (Fri: **2:20 PM**) |
-| 5:00 PM or later (Fri: 2:30 PM or later) | **5:00 PM** (Fri: **2:30 PM**) |
+| 5:00 PM or later (Fri: 2:30 PM or later) | **Unchanged**: paid up to the actual clock-out (since 2026-12-18) |
 
 The details:
 
 - **Only the day's last clock-out is changed.** A clock-out for lunch at 12:00 stays as it is.
 - **The rule is skipped while someone is still clocked in** that day, because their day isn't finished.
 - **It only applies if the clock-out is on the same date as the clock-in.** An overnight shift that
-  ends the next morning isn't snapped.
-- **The paid end time is never moved earlier than the clock-in.** An entry that starts after
-  closing counts 0 hours (for example, in at 5:10 PM and out at 5:30 PM is paid as zero).
-- **Missed punches are snapped too.** An entry closed automatically at 11:59 PM is paid up to
-  5:00 PM like any other late clock-out, and it stays flagged (see "Auto clock-out" below).
+  ends the next morning isn't rounded.
+- **The paid end time is never moved earlier than the clock-in.** In at 4:52 PM and out at 4:55 PM
+  counts 0 hours. Work after closing is paid as punched (in at 5:10 PM, out at 5:30 PM = 20 minutes).
+- **Missed punches are paid as punched too.** An entry closed automatically at 11:59 PM is paid up to
+  11:59 PM like any other clock-out after closing, and it stays flagged. Fix these before payroll
+  (see "Forgot to clock out" below).
 
 ## Rule 2: Lunch deduction (not on Fridays)
 
@@ -75,19 +76,19 @@ After Rules 0 and 1, if the day's worked time is **more than 6 hours**, the pers
 - **Paid: 8.33 h.**
 
 **Monday, short lunch.** In 8:00 AM, out 12:00 PM, in 12:20 PM, out 5:07 PM.
-- Rule 1: 5:07 PM becomes **5:00 PM**.
-- Rule 2: 8 h 40 m worked with only a 20-minute break, so **10 minutes** are deducted.
-- **Paid: 8.50 h.**
+- Rule 1: 5:07 PM is after closing, so it stays **5:07 PM**.
+- Rule 2: 8 h 47 m worked with only a 20-minute break, so **10 minutes** are deducted.
+- **Paid: 8.62 h.**
 
 **Monday, no lunch punch.** In 8:00 AM, out 5:12 PM.
-- Rule 1: 5:12 PM becomes **5:00 PM**.
-- Rule 2: 9 h worked with no break, so **30 minutes** are deducted.
-- **Paid: 8.50 h.**
+- Rule 1: 5:12 PM stays **5:12 PM**.
+- Rule 2: 9 h 12 m worked with no break, so **30 minutes** are deducted.
+- **Paid: 8.70 h.**
 
 **Friday.** In 8:00 AM, out 2:34 PM.
-- Rule 1: 2:34 PM becomes **2:30 PM**.
+- Rule 1: 2:34 PM stays **2:34 PM** (a Friday clock-out at 2:25 PM would become 2:20 PM).
 - Rule 2 doesn't apply on Fridays.
-- **Paid: 6.50 h.**
+- **Paid: 6.57 h.**
 
 **Tuesday, early start.** In 7:50 AM, out 4:56 PM, no lunch punch.
 - Rule 0: 7:50 AM becomes **8:00 AM**.
@@ -97,18 +98,18 @@ After Rules 0 and 1, if the day's worked time is **more than 6 hours**, the pers
 
 **Wednesday, late.** In 8:35 AM, out 12:00 PM, in 12:30 PM, out 5:03 PM.
 - Rule 0: 8:35 AM is late, so pay starts at **8:40 AM**.
-- Rule 1: 5:03 PM becomes **5:00 PM**.
-- Rule 2: 3 h 20 m + 4 h 30 m = 7 h 50 m worked with a 30-minute break, so nothing is deducted.
-- **Paid: 7.83 h.**
+- Rule 1: 5:03 PM stays **5:03 PM**.
+- Rule 2: 3 h 20 m + 4 h 33 m = 7 h 53 m worked with a 30-minute break, so nothing is deducted.
+- **Paid: 7.88 h.**
 
 **Forgot to clock out (auto clock-out).** In 4:57 PM, never clocked out. At 11:59 PM the system
 clocks them out automatically and flags the entry as a missed punch.
-- Rule 1: 11:59 PM is after closing, so it becomes **5:00 PM**.
-- Paid time runs from 4:57 PM to 5:00 PM = **3 minutes (0.05 h)**. Punched time is 7 h 02 m.
-- The Timesheets "Pay rules" row flags the week with **1 missed punch** and, when opened, shows
-  `Missed punch: auto clock-out 11:59 PM → paid 5:00 PM` and `Punched 7.03 h → paid 0.05 h`.
-- **What to do:** the entry is flagged. Check with the employee and edit the clock-out to the time
-  they really left. The rules then apply to the corrected time.
+- Rule 1: 11:59 PM is after closing, so it is **paid as punched** (since 2026-12-18).
+- Rule 2: 7 h 02 m worked with no break, so **30 minutes** are deducted. **Paid: 6.53 h.**
+- The Timesheets "Pay rules" row flags the week with **1 missed punch** in red, even when collapsed.
+- **What to do before payroll:** check with the employee, then on the **Time entries** page edit the
+  clock-out to the time they really left (or **Delete** the punch if it shouldn't count; a reason
+  is required and the change is logged). The rules then apply to the corrected time.
 
 ---
 
@@ -121,7 +122,7 @@ clocks them out automatically and flags the entry as a missed punch.
   for example `5 adjustments · −10.58 h · 1 missed punch (Thu)`. Missed punches are shown in warning
   colours even while the row is collapsed. Click **Pay rules** to open one week, or use
   **Show pay rule details** in the filter row to open every week (the app remembers that choice).
-  Opened, each day lists what changed: `Out 5:07 PM → paid 5:00 PM`,
+  Opened, each day lists what changed: `Out 4:56 PM → paid 4:50 PM`,
   `Short lunch: −10 min (30 min required)`, `Punched 9.10 h → paid 8.52 h`. Printing shows whatever is
   open on screen.
 - **On the employee's entries list**, each entry still shows its raw punched hours.
@@ -143,8 +144,8 @@ clocks them out automatically and flags the entry as a missed punch.
 
 The Settings page shows a live preview of the start-of-day bands as you change these.
 
-**Be careful with the closing time:** setting it to 00:00 would make every day's last clock-out be
-paid as 0 hours. Nothing in Settings stops this yet.
+Setting the closing time to 00:00 effectively turns Rule 1 off (every clock-out is then after closing
+and paid as punched).
 
 ---
 
