@@ -1,6 +1,6 @@
 {
   "name": "punchclock",
-  "version": "0.1.6",
+  "version": "0.1.7",
   "description": "Front-office time clock kiosk: RFID badge + PIN punches, timesheets, PTO bank, Excel timesheet export.",
   "private": true,
   "type": "module",
