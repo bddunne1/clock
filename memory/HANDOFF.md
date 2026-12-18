@@ -18,7 +18,9 @@
 
 - 12-18: Print summary/detail printed the same (whole page) via preview Print…; fixed in desktop/app/print.cjs printAsPreviewed. Setup 0.1.8 zip sent. Not tried on real Windows.
 
+- 12-18: end of day: ≥ closing paid as punched, 4:50–4:59 → 4:50 kept, Fri same; user chose auto clock-outs paid to 23:59 (flagged). Delete punches: Time entries, Timesheets punch list, Edit box. Setup 0.1.9 zip sent.
+
 ## To resume
 1. Read `memory/STATUS.md`; `git fetch` and compare all `origin/claude/*` package.json versions.
-2. User installs Setup 0.1.8, enters hire dates + vacation days/year, records vacation already taken; check print preview and Print summary/detail. Then P4.
+2. User installs Setup 0.1.9, enters hire dates + vacation days/year, records vacation already taken; check print preview and Print summary/detail. Then P4.
 3. Open: demo kiosk hours_today (demo/demo-mock.js) ignores the start rule; GitHub default branch still stale.

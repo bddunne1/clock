@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-18 · Session 5 (branch claude/great-knuth-797255): 0.1.4 start rule; 0.1.5 print preview + summary/detail; 0.1.6 vacation bank + compact detail print; 0.1.7 late band → 8:40; 0.1.8 Print… prints the previewed layout
+Updated: 2026-12-18 · Session 5 (branch claude/great-knuth-797255): 0.1.4 start rule; 0.1.5 print preview + summary/detail; 0.1.6 vacation bank + compact detail print; 0.1.7 late band → 8:40; 0.1.8 Print… prints the previewed layout; 0.1.9 clock-outs after closing paid as punched
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -17,11 +17,11 @@ Updated: 2026-12-18 · Session 5 (branch claude/great-knuth-797255): 0.1.4 start
 - [x] 2026-12-15 Timesheet "Pay rules" row: collapsible (per week + remembered show-all), AM/PM, missed-punch warning, punched→paid; docs/PAY-RULES.md (plain-language guide)
 - [x] 2026-12-15 Kiosk repeat-read buffer (same badge ignored 10 s after a successful punch; kiosk/js/repeat-guard.js). In Setup 0.1.3.
 - [x] P3.11–12 Start-of-day rule (0.1.4; API.md "Start-of-day rule"; user doc https://claude.ai/artifact/PvVVahNijxU2TkD5eV9kEX) · desktop print preview + Print summary/detail (0.1.5).
-- [x] P3.13 Vacation bank (days; hire-date anniversary refill, no carryover; full/half day = 8/4 h; paid, not OT; Excel/summary column) + detail print without signatures, continuous flow. QA5 clean. 0.1.6. 0.1.7 (12-18): late band 8:31–8:40 → paid from 8:40 (was +10 min); late_penalty_minutes removed. 0.1.8: preview Print… printed whole page (printToPDF fires afterprint → class cleared); desktop restores body class.
+- [x] P3.13 Vacation bank (days; hire-date anniversary refill, no carryover; full/half day = 8/4 h; paid, not OT; Excel/summary column) + detail print without signatures, continuous flow. QA5 clean. 0.1.6. 0.1.7 (12-18): late band 8:31–8:40 → paid from 8:40 (was +10 min); late_penalty_minutes removed. 0.1.8: preview Print… printed whole page (printToPDF fires afterprint → class cleared); desktop restores body class. 0.1.9: last clock-out ≥ closing paid as punched (auto 23:59 too; flagged, red "Fix punch"); delete also on Timesheets punches + Edit box.
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Latest Setup: 0.1.3 (12-15, user had 0.1.2). Setup 0.1.8 built 12-18 (summary/detail print fix; includes 0.1.4–0.1.7) sent as zip with RELEASE-NOTES-0.1.8.txt. Overnight close = Windows session-end (likely Update restart); offered installer autologon/no-auto-restart options, no answer. Always check every branch's package.json version before bumping. User publishes the GitHub release (blocked for this session). Next: user installs over 0.1.0, enters starting PTO balances; user should change GitHub default branch off zealous-ptolemy. Then P4.
+Latest Setup: 0.1.3 (12-15, user had 0.1.2). Setup 0.1.9 built 12-18 (pay past closing; includes 0.1.4–0.1.8) sent as zip with RELEASE-NOTES-0.1.9.txt. Overnight close = Windows session-end (likely Update restart); offered installer autologon/no-auto-restart options, no answer. Always check every branch's package.json version before bumping. User publishes the GitHub release (blocked for this session). Next: user installs over 0.1.0, enters starting PTO balances; user should change GitHub default branch off zealous-ptolemy. Then P4.
 Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe && npm run build:desktop && npm run installer`; unsigned → SmartScreen/Smart App Control). First try: user ran exe inside zip → nothing. Payroll: totals typed into Paychex from the Excel timesheet (Exports page). Backups → Kiosk user's OneDrive folder (decided).
 
 ## Backlog
@@ -30,7 +30,7 @@ Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe &&
 - Badge: new reader sends 8 digits + Enter (12-07); current settings handle it. Retune interKeyMs only if scans land in PIN box.
 
 ## Tests
-`npm test` (407) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. `test:exe` · `test:desktop` (xvfb).
+`npm test` (416) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. `test:exe` · `test:desktop` (xvfb).
 
 ## Open questions for user
 - May override QA round 2 product calls in DECISIONS.md (PIN fallback for fast typists, 200-char announcement, last-write-wins, whole-hour OT threshold).
