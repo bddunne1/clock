@@ -130,7 +130,8 @@ test('summarize: partial range not aligned to week start', () => {
 });
 
 test('summarize: pay rules applied before OT; rules null = raw', () => {
-  // Mon–Thu 08:00 → 17:12 (9h12m): out → 17:00, 9 h − 30 min lunch = 8.5; Fri 08:00 → 14:26: out → 14:20 = 6h20m.
+  // Mon–Thu 08:00 → 17:12 (9h12m): paid as punched (2026-12-18), − 30 min lunch = 8.7; Fri 08:00 → 14:26:
+  // out → 14:20 = 6h20m.
   const entries = [];
   for (let i = 0; i < 4; i++) entries.push(E(L(2026, 11, 16 + i, 8), L(2026, 11, 16 + i, 17, 12)));
   entries.push(E(L(2026, 11, 20, 8), L(2026, 11, 20, 14, 26)));
@@ -138,11 +139,11 @@ test('summarize: pay rules applied before OT; rules null = raw', () => {
   const paid = summarize({ entries, start: '2026-11-15', end: '2026-11-21', rules: RULES });
   assert.equal(raw.total, round2((4 * (9 * 60 + 12) + 6 * 60 + 26) / 60)); // 43.23
   assert.equal(raw.overtime, round2(raw.total - 40));
-  assert.deepEqual([paid.total, paid.regular, paid.overtime], [40.33, 40, 0.33]); // 34 + 6h20m
+  assert.deepEqual([paid.total, paid.regular, paid.overtime], [41.13, 40, 1.13]); // 34.8 + 6h20m
   assert.deepEqual(paid.weeks[0].days[1], {
-    date: '2026-11-16', hours: 8.5, punched_hours: 9.2, lunch_deducted_minutes: 30,
+    date: '2026-11-16', hours: 8.7, punched_hours: 9.2, lunch_deducted_minutes: 30,
     clock_in_rounded: null, // 8:00:00 is paid as punched (start-of-day grace band)
-    clock_out_rounded: { entry_id: null, from: L(2026, 11, 16, 17, 12), to: L(2026, 11, 16, 17) },
+    clock_out_rounded: null, // after closing: paid as punched
     holiday_hours: 0, holiday_name: null, pto_hours: 0, vacation_hours: 0,
   });
   assert.equal(paid.paidOut.get(entries[4]), L(2026, 11, 20, 14, 20));
@@ -167,7 +168,7 @@ test('hoursOnDate (raw and with pay rules)', () => {
   const entries = [E(L(2026, 11, 29, 22), L(2026, 11, 30, 2)), E(L(2026, 11, 30, 8), L(2026, 11, 30, 12, 30))];
   assert.equal(hoursOnDate(entries, '2026-11-30'), 6.5);
   assert.equal(hoursOnDate(entries, '2026-11-30', RULES), 6.5); // Mon's own day: 4.5 h worked → no lunch
-  assert.equal(hoursOnDate([E(L(2026, 11, 30, 8), L(2026, 11, 30, 17, 5))], '2026-11-30', RULES), 8.5);
+  assert.equal(hoursOnDate([E(L(2026, 11, 30, 8), L(2026, 11, 30, 17, 5))], '2026-11-30', RULES), 8.58); // as punched − 30
   assert.equal(hoursOnDate(entries, '2026-11-29'), 2);
   assert.equal(hoursOnDate(entries, '2026-12-01'), 0);
 });

@@ -139,27 +139,28 @@ test('timesheet: clock_in_rounded per day, paid_clock_in per entry, totals use p
   assert.deepEqual(mon.clock_in_rounded, { entry_id: m1.id, from: m1.clock_in, to: iso(2026, 11, 30, 8, 0), kind: 'early' });
   assert.deepEqual([mon.hours, mon.punched_hours, mon.lunch_deducted_minutes], [8.5, 8.75, 0]);
   assert.deepEqual([m1.paid_clock_in, m2.paid_clock_in], [iso(2026, 11, 30, 8, 0), m2.clock_in]); // 2nd entry untouched
-  // Tue: 8:35:20 → 8:40 (late, rounded to the end of the window); 17:05 → 17:00; 8h20m − 30 = 7h50m
+  // Tue: 8:35:20 → 8:40 (late, rounded to the end of the window); 17:05 paid as punched (2026-12-18);
+  // 8h25m − 30 = 7h55m
   assert.deepEqual(tue.clock_in_rounded, { entry_id: tu.id, from: tu.clock_in, to: iso(2026, 12, 1, 8, 40), kind: 'late' });
-  assert.deepEqual([tue.hours, tu.paid_clock_in, tu.paid_clock_out], [7.83, iso(2026, 12, 1, 8, 40), iso(2026, 12, 1, 17, 0)]);
+  assert.deepEqual([tue.hours, tu.paid_clock_in, tu.paid_clock_out], [7.92, iso(2026, 12, 1, 8, 40), iso(2026, 12, 1, 17, 5)]);
   assert.equal(tu.clock_in, iso(2026, 12, 1, 8, 35, 20)); // stored punch untouched
   assert.equal(tu.hours, 8.49); // entry.hours = punched
   // Wed: 8:07 is in the grace band → paid as punched (no rounding back to 8:00); 7h53m − 30 = 7h23m
   assert.deepEqual([wed.clock_in_rounded, we.paid_clock_in, wed.hours], [null, we.clock_in, 7.38]);
-  assert.equal(a.total, 23.72); // 8h30m + 7h50m + 7h23m = 23h43m
+  assert.equal(a.total, 23.8); // 8h30m + 7h55m + 7h23m = 23h48m
   // Switch off → punched clock-ins
   await c.patch('/api/admin/settings', { start_rule_enabled: false });
   const off = (await sheet()).employees[0];
   assert.deepEqual(off.weeks[0].days.slice(1, 4).map((d) => d.clock_in_rounded), [null, null, null]);
   assert.equal(off.entries.every((e) => e.paid_clock_in === e.clock_in), true);
-  assert.deepEqual([off.weeks[0].days[1].hours, off.weeks[0].days[2].hours], [8.75, 7.91]); // Tue 8:35:20–17:00 − 30
+  assert.deepEqual([off.weeks[0].days[1].hours, off.weeks[0].days[2].hours], [8.75, 7.99]); // Tue 8:35:20–17:05 − 30
   await c.patch('/api/admin/settings', { start_rule_enabled: true });
 });
 
 test('timesheet.xlsx day cells use the paid clock-in', async () => {
   const r = await c.get('/api/admin/export/timesheet.xlsx?start=2026-11-29&end=2026-12-05');
   const row = rowValues(readXlsx(r.data).cells, 5);
-  assert.deepEqual([row[0], row[2], row[3], row[4]], ['Lee, Ann', 8.5, 7.83, 7.38]);
+  assert.deepEqual([row[0], row[2], row[3], row[4]], ['Lee, Ann', 8.5, 7.92, 7.38]);
 });
 
 test('kiosk hours_today uses the start-of-day rule (open first entry counts 0)', async () => {

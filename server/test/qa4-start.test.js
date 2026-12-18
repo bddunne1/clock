@@ -143,11 +143,11 @@ test('qa4 every weekday incl. Fri/Sat/Sun and DST days; Friday close interplay',
     const t = await s.ts('2026-12-06', '2026-12-12', A.id);
     assert.deepEqual(t.employees[0].weeks[0].days.map((d) => [d.date, d.hours, d.clock_in_rounded?.kind]),
       [6, 7, 8, 9, 10, 11, 12].map((d) => [`2026-12-${String(d).padStart(2, '0')}`, 3.33, 'late']));
-    // Friday with close 14:30: 8:35 → 8:40, out 14:35 → 14:30 → 5h50 (no Friday lunch)
+    // Friday with close 14:30: 8:35 → 8:40, out 14:35 paid as punched (2026-12-18) → 5h55 (no Friday lunch)
     const F = await s.emp('F', 'Friday');
     await s.entry(F.id, [2026, 12, 11, 8, 35], [2026, 12, 11, 14, 35]);
     const { d } = await s.day(F.id, '2026-12-11');
-    assert.deepEqual([d.hours, d.lunch_deducted_minutes, d.clock_in_rounded.kind, d.clock_out_rounded?.to], [5.83, 0, 'late', iso(2026, 12, 11, 14, 30)]);
+    assert.deepEqual([d.hours, d.lunch_deducted_minutes, d.clock_in_rounded.kind, d.clock_out_rounded?.to], [5.92, 0, 'late', undefined]);
     // DST start (Sun 2026-03-08) and end (Sun 2026-11-01)
     const D = await s.emp('D', 'Dst');
     await s.entry(D.id, [2026, 3, 8, 8, 35], [2026, 3, 8, 12, 0]);
@@ -165,22 +165,23 @@ test('qa4 interplay with end-of-day rounding and lunch (threshold on paid time, 
     await s.entry(A.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 16, 55]);
     let { d } = await s.day(A.id, '2026-12-07');
     assert.deepEqual([d.hours, d.punched_hours, d.lunch_deducted_minutes, d.clock_out_rounded?.to], [r2(7 + 40 / 60), r2(8 + 20 / 60), 30, iso(2026, 12, 7, 16, 50)]);
-    // 8:35–12:00, 12:20–17:05: gap 20 punched → deduct 10. Paid 8:40–12:00 + 12:20–17:00 = 8h00 − 10 = 7h50
+    // 8:35–12:00, 12:20–17:05: gap 20 punched → deduct 10. Paid 8:40–12:00 + 12:20–17:05 (as punched since
+    // 2026-12-18) = 8h05 − 10 = 7h55
     const B = await s.emp('B', 'Split');
     await s.entry(B.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 12, 0]);
     await s.entry(B.id, [2026, 12, 7, 12, 20], [2026, 12, 7, 17, 5]);
     ({ d } = await s.day(B.id, '2026-12-07'));
-    assert.deepEqual([d.hours, d.lunch_deducted_minutes], [7.83, 10]);
+    assert.deepEqual([d.hours, d.lunch_deducted_minutes], [7.92, 10]);
     // 7:00–14:00 punched 7 h; paid 8:00–14:00 = 6 h, not MORE than 6 → no lunch
     const C = await s.emp('C', 'Thresh');
     await s.entry(C.id, [2026, 12, 7, 7, 0], [2026, 12, 7, 14, 0]);
     ({ d } = await s.day(C.id, '2026-12-07'));
     assert.deepEqual([d.hours, d.punched_hours, d.lunch_deducted_minutes], [6, 7, 0]);
-    // Early 7:30 → 8:00, out 17:20 → 17:00, gap none → 9 − 0.5 = 8.5
+    // Early 7:30 → 8:00, out 17:20 as punched, gap none → 9h20 − 0.5 = 8h50
     const D = await s.emp('D', 'Early');
     await s.entry(D.id, [2026, 12, 7, 7, 30], [2026, 12, 7, 17, 20]);
     ({ d } = await s.day(D.id, '2026-12-07'));
-    assert.deepEqual([d.hours, d.clock_in_rounded.kind, d.lunch_deducted_minutes], [8.5, 'early', 30]);
+    assert.deepEqual([d.hours, d.clock_in_rounded.kind, d.lunch_deducted_minutes], [8.83, 'early', 30]);
   } finally { await s.srv.stop(); }
 });
 

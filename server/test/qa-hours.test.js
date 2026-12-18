@@ -19,8 +19,10 @@ describe('pay rules: boundaries (Mon Nov 30 2026; Fri Dec 4)', () => {
     assert.equal(out(16, 49, 59), 4.83); // just before the window: unchanged (4h49m59s)
     assert.equal(out(16, 50, 0), 4.83); // window start: stays 16:50
     assert.equal(out(16, 59, 59), 4.83); // → 16:50
-    assert.equal(out(17, 0, 0), 5); // closing: 17:00
-    assert.equal(out(23, 59, 0), 5); // → 17:00 (≤ 6 h worked: no lunch)
+    assert.equal(out(17, 0, 0), 5); // closing: 17:00, as punched
+    // At or after closing: paid as punched (2026-12-18; was capped at 17:00)
+    assert.equal(out(17, 0, 30), 5.01); // 5h00m30s
+    assert.equal(out(23, 59, 0), 11.48); // 11h59 > 6 h, no break → − 30
   });
   test('lunch: only when worked is MORE than lunch_after_hours (after end-of-day rounding)', () => {
     assert.equal(paidOn([E(local(2026, 11, 30, 8, 0), local(2026, 11, 30, 14, 0))], '2026-11-30'), 6); // exactly 6 h
@@ -43,7 +45,7 @@ describe('pay rules: boundaries (Mon Nov 30 2026; Fri Dec 4)', () => {
     assert.equal(day([0, 0]), 7); // no break → 30 min
   });
   test('Friday: closes 14:30, no lunch rule', () => {
-    assert.equal(paidOn([E(local(2026, 12, 4, 7, 0), local(2026, 12, 4, 16, 0))], '2026-12-04'), 7.5); // → 14:30
+    assert.equal(paidOn([E(local(2026, 12, 4, 7, 0), local(2026, 12, 4, 16, 0))], '2026-12-04'), 9); // after 14:30: as punched
     assert.equal(paidOn([E(local(2026, 12, 4, 7, 0), local(2026, 12, 4, 14, 22))], '2026-12-04'), 7.33); // → 14:20
   });
   test('entry.hours stays punched (rules are report-only)', () => {

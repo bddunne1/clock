@@ -66,17 +66,19 @@ function startOfDayTarget(date, entry, rules) {
   return to.getTime() === inAt.getTime() ? null : { to, kind };
 }
 
-/** Rule 1 target for the day's last clock-out (paid clock-in `inAt`), or null when unchanged. */
+/**
+ * Rule 1 target for the day's last clock-out (paid clock-in `inAt`), or null when unchanged.
+ * Only [close − grace, close) is rounded (back to close − grace). Clock-outs at or after close are paid
+ * as punched (user 2026-12-18; auto clock-outs at 23:59 too), as are earlier ones.
+ */
 function endOfDayTarget(date, entry, inAt, rules) {
   const out = new Date(entry.clock_out);
   if (ymd(out) !== date) return null; // only clock-outs on the clock-in date are rounded
+  if (!(rules.close_grace_minutes > 0)) return null;
   const close = atLocalTime(date, dayOfWeek(date) === 5 ? rules.close_time_friday : rules.close_time);
   const early = new Date(close.getTime() - rules.close_grace_minutes * MINUTE_MS);
-  let to = null;
-  if (out >= close) to = close;
-  else if (rules.close_grace_minutes > 0 && out >= early) to = early;
-  if (!to) return null;
-  if (to < inAt) to = inAt; // started after (or inside the grace before) closing → counts 0
+  if (out < early || out >= close) return null;
+  const to = early < inAt ? inAt : early; // started inside the grace before closing → counts 0
   return to.getTime() === out.getTime() ? null : to;
 }
 
@@ -86,7 +88,8 @@ function endOfDayTarget(date, entry, inAt, rules) {
  * 0. Start of day (when start_rule_enabled): the day's first entry (open or closed) gets a paid clock-in
  *    from its minute-truncated punch (see startOfDayTarget).
  * 1. End of day: the day's last clock-out (if the day has no open entry and it ends on that date) in
- *    [close − grace, close) → close − grace; ≥ close → close; never before that entry's paid clock-in.
+ *    [close − grace, close) → close − grace, never before that entry's paid clock-in; at or after close
+ *    (incl. auto clock-outs) and earlier → paid as punched.
  * 2. Lunch (not Fridays): worked > lunch_after_hours → deduct (lunch_minutes − gaps between the day's
  *    consecutive entries), rounded to whole minutes, from the clock-in date (any remainder of a shift
  *    that crosses midnight comes off the following date).

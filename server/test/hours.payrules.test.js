@@ -1,5 +1,6 @@
 // Pay rules (API "Pay rules + Excel timesheet", 2026-12-02): end-of-day rounding of the day's last
-// clock-out, then lunch deduction on non-Friday days over lunch_after_hours. Pure, TZ=America/Chicago.
+// clock-out (only [close − grace, close) → close − grace; at or after closing paid as punched since
+// 2026-12-18), then lunch deduction on non-Friday days over lunch_after_hours. Pure, TZ=America/Chicago.
 import './helpers/tz.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -36,10 +37,10 @@ test('example: 8:00–12:00 + 12:20–16:55 → out 16:50, 20 min break → 10 m
   assert.equal(d.paidOut.get(b), L(2026, 11, 30, 16, 50));
 });
 
-test('example: 8:00–17:12 single entry → out 17:00, no break → 30 min deducted (8.5 h)', () => {
+test('example: 8:00–17:12 single entry → paid as punched (2026-12-18: no cap at closing), 30 min deducted (8.7 h)', () => {
   const d = day([MON(8, 0, 17, 12)]);
-  assert.equal(d.clock_out_rounded.to, L(2026, 11, 30, 17, 0));
-  assert.deepEqual([d.hours, d.punched_hours, d.lunch_deducted_minutes], [8.5, 9.2, 30]);
+  assert.equal(d.clock_out_rounded, null);
+  assert.deepEqual([d.hours, d.punched_hours, d.lunch_deducted_minutes], [8.7, 9.2, 30]);
 });
 
 test('example: 8:00–16:40 → clock-out unchanged, 30 min deducted', () => {
@@ -58,20 +59,21 @@ test('example: Friday 8:00–14:26 → out 14:20, no lunch rule', () => {
   const d = day([e], '2026-12-04');
   assert.deepEqual(d.clock_out_rounded, { entry_id: e.id, from: e.clock_out, to: L(2026, 12, 4, 14, 20) });
   assert.deepEqual([d.hours, d.lunch_deducted_minutes], [6.33, 0]);
-  // A long Friday: out after 14:30 → 14:30, still no lunch rule; 6:00 in → 8:00 (start-of-day rule, 2026-12-16)
-  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04').hours, 6.5);
-  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04', { ...RULES, start_rule_enabled: false }).hours, 8.5);
+  // A long Friday: out after 14:30 → paid as punched (2026-12-18), still no lunch rule; 6:00 in → 8:00
+  // (start-of-day rule, 2026-12-16)
+  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04').hours, 10);
+  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04', { ...RULES, start_rule_enabled: false }).hours, 12);
 });
 
-test('example: an entry 17:30–18:00 as the day\'s last counts 0 h', () => {
+test('example: an entry 17:30–18:00 as the day\'s last is paid as punched (2026-12-18; was 0 h)', () => {
   const late = MON(17, 30, 18, 0);
   let d = day([late]);
-  assert.equal(d.hours, 0);
-  assert.equal(d.paidOut.get(late), late.clock_in); // paid clock-out never before its clock-in
-  // After a normal day: that day keeps its hours; the 1.5 h gap is the break (no deduction).
+  assert.deepEqual([d.hours, d.clock_out_rounded], [0.5, null]);
+  assert.equal(d.paidOut.get(late), late.clock_out);
+  // After a normal day: 8 h + 0.5 h; the 1.5 h gap is the break (no deduction).
   d = day([MON(8, 0, 16, 0), MON(17, 30, 18, 0)]);
-  assert.deepEqual([d.hours, d.lunch_deducted_minutes, d.punched_hours], [8, 0, 8.5]);
-  // Started inside the grace window: 16:52 → 16:55 also counts 0.
+  assert.deepEqual([d.hours, d.lunch_deducted_minutes, d.punched_hours], [8.5, 0, 8.5]);
+  // Started inside the grace window: 16:52 → 16:55 still counts 0 (paid out never before its clock-in).
   assert.equal(day([MON(16, 52, 16, 55)]).hours, 0);
 });
 
@@ -100,8 +102,10 @@ test('lunch rule: exactly lunch_after_hours is not "more than"; settings 0 turn 
 test('custom close times apply per weekday (Fri vs other days)', () => {
   const rules = { ...RULES, close_time: '16:00', close_time_friday: '12:00', close_grace_minutes: 15 };
   assert.equal(day([MON(9, 0, 15, 50)], '2026-11-30', rules).clock_out_rounded.to, L(2026, 11, 30, 15, 45));
-  assert.equal(day([E(L(2026, 12, 4, 8, 0), L(2026, 12, 4, 12, 30))], '2026-12-04', rules).hours, 4);
-  assert.equal(day([E(L(2026, 12, 5, 8, 0), L(2026, 12, 5, 16, 30))], '2026-12-05', rules).hours, 7.5); // Saturday uses close_time
+  assert.equal(day([E(L(2026, 12, 4, 8, 0), L(2026, 12, 4, 11, 50))], '2026-12-04', rules).clock_out_rounded.to, L(2026, 12, 4, 11, 45));
+  assert.equal(day([E(L(2026, 12, 4, 8, 0), L(2026, 12, 4, 12, 30))], '2026-12-04', rules).hours, 4.5); // after close: as punched
+  assert.equal(day([E(L(2026, 12, 5, 8, 0), L(2026, 12, 5, 15, 50))], '2026-12-05', rules).clock_out_rounded.to, L(2026, 12, 5, 15, 45)); // Saturday uses close_time
+  assert.equal(day([E(L(2026, 12, 5, 8, 0), L(2026, 12, 5, 16, 30))], '2026-12-05', rules).hours, 8); // 8.5 − 30 lunch
 });
 
 test('midnight: a shift ending on the next date is not rounded; lunch comes off the clock-in date first', () => {
@@ -118,16 +122,19 @@ test('midnight: a shift ending on the next date is not rounded; lunch comes off 
 });
 
 test('DST: day shifts round on wall-clock closing time; overnight shifts use real elapsed time', () => {
-  // Fall back Sun Nov 1 2026: 8:00–17:05 → 17:00 = 9 real hours − 30 lunch.
-  assert.equal(day([E(L(2026, 11, 1, 8), L(2026, 11, 1, 17, 5))], '2026-11-01').hours, 8.5);
+  // Fall back Sun Nov 1 2026: 8:00–16:55 → 16:50 = 8h50 − 30 lunch; 8:00–17:05 paid as punched (9h05 − 30).
+  assert.equal(day([E(L(2026, 11, 1, 8), L(2026, 11, 1, 16, 55))], '2026-11-01').clock_out_rounded.to, L(2026, 11, 1, 16, 50));
+  assert.equal(day([E(L(2026, 11, 1, 8), L(2026, 11, 1, 16, 55))], '2026-11-01').hours, 8.33);
+  assert.equal(day([E(L(2026, 11, 1, 8), L(2026, 11, 1, 17, 5))], '2026-11-01').hours, 8.58);
   // Sat Oct 31 22:00 CDT → Sun 06:00 CST = 9 real hours; not rounded; 30 min lunch off Saturday.
   let s = summarize({ entries: [E(L(2026, 10, 31, 22), L(2026, 11, 1, 6))], start: '2026-10-31', end: '2026-11-01', rules: RULES });
   assert.deepEqual(s.weeks.flatMap((w) => w.days).map((d) => d.hours), [1.5, 7]);
   // Spring forward: Sat Mar 7 22:00 CST → Sun 06:00 CDT = 7 real hours.
   s = summarize({ entries: [E(L(2026, 3, 7, 22), L(2026, 3, 8, 6))], start: '2026-03-07', end: '2026-03-08', rules: RULES });
   assert.deepEqual(s.weeks.flatMap((w) => w.days).map((d) => d.hours), [1.5, 5]);
-  // Spring-forward Sunday day shift: 8:00–17:20 → 17:00 = 9 h − 30.
-  assert.equal(day([E(L(2026, 3, 8, 8), L(2026, 3, 8, 17, 20))], '2026-03-08').hours, 8.5);
+  // Spring-forward Sunday day shift: 8:00–17:20 paid as punched = 9h20 − 30; 16:58 → 16:50.
+  assert.equal(day([E(L(2026, 3, 8, 8), L(2026, 3, 8, 17, 20))], '2026-03-08').hours, 8.83);
+  assert.equal(day([E(L(2026, 3, 8, 8), L(2026, 3, 8, 16, 58))], '2026-03-08').clock_out_rounded.to, L(2026, 3, 8, 16, 50));
 });
 
 test('rules null = raw (applyPayRules returns punched = paid, nothing rounded)', () => {
@@ -137,12 +144,12 @@ test('rules null = raw (applyPayRules returns punched = paid, nothing rounded)',
 });
 
 test('weekly OT and holidays use paid hours', () => {
-  // Mon–Thu 8:00–17:30 (→ 17:00, − 30 = 8.5) ×4 = 34 + Fri 6:00–15:00 (in → 8:00 by the start-of-day rule,
-  // out → 14:30 = 6.5) = 40.5; holiday hours separate.
+  // Mon–Thu 8:00–17:30 (as punched since 2026-12-18, − 30 = 9) ×4 = 36 + Fri 6:00–15:00 (in → 8:00 by the
+  // start-of-day rule, out as punched = 7) = 43; holiday hours separate.
   const entries = [];
   for (let d = 16; d <= 19; d++) entries.push(E(L(2026, 11, d, 8), L(2026, 11, d, 17, 30)));
   entries.push(E(L(2026, 11, 20, 6), L(2026, 11, 20, 15)));
   const s = summarize({ entries, start: '2026-11-15', end: '2026-11-21', threshold: 40, rules: RULES,
     holidays: [{ date: '2026-11-21', name: 'Sat holiday', hours: 8 }] });
-  assert.deepEqual([s.total, s.regular, s.overtime, s.holiday, s.paid_total], [40.5, 40, 0.5, 8, 48.5]);
+  assert.deepEqual([s.total, s.regular, s.overtime, s.holiday, s.paid_total], [43, 40, 3, 8, 51]);
 });

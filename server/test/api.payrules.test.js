@@ -64,8 +64,9 @@ test('kiosk hours_today uses the pay rules for today', async () => {
   assert.deepEqual([r.data.action, r.data.hours_today], ['IN', 4]); // open entry not counted
   srv.setTime(local(2026, 12, 2, 17, 8));
   r = await punch();
-  // 12:15 → 17:08 → paid until 17:00 (4h45m); 8h45m worked > 6 h, 15 min break → 15 min deducted = 8.5
-  assert.deepEqual([r.data.action, r.data.hours_today], ['OUT', 8.5]);
+  // 12:15 → 17:08 paid as punched (4h53m; 2026-12-18, was capped at 17:00); 8h53m worked > 6 h,
+  // 15 min break → 15 min deducted = 8h38m
+  assert.deepEqual([r.data.action, r.data.hours_today], ['OUT', 8.63]);
 });
 
 test('timesheet: worked examples + per-day fields', async () => {
@@ -75,10 +76,10 @@ test('timesheet: worked examples + per-day fields', async () => {
   const a = t.employees[0];
   const [, mon, tue, wed, thu] = a.weeks[0].days;
   assert.deepEqual([mon.hours, mon.punched_hours, mon.lunch_deducted_minutes, mon.clock_out_rounded.to], [8.33, 8.58, 10, iso(2026, 11, 30, 16, 50)]);
-  assert.deepEqual([tue.hours, tue.lunch_deducted_minutes, tue.clock_out_rounded.to], [8.5, 30, iso(2026, 12, 1, 17, 0)]);
-  assert.deepEqual([wed.hours, wed.lunch_deducted_minutes], [8.5, 15]);
+  assert.deepEqual([tue.hours, tue.lunch_deducted_minutes, tue.clock_out_rounded], [8.7, 30, null]); // 17:12 as punched
+  assert.deepEqual([wed.hours, wed.lunch_deducted_minutes], [8.63, 15]);
   assert.deepEqual([thu.hours, thu.holiday_hours, thu.holiday_name], [0, 8, 'Founders']);
-  assert.deepEqual([a.total, a.holiday, a.paid_total], [25.33, 8, 33.33]);
+  assert.deepEqual([a.total, a.holiday, a.paid_total], [25.67, 8, 33.67]); // 8h20 + 8h42 + 8h38
   const open = a.entries.filter((e) => !e.clock_out);
   assert.equal(open.length, 0);
   assert.ok(a.entries.every((e) => typeof e.paid_clock_out === 'string'));
@@ -116,13 +117,13 @@ test('timesheet.xlsx: package parts, styles, layout, rows, totals (OT off)', asy
   assert.ok(['A4', 'B4', 'S4'].every((ref) => [2, 3].includes(x.cells.get(ref).s))); // bold + borders
   // Employees sorted like the timesheet; day cells numeric 0.00 (blank when 0)
   const ann5 = rowValues(x.cells, 5);
-  assert.deepEqual(ann5.slice(0, 6), ['Lee, Ann', null, 8.33, 8.5, 8.5, null]);
-  assert.deepEqual(ann5.slice(15), [25.33, 8, 0, 0, 33.33]);
+  assert.deepEqual(ann5.slice(0, 6), ['Lee, Ann', null, 8.33, 8.7, 8.63, null]);
+  assert.deepEqual(ann5.slice(15), [25.67, 8, 0, 0, 33.67]);
   assert.deepEqual(x.cells.get('C5'), { v: 8.33, s: 4, f: null });
   assert.deepEqual(rowValues(x.cells, 6), ['Young, Zed', ...Array(14).fill(null), 0, 8, 0, 0, 8]);
   // Total row: bold+border, SUM formulas with cached values over every numeric column
-  assert.deepEqual(rowValues(x.cells, 7).slice(0, 4), ['Total', 0, 8.33, 8.5]);
-  assert.deepEqual(rowValues(x.cells, 7).slice(15), [25.33, 16, 0, 0, 41.33]);
+  assert.deepEqual(rowValues(x.cells, 7).slice(0, 4), ['Total', 0, 8.33, 8.7]);
+  assert.deepEqual(rowValues(x.cells, 7).slice(15), [25.67, 16, 0, 0, 41.67]);
   assert.deepEqual(x.cells.get('C7'), { v: 8.33, s: 6, f: 'SUM(C5:C6)' });
   assert.deepEqual(x.cells.get('A7'), { v: 'Total', s: 5, f: null });
 });

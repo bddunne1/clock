@@ -55,14 +55,15 @@ test('PTO on a DST-change day pays its entered hours; no PTO → pto 0 and paid_
 });
 
 test('pay rules change worked hours only: PTO hours are never rounded or lunch-deducted', () => {
-  // Mon 8:00–16:55 → 16:50 (grace) − 30 min lunch = 8h20m paid; Fri 8:00–14:35 → 14:30, no lunch rule = 6.5.
+  // Mon 8:00–16:55 → 16:50 (grace) − 30 min lunch = 8h20m paid; Fri 8:00–14:35 paid as punched
+  // (2026-12-18), no lunch rule = 6h35m.
   const entries = [E(L(2026, 11, 23, 8), L(2026, 11, 23, 16, 55)), E(L(2026, 11, 27, 8), L(2026, 11, 27, 14, 35))];
   const pto = [{ date: '2026-11-23', hours: 0.5 }, { date: '2026-11-27', hours: 1.25 }, { date: '2026-11-24', hours: 7.9 }];
   const s = summarize({ ...opts, entries, rules: RULES, pto });
   const d = s.weeks[0].days;
   assert.deepEqual([d[1].hours, d[1].punched_hours, d[1].lunch_deducted_minutes, d[1].pto_hours], [8.33, 8.92, 30, 0.5]);
-  assert.deepEqual([d[5].hours, d[5].pto_hours, d[2].hours, d[2].pto_hours], [6.5, 1.25, 0, 7.9]);
-  assert.deepEqual([s.total, s.pto, s.paid_total], [14.83, 9.65, 24.48]);
+  assert.deepEqual([d[5].hours, d[5].pto_hours, d[2].hours, d[2].pto_hours], [6.58, 1.25, 0, 7.9]);
+  assert.deepEqual([s.total, s.pto, s.paid_total], [14.92, 9.65, 24.57]);
 });
 
 test('overtime off (threshold null): regular = worked, OT 0, paid_total = regular + holiday + pto', () => {

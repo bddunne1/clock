@@ -131,9 +131,9 @@ test('paid clock-in is clamped to the clock-out (entry counts 0); open first ent
 });
 
 test('interplay with end-of-day rounding and lunch', () => {
-  // 8:35 → 8:40; 17:12 → 17:00; 8h20m > 6 h, no break → − 30 = 7h50m
+  // 8:35 → 8:40; 17:12 paid as punched (2026-12-18); 8h32m > 6 h, no break → − 30 = 8h02m
   let d = day([E(M(8, 35), M(17, 12))]);
-  assert.deepEqual([d.hours, d.punched_hours, d.lunch_deducted_minutes, d.clock_out_rounded.to], [7.83, 8.62, 30, M(17, 0)]);
+  assert.deepEqual([d.hours, d.punched_hours, d.lunch_deducted_minutes, d.clock_out_rounded], [8.03, 8.62, 30, null]);
   // 7:45 → 8:00; 16:55 → 16:50 (grace) = 8h50m − 30 = 8h20m
   d = day([E(M(7, 45), M(16, 55))]);
   assert.deepEqual([d.hours, d.clock_in_rounded.kind, d.clock_out_rounded.to], [8.33, 'early', M(16, 50)]);
