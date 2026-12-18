@@ -133,20 +133,20 @@ PTO entry object: `{ id, employee_id, kind: 'add'|'use', date, hours, note|null,
 **Settings** (all audited like any setting; key-value rows, no migration — defaults fill in when missing):
 - `start_rule_enabled` true — JSON `true`/`false` only.
 - `early_start_time` "08:00" (E) · `open_time` "08:30" (O) — HH:MM.
-- `early_start_grace_minutes` 10 (G) · `late_window_minutes` 10 (W) · `late_penalty_minutes` 10 (P) — whole 0–120.
+- `early_start_grace_minutes` 10 (G) · `late_window_minutes` 10 (W) — whole 0–120. (`late_penalty_minutes` removed 2026-12-18: not returned; PATCH with it → 400 `INVALID_SETTING`; a stored row from 0.1.4–0.1.6 is ignored/dropped.)
 - Cross-check on the settings as they would be saved: E + G < O, else 400 `INVALID_SETTING` with `field` = the first of `early_start_time`, `early_start_grace_minutes`, `open_time` present in the PATCH body.
 
 **Rule 0 — first clock-in** (applied before rules 1 and 2; reports, Excel export and kiosk `hours_today` only; stored punches never change). When enabled, per employee per local day (entries grouped by clock-in local date), take the day's **first** entry (earliest clock-in), open or closed. Let m = its local clock-in time truncated to the whole minute (8:30:59 counts as 8:30). Paid clock-in:
 - m < E → E (before 8:00 → 8:00; rounded up only, never back).
 - E ≤ m ≤ E + G → unchanged (actual clock-in, seconds kept; 8:07 pays from 8:07). Changed 2026-12-16 by user: no rounding back to 8:00.
 - E + G < m ≤ O → O (8:11–8:30 → 8:30).
-- O < m ≤ O + W → m + P (late: 8:35 → 8:45, 8:40 → 8:50). W = 0 or P = 0 → no late band (those clock-ins are paid as punched, seconds kept, no `clock_in_rounded`).
+- O < m ≤ O + W → O + W (late, rounded to the end of the window: 8:31 → 8:40, 8:35 → 8:40, 8:40:59 → 8:40). Changed 2026-12-18 by user (was m + P). W = 0 → no late band (those clock-ins are paid as punched, seconds kept, no `clock_in_rounded`).
 - When the paid clock-in is capped at the clock-out (below), `kind` stays the band's kind.
 - m > O + W → unchanged (actual clock-in, seconds kept).
 - Paid clock-in is never later than that entry's clock-out (the entry then counts 0). Same rule every day of the week. Other entries that day are unchanged.
 - Rule 1 then rounds the last clock-out "never earlier than that entry's **paid** clock-in". Lunch gaps (rule 2) still use punched times (rule 0 only moves the first clock-in, so gaps are unaffected). Open entries still count 0 hours (as before); they only get `paid_clock_in` for display.
 
-**Timesheet response:** `rules` gains the six keys above. Per day add `clock_in_rounded: { entry_id, from, to, kind } | null` (ISO times; null when disabled, no entries, or paid = punched to the millisecond); `kind` ∈ `early` (m < E), `open` (→ O), `late` (docked). There is no `grace` kind: the E..E + G band is paid as punched. Each entry adds `paid_clock_in` (ISO; equals `clock_in` unless rounded). `hours`/totals/xlsx/kiosk `hours_today` use the paid times.
+**Timesheet response:** `rules` gains the start-of-day keys above (five since 2026-12-18). Per day add `clock_in_rounded: { entry_id, from, to, kind } | null` (ISO times; null when disabled, no entries, or paid = punched to the millisecond); `kind` ∈ `early` (m < E), `open` (→ O), `late` (docked). There is no `grace` kind: the E..E + G band is paid as punched. Each entry adds `paid_clock_in` (ISO; equals `clock_in` unless rounded). `hours`/totals/xlsx/kiosk `hours_today` use the paid times.
 
 ## Vacation bank (added 2026-12-16; separate from PTO)
 User decisions: separate from PTO; taken in full (8 h) or half (4 h) days, always 8 h a day; paid; each employee has a yearly allowance in days that refills to the full amount on each anniversary of their hire date (no carryover). Schema: SCHEMA.md "Migration 005_vacation".

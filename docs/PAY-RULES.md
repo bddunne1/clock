@@ -12,14 +12,14 @@ There are three rules, and they run in this order.
 ## Rule 0: The first clock-in of the day (start of day)
 
 The office opens at **8:30 AM**. Early starters can begin at **8:00 AM**. A clock-in from 8:31 to
-8:40 AM is late and **docked 10 minutes**. This applies every day of the week, Fridays included.
+8:40 AM is late and is **paid from 8:40**. This applies every day of the week, Fridays included.
 
 | First clock-in | Paid from |
 |---|---|
 | Before 8:00 AM | **8:00 AM** (7:45 → 8:00) |
 | 8:00–8:10 AM | Unchanged (8:07 → 8:07) |
 | 8:11–8:30 AM | **8:30 AM** (8:20 → 8:30) |
-| 8:31–8:40 AM | **Clock-in + 10 minutes** (8:35 → 8:45, 8:40 → 8:50) |
+| 8:31–8:40 AM | **8:40 AM** (8:35 → 8:40) |
 | After 8:40 AM | Unchanged (8:52 → 8:52) |
 
 The details:
@@ -28,8 +28,7 @@ The details:
 - **Seconds don't count when picking the band.** 8:30:59 is on time; 8:10:59 is still an early start.
 - **Clock-ins are never moved back to 8:00.** Only clock-ins before 8:00 are moved up to 8:00.
 - **The paid start is never after the clock-out.** In at 7:30, out at 7:50 counts 0 hours.
-- **8:41 pays better than 8:40.** 8:40 is paid from 8:50, but 8:41 is paid from 8:41.
-- The whole rule can be switched off in Settings, and a late window or penalty of 0 turns off docking.
+- The whole rule can be switched off in Settings, and a late window of 0 turns off the late rounding.
 
 
 ## Rule 1: The last clock-out of the day snaps to closing time
@@ -97,10 +96,10 @@ After Rules 0 and 1, if the day's worked time is **more than 6 hours**, the pers
 - **Paid: 8.33 h.**
 
 **Wednesday, late.** In 8:35 AM, out 12:00 PM, in 12:30 PM, out 5:03 PM.
-- Rule 0: 8:35 AM is late, so pay starts at **8:45 AM**.
+- Rule 0: 8:35 AM is late, so pay starts at **8:40 AM**.
 - Rule 1: 5:03 PM becomes **5:00 PM**.
-- Rule 2: 3 h 15 m + 4 h 30 m = 7 h 45 m worked with a 30-minute break, so nothing is deducted.
-- **Paid: 7.75 h.**
+- Rule 2: 3 h 20 m + 4 h 30 m = 7 h 50 m worked with a 30-minute break, so nothing is deducted.
+- **Paid: 7.83 h.**
 
 **Forgot to clock out (auto clock-out).** In 4:57 PM, never clocked out. At 11:59 PM the system
 clocks them out automatically and flags the entry as a missed punch.
@@ -140,8 +139,7 @@ clocks them out automatically and flags the entry as a missed punch.
 | Early start (paid from) | 08:00 | A first clock-in before this is paid from this time |
 | Early start window (minutes) | 10 | Clock-ins up to this long after early start are paid as punched; must end before opening |
 | Office opens | 08:30 | Clocking in at opening time is on time |
-| Late window (minutes) | 10 | 0 = no late band |
-| Late penalty (minutes) | 10 | Added to a late clock-in; 0 = no docking |
+| Late window (minutes) | 10 | Late clock-ins up to this long after opening are paid from the end of the window (8:40); 0 = no late band |
 
 The Settings page shows a live preview of the start-of-day bands as you change these.
 

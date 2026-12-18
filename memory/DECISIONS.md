@@ -47,3 +47,4 @@
 2026-12-16 Vacation (user): separate bank from PTO; full/half day, always 8 h/day; paid, not OT; per-employee days/year refilling on hire-date anniversary. Orchestrator: refill = reset to full allowance (no carryover, told user); adjust rows ±0.5 day; warnings like PTO + NO_HIRE_DATE/BEFORE_HIRE/PTO_SAME_DAY.
 2026-12-16 QA5 (orchestrator): kept — weekend vacation allowed, no warning; holiday eligibility still uses created_at, not hire_date (ask user if it matters); vacation-only days blank in xlsx day cells like PTO.
 2026-12-16 Holidays (user): keep holiday eligibility on created_at (date added to PunchClock), not hire_date.
+2026-12-18 Late band (user): 8:31–8:40 now rounds to 8:40 (was clock-in + 10 min); after 8:40 as punched. late_penalty_minutes setting removed. Also removes the old 8:40-vs-8:41 gap.
