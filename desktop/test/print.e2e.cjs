@@ -52,8 +52,15 @@ async function run({ check, app, mgr, kiosk, log, tmp }) {
     await mgr.waitForFunction((p) => location.hash.includes(p.start) && document.querySelector('.ts-title') && !document.querySelector('.loading')
       && [...document.querySelectorAll('.ts-emp')].some((e) => e.textContent.includes('Maria')), period, { timeout: 15000 });
     await managerCall(app, (w) => {
+      // System print stub: records the options and the manager page's body class at the moment it is called.
       globalThis.__prints = [];
-      w.webContents.print = (opts, cb) => { globalThis.__prints.push(opts); if (cb) cb(false, 'cancelled'); };
+      w.webContents.print = (opts, cb) => {
+        const entry = { opts, bodyClass: undefined };
+        globalThis.__prints.push(entry);
+        w.webContents.executeJavaScript('document.body.className', false)
+          .then((c) => { entry.bodyClass = c; }, () => { entry.bodyClass = null; })
+          .then(() => { if (cb) cb(false, 'cancelled'); });
+      };
     });
     assert.doesNotMatch(await mgr.evaluate(() => String(window.print)), /\[native code\]/, 'manager window.print is the preview bridge');
     // "Print timesheets" (0.1.4) or "Print detail" (admin with the separate summary print).
@@ -158,7 +165,7 @@ async function run({ check, app, mgr, kiosk, log, tmp }) {
     assert.equal(await app.evaluate(() => globalThis.__prints.length), 0);
     await pv.evaluate(() => document.getElementById('print').click());
     await waitFor(async () => !(await previewInfo(app)) && (await app.evaluate(() => globalThis.__prints.length)) === 1, { what: 'system print after Print…' });
-    assert.deepEqual(await app.evaluate(() => globalThis.__prints[0]), { silent: false, printBackground: true });
+    assert.deepEqual(await app.evaluate(() => globalThis.__prints[0].opts), { silent: false, printBackground: true });
     await ctrlP();
     const info = await waitFor(async () => { const i = await previewInfo(app); return i && i.visible && i; }, { timeout: 20000, what: 'preview again' });
     await app.evaluate(({ BrowserWindow }, id) => {
@@ -182,10 +189,52 @@ async function run({ check, app, mgr, kiosk, log, tmp }) {
     await waitFor(async () => !(await previewInfo(app)), { what: 'summary preview closed' });
   });
 
-  await check('print preview: PDF failure falls back to the system print dialog (logged)', async () => {
+  // User bug (0.1.7): "Print summary" and "Print detail" previews differed but Print… printed the same thing, because
+  // the page clears its print-summary/print-detail body class on afterprint, which printToPDF fires too.
+  const printCount = () => app.evaluate(() => globalThis.__prints.length);
+  const lastPrint = () => app.evaluate(() => globalThis.__prints[globalThis.__prints.length - 1]);
+  const bodyClass = () => mgr.evaluate(() => document.body.className);
+  await check('print preview: Print… prints the previewed layout (Print summary / Print detail), body class restored after', async () => {
+    if (!(await mgr.locator('button:text-is("Print summary")').count())) { console.log('      (no "Print summary" button in this admin build: skipped)'); return; }
+    for (const [label, mode, other] of [['Print summary', 'print-summary', 'print-detail'], ['Print detail', 'print-detail', 'print-summary']]) {
+      await mgr.locator(`button:text-is("${label}")`).click({ timeout: 10000 });
+      await waitFor(async () => { const i = await previewInfo(app); return i && i.visible && i.url.includes('preview.html'); }, { timeout: 20000, what: `${label} preview` });
+      const pv = await waitFor(() => app.windows().find((p) => p.url().includes('preview.html')), { what: 'preview page' });
+      const before = await bodyClass();
+      console.log(`      ${label}: body class while the preview is open = "${before}"`);
+      const n = await printCount();
+      await pv.evaluate(() => document.getElementById('print').click());
+      await waitFor(async () => !(await previewInfo(app)) && (await printCount()) === n + 1 && (await lastPrint()).bodyClass !== undefined, { what: `system print after ${label} Print…` });
+      const p = await lastPrint();
+      assert.deepEqual(p.opts, { silent: false, printBackground: true });
+      assert.ok(p.bodyClass.split(/\s+/).includes(mode), `${label}: system print sees body.${mode} (got "${p.bodyClass}")`);
+      assert.ok(!p.bodyClass.split(/\s+/).includes(other), `${label}: not ${other} (got "${p.bodyClass}")`);
+      await waitFor(async () => (await bodyClass()) === before, { what: `body class restored to "${before}" after ${label}` });
+    }
+    assert.match(log(), /print: page set to the previewed layout \(body class "print-detail", was ""\)/);
+    // Manager page changed while the preview was open: its class is left alone, the page prints as it is now.
+    const hash = await mgr.evaluate(() => location.hash);
+    await mgr.locator('button:text-is("Print summary")').click({ timeout: 10000 });
+    await waitFor(async () => { const i = await previewInfo(app); return i && i.visible && i.url.includes('preview.html'); }, { timeout: 20000, what: 'summary preview' });
+    const pv = await waitFor(() => app.windows().find((p) => p.url().includes('preview.html')), { what: 'preview page' });
+    await mgr.evaluate(() => { location.hash = `${location.hash}&moved=1`; });
+    const n = await printCount();
+    await pv.evaluate(() => document.getElementById('print').click());
+    await waitFor(async () => (await printCount()) === n + 1 && (await lastPrint()).bodyClass !== undefined, { what: 'print after page change' });
+    assert.ok(!/print-summary/.test((await lastPrint()).bodyClass), 'class not forced onto a changed page');
+    assert.match(log(), /print: the manager page changed since the preview was made; printing the page as it is now/);
+    await mgr.evaluate((h) => { location.hash = h; }, hash);
+    await mgr.waitForFunction(() => document.querySelector('.ts-title') && !document.querySelector('.loading'), null, { timeout: 15000 });
+  });
+
+  await check('print preview: PDF failure falls back to the system print dialog with the chosen layout (logged)', async () => {
     await managerCall(app, (w) => { w.webContents.printToPDF = () => Promise.reject(new Error('test: no PDF')); });
-    await mgr.evaluate(() => window.print());
-    await waitFor(async () => (await app.evaluate(() => globalThis.__prints.length)) === 2, { what: 'fallback print' });
+    const n = await printCount();
+    const btn = mgr.locator('button:text-is("Print summary")');
+    const hasSummary = (await btn.count()) > 0;
+    if (hasSummary) await btn.click({ timeout: 10000 }); else await mgr.evaluate(() => window.print());
+    await waitFor(async () => (await printCount()) === n + 1 && (await lastPrint()).bodyClass !== undefined, { what: 'fallback print' });
+    if (hasSummary) assert.ok((await lastPrint()).bodyClass.split(/\s+/).includes('print-summary'), `fallback prints the summary layout (got "${(await lastPrint()).bodyClass}")`);
     assert.equal(await previewInfo(app), null);
     await managerCall(app, (w) => { delete w.webContents.printToPDF; });
     await waitFor(() => /ERROR print preview failed \(test: no PDF\); using the system print dialog instead/.test(log()), { what: 'fallback logged' });

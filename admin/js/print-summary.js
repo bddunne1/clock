@@ -1,7 +1,7 @@
 // Timesheet printing: "Print summary" (one landscape table for the pay period, same numbers as the Excel timesheet) and
 // "Print detail" (the on-screen per-employee layout, one employee per page). The chosen layout is a class on <body>
 // (print-summary | print-detail) that only matters under @media print; it is cleared on afterprint, on the next print
-// click and when leaving the page (Electron's printToPDF preview fires no afterprint, so a leftover class is harmless).
+// click and when leaving the page (the desktop preview's printToPDF fires afterprint too, so the desktop app puts the class back for Print…).
 import { h } from './ui.js';
 import { fmtHours, fmtRange, fmtDateTime, parseDate, addDays, WEEKDAYS_SHORT } from './time.js';
 

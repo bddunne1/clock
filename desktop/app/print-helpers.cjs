@@ -55,4 +55,28 @@ function previewFileName(pageUrl, now = new Date()) {
 /** "1 page" / "3 pages". */
 const pagesLabel = (n) => `${n} ${n === 1 ? 'page' : 'pages'}`;
 
-module.exports = { PDF_OPTIONS, pdfPageCount, previewFileName, pagesLabel };
+/*
+ * Print layout of the previewed page. A page may pick its print layout with classes on <body> (admin:
+ * print-summary / print-detail) and clear them on afterprint, which Chromium also fires for printToPDF. So the
+ * class is read before the PDF is made and put back for the system print (Print… in the preview), then the
+ * page's own class is restored. Scripts run in the page's main world via webContents.executeJavaScript; the
+ * whole className is copied, whatever it holds.
+ */
+
+/** Main-world script: the body's className, or null when there is no body. Read-only. */
+const READ_BODY_CLASS = '(() => (document.body ? document.body.className : null))()';
+
+/** Main-world script: set the body's className to `cls`; returns the className it had (null: no body, nothing changed). */
+function setBodyClassScript(cls) {
+  return `(() => { const b = document.body; if (!b) return null; const prev = b.className; b.className = ${JSON.stringify(String(cls))}; return prev; })()`;
+}
+
+/**
+ * Main-world script: put `prev` back, but only while the body still has `expected` (what we set). If the page
+ * changed the class itself in the meantime, its own state wins. Returns true when restored.
+ */
+function restoreBodyClassScript(expected, prev) {
+  return `(() => { const b = document.body; if (!b || b.className !== ${JSON.stringify(String(expected))}) return false; b.className = ${JSON.stringify(String(prev))}; return true; })()`;
+}
+
+module.exports = { PDF_OPTIONS, pdfPageCount, previewFileName, pagesLabel, READ_BODY_CLASS, setBodyClassScript, restoreBodyClassScript };

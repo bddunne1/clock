@@ -11,7 +11,9 @@ const { pathToFileURL, fileURLToPath } = require('node:url');
 const electron = require('electron');
 const { BrowserWindow, ipcMain, session, app } = electron;
 const { sameOrigin } = require('./guards.cjs');
-const { PDF_OPTIONS, pdfPageCount, previewFileName, pagesLabel } = require('./print-helpers.cjs');
+const {
+  PDF_OPTIONS, pdfPageCount, previewFileName, pagesLabel, READ_BODY_CLASS, setBodyClassScript, restoreBodyClassScript,
+} = require('./print-helpers.cjs');
 
 const PRELOAD = path.join(__dirname, 'print-preload.cjs');
 const PREVIEW_HTML = path.join(__dirname, 'preview.html');
@@ -81,12 +83,68 @@ function installIpc(log) {
   app.on('will-quit', () => { if (allowedDir) fs.rmSync(allowedDir, { recursive: true, force: true }); });
 }
 
-/** Old behaviour: the system print dialog for the manager page. */
-function systemPrint(wc, log) {
-  if (wc.isDestroyed()) return;
+const errText = (err) => (err && err.message ? err.message : String(err));
+
+/** Old behaviour: the system print dialog for the manager page. `done` runs once the dialog has closed (or failed). */
+function systemPrint(wc, log, done = () => {}) {
+  if (wc.isDestroyed()) { done(); return; }
   log.info('opening the system print dialog');
-  wc.print({ silent: false, printBackground: true }, (ok, reason) => {
-    log.info(`system print dialog closed: ${ok ? 'sent to printer' : reason || 'cancelled'}`);
+  try {
+    wc.print({ silent: false, printBackground: true }, (ok, reason) => {
+      log.info(`system print dialog closed: ${ok ? 'sent to printer' : reason || 'cancelled'}`);
+      done();
+    });
+  } catch (err) {
+    log.error(`system print failed: ${errText(err)}`);
+    done();
+  }
+}
+
+/** The manager page's body className right now (read-only); null when it can't be read. */
+async function readBodyClass(wc, log) {
+  try {
+    const cls = await wc.executeJavaScript(READ_BODY_CLASS, false);
+    return typeof cls === 'string' ? cls : null;
+  } catch (err) {
+    log.warn(`print: couldn't read the page's print layout (${errText(err)})`);
+    return null;
+  }
+}
+
+/**
+ * System print dialog for the manager page laid out as previewed. snap = { url, bodyClass } taken just before
+ * printToPDF. The page clears its print layout class on afterprint, which printToPDF fires, so without this the
+ * live page would print its no-class layout (admin: the whole page) whatever the preview showed. The class is
+ * set back for wc.print, and once the dialog closes the page's class from just before is restored (only if it
+ * is still ours and the page did not load another document). Another page since the preview, or no class
+ * known: the page is printed as it is now.
+ */
+async function printAsPreviewed(wc, snap, log) {
+  if (wc.isDestroyed()) return;
+  if (!snap || typeof snap.bodyClass !== 'string') { systemPrint(wc, log); return; }
+  if (wc.getURL() !== snap.url) {
+    log.warn('print: the manager page changed since the preview was made; printing the page as it is now');
+    systemPrint(wc, log);
+    return;
+  }
+  let prev = null;
+  try {
+    prev = await wc.executeJavaScript(setBodyClassScript(snap.bodyClass), false);
+  } catch (err) {
+    log.warn(`print: couldn't set the previewed print layout (${errText(err)})`);
+  }
+  if (wc.isDestroyed()) return;
+  if (typeof prev !== 'string' || prev === snap.bodyClass) { systemPrint(wc, log); return; }
+  log.info(`print: page set to the previewed layout (body class "${snap.bodyClass}", was "${prev}")`);
+  let navigated = false;
+  const onNavigate = () => { navigated = true; };
+  wc.on('did-navigate', onNavigate);
+  systemPrint(wc, log, () => {
+    if (wc.isDestroyed()) return;
+    wc.removeListener('did-navigate', onNavigate);
+    if (navigated) return;
+    wc.executeJavaScript(restoreBodyClassScript(snap.bodyClass, prev), false)
+      .catch((err) => log.warn(`print: couldn't restore the page's print layout (${errText(err)})`));
   });
 }
 
@@ -108,7 +166,11 @@ function attachPrintPreview(managerWin, ctx) {
     const pageUrl = wc.getURL();
     log.info(`print preview requested (${source}) for ${pageUrl.split('?')[0]}`);
     let dir = null;
+    let snap = null;
     try {
+      // The page's print layout (body class) as the PDF is made: Print… uses it again (see printAsPreviewed).
+      snap = { url: pageUrl, bodyClass: await readBodyClass(wc, log) };
+      if (wc.isDestroyed()) throw new Error('manager window closed');
       const data = await wc.printToPDF(PDF_OPTIONS);
       const pages = pdfPageCount(data);
       if (!pages) throw new Error(`printToPDF returned no pages (${data ? data.length : 0} bytes)`);
@@ -119,12 +181,12 @@ function attachPrintPreview(managerWin, ctx) {
       fs.writeFileSync(file, data);
       log.info(`print preview: ${pagesLabel(pages)}, ${Math.round(data.length / 1024)} KB`);
       if (managerWin.isDestroyed()) throw new Error('manager window closed');
-      preview = openPreviewWindow({ managerWin, ctx, dir, file, name, pages });
+      preview = openPreviewWindow({ managerWin, ctx, dir, file, name, pages, snap });
       preview.on('closed', () => { preview = null; });
     } catch (err) {
-      log.error(`print preview failed (${err && err.message ? err.message : err}); using the system print dialog instead`);
+      log.error(`print preview failed (${errText(err)}); using the system print dialog instead`);
       if (dir) fs.rm(dir, { recursive: true, force: true }, () => {});
-      systemPrint(wc, log);
+      if (!managerWin.isDestroyed()) await printAsPreviewed(wc, snap, log).catch((e) => log.error(`system print failed: ${errText(e)}`));
     } finally {
       busy = false;
     }
@@ -141,7 +203,7 @@ function attachPrintPreview(managerWin, ctx) {
   managerWin.on('closed', () => bridges.delete(id));
 }
 
-function openPreviewWindow({ managerWin, ctx, dir, file, name, pages }) {
+function openPreviewWindow({ managerWin, ctx, dir, file, name, pages, snap }) {
   const { config, log } = ctx;
   allowedDir = dir;
   const win = new BrowserWindow({
@@ -189,10 +251,16 @@ function openPreviewWindow({ managerWin, ctx, dir, file, name, pages }) {
       saving = false;
     }
   }
+  let printing = false;
   function print() {
+    if (printing) return;
+    printing = true;
     log.info('print preview: Print… pressed');
-    // The system dialog belongs to the manager window; close the (modal) preview first.
-    win.once('closed', () => setImmediate(() => systemPrint(managerWin.webContents, log)));
+    // The system dialog belongs to the manager window; close the (modal) preview first. Print what was previewed.
+    win.once('closed', () => setImmediate(() => {
+      if (managerWin.isDestroyed()) return;
+      printAsPreviewed(managerWin.webContents, snap, log).catch((err) => log.error(`system print failed: ${errText(err)}`));
+    }));
     win.close();
   }
   const act = (what) => (what === 'print' ? print() : what === 'save' ? save() : win.close());
