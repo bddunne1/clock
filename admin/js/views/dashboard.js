@@ -60,7 +60,7 @@ export async function render(root) {
     const reload = (ok) => { if (ok) load().catch(() => {}); };
     fill(flagBox,
       sectionHead('Needs review', count, 'flag', count ? h('a.section-link', { href: flaggedLink }, 'Open in time entries') : null),
-      count ? h('p.section-note', 'Auto clock-outs and missed punches. Fix the times, or mark the entry reviewed if the times are right.') : null,
+      count ? h('p.section-note', 'Auto clock-outs and missed punches. An auto clock-out is paid up to that time until you fix it: fix the times (or delete the entry), or mark it reviewed if the times are right.') : null,
       table([
         { label: 'Employee', class: 'name', cell: (r) => nameCell(r.employee_name, { tag: 'strong' }) },
         { label: 'When', cell: (r) => [fmtDate(r.clock_in), h('div.muted.small', `${fmtTime(r.clock_in)} to ${r.clock_out ? fmtTime(r.clock_out) : 'no clock-out'}`)] },

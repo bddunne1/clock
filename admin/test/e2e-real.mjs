@@ -17,11 +17,13 @@ const problems = [];
 const check = (cond, msg) => { if (!cond) problems.push(msg); console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`); return cond; };
 const ymd = (d) => d.toLocaleDateString('sv-SE');
 const hm = (d) => d.toTimeString().slice(0, 5);
+const fmt12 = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 // docs/API.md "Pay rules": Alvarez's edited entry yesterday 09:00–17:30 → paid to closing (17:00, Fri 14:30), then
 // 30 min lunch on days over 6 h (not Fri). Defaults: close 17:00 / Fri 14:30, grace 10, lunch 30 after 6 h.
 const isFri = (d) => new Date(`${d}T12:00`).getDay() === 5;
-const paidYest = (d, lunch = true) => (isFri(d) ? 5.5 : lunch ? 7.5 : 8);
+// Alvarez yesterday 9:00–5:30 PM: since 2026-12-18 a clock-out after closing is paid as punched (8.5 h), minus 30 min lunch (not Fri).
+const paidYest = (d, lunch = true) => (isFri(d) || !lunch ? 8.5 : 8);
 
 async function main() {
   await mkdir(OUT, { recursive: true });
@@ -137,15 +139,31 @@ async function main() {
   await page.fill('.modal textarea[name=reason]', 'e2e: left at 5:30 per supervisor');
   await page.click('.modal-actions .btn-primary'); await settle();
   check((await page.textContent('#view tbody tr')).includes('8.50'), 'edited entry shows 8.50 hours');
+  const tsDay = async () => (await api('GET', `/admin/reports/timesheet?start=${yest}&end=${yest}&employee_id=${A}`)).body.employees[0]?.weeks.flatMap((w) => w.days).find((d) => d.date === yest);
   await addEntry('18:00', '19:00', 'e2e: second entry');
+  const before = await tsDay();
   await page.locator('#view tbody tr').nth(1).locator('text=Delete').click();
   await page.fill('.modal textarea[name=reason]', 'e2e: duplicate entry');
   await page.click('.modal-actions .btn-danger'); await settle();
+  const after = await tsDay();
   check(await page.locator('#view tbody tr').count() === 1, 'entry deleted with a reason');
+  check(before && after && before.hours === 9.5 && after.hours === paidYest(yest), `delete drops the timesheet hours (${before && before.hours} → ${after && after.hours})`);
+  // Delete from the Timesheets punch list too (Show punches → Delete, reason required)
+  await addEntry('19:30', '20:00', 'e2e: third entry');
+  await go(`timesheets?start=${yest}&end=${yest}&employee_id=${A}&punches=1`);
+  const tsRow = page.locator(`#emp-${A} .ts-punches tbody tr`, { hasText: '7:30 PM' });
+  const paidBefore = (await page.textContent(`#emp-${A} .ts-emp-total strong`)).trim();
+  await tsRow.locator('button:has-text("Delete")').click();
+  await page.fill('.modal textarea[name=reason]', 'e2e: deleted from the timesheet');
+  await page.click('.modal-actions .btn-danger'); await settle();
+  const paidAfter = (await page.textContent(`#emp-${A} .ts-emp-total strong`)).trim();
+  check(await tsRow.count() === 0 && await page.locator(`#emp-${A} .ts-punches tbody tr`).count() === 1 && paidAfter === `${paidYest(yest).toFixed(2)} paid hours`
+    && (await api('GET', `/admin/entries?employee_id=${A}&from=${yest}&to=${yest}`)).body.entries.length === 1, `timesheet punch Delete: gone from the list, paid ${paidBefore} → ${paidAfter}`);
+  await shot('e2e-03b-timesheet-punch-deleted');
   await go('audit');
   const audit = await view();
   check(['e2e: forgot to clock in', 'e2e: left at 5:30 per supervisor', 'e2e: duplicate entry'].every((r) => audit.includes(r))
-    && /entry create/.test(audit) && /entry update/.test(audit) && /entry delete/.test(audit), 'audit log shows add, edit and delete with reasons');
+    && /entry create/.test(audit) && /entry update/.test(audit) && /entry delete/.test(audit) && audit.includes('e2e: deleted from the timesheet'), 'audit log shows add, edit and delete with reasons');
   await shot('e2e-03-audit');
 
   // 5. Wait for the auto clock-out (cutoff ≤ 2 min after it was set + minute tick), restore 23:59,
@@ -157,6 +175,22 @@ async function main() {
   }
   check(flagged.length === 1 && flagged[0].auto_closed && flagged[0].employee_id === emp.Chen.id, `auto clock-out flagged the open entry (after ${Math.round((Date.now() - autoSetAt) / 1000)} s)`);
   check((await api('PATCH', '/admin/settings', { auto_clockout_time: '23:59' })).status === 200, 'auto_clockout_time restored to 23:59');
+  // Timesheet: the auto clock-out is paid up to the auto clock-out time (2026-12-18), warned as a missed punch with a Fix link to Time entries
+  const auto = flagged[0];
+  const autoDate = ymd(new Date(auto.clock_in));
+  const chenTs = (await api('GET', `/admin/reports/timesheet?start=${autoDate}&end=${autoDate}&employee_id=${emp.Chen.id}`)).body.employees[0];
+  const chenDay = chenTs && chenTs.weeks.flatMap((w) => w.days).find((d) => d.date === autoDate);
+  const autoEn = chenTs && chenTs.entries.find((x) => x.id === auto.id);
+  const paidTo = chenDay && chenDay.clock_out_rounded ? chenDay.clock_out_rounded.to : auto.clock_out; // rounded only if it fell in 4:50–4:59
+  check(chenDay && autoEn && autoEn.paid_clock_out === paidTo && chenDay.punched_hours === auto.hours, `auto clock-out day paid up to the auto clock-out ${fmt12(new Date(auto.clock_out))} (${chenDay && chenDay.hours} h)`);
+  await go(`timesheets?employee_id=${emp.Chen.id}&punches=1`);
+  const sumTxt = (await page.textContent(`#emp-${emp.Chen.id} .ts-adj-sum .adj-missed`) || '').replace(/\s/g, ' ');
+  check(new RegExp(`^1 missed punch \\(\\w{3}\\): paid to ${fmt12(new Date(paidTo))} unless edited$`).test(sumTxt), `collapsed Pay rules row warns: ${sumTxt}`);
+  await page.click(`#emp-${emp.Chen.id} .ts-adj-sum a.adj-fix`); await settle();
+  const fixRow = page.locator('#view tbody tr.flagged');
+  check(page.url().includes(`#/entries?employee_id=${emp.Chen.id}`) && await fixRow.count() === 1 && await fixRow.locator('button:has-text("Edit")').isVisible() && await fixRow.locator('button:has-text("Delete")').isVisible(),
+    '"Fix punch" opens Time entries on that punch (Edit / Delete)');
+  await shot('e2e-04b-fix-punch');
   const p1 = await punch('badge', '0001234567'), p2 = await punch('pin', '4321');
   check(p1.status === 200 && p1.body.action === 'IN' && p2.status === 200 && p2.body.action === 'IN', 'kiosk punches IN by badge and PIN');
   await go('dashboard');
@@ -222,13 +256,13 @@ async function main() {
   const benTs = page.locator('.ts-summary tbody tr', { hasText: 'Brown' });
   check(!(await benTs.count()) || !(await benTs.locator('td.num').allTextContents()).includes('7.50'), 'employee deactivated on the holiday is not paid for it');
   check((await view()).includes('still in'), 'timesheet notes open entries (still in)');
-  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri', `rules line from data.rules (${await page.textContent('.ts-rules')})`);
+  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs 4:50–4:59 paid to 4:50 (Fri 2:20–2:29 → 2:20), after closing as punched · 30 min lunch on days over 6 h, not Fri', `rules line from data.rules (${await page.textContent('.ts-rules')})`);
   if (inCur) {
     const notes = (await page.locator(`#emp-${A} .ts-adj`).allTextContents()).join(' | ').replace(/\s/g, ' '); // collapsed rows still hold the detail text
-    check(notes.includes(`Out 5:30 PM → paid ${isFri(yest) ? '2:30' : '5:00'} PM`) && (isFri(yest) || notes.includes('Short lunch: −30 min (30 min required)')), `Alvarez day notes: rounded clock-out${isFri(yest) ? '' : ' + lunch'} (${notes})`);
+    check(!notes.includes('Out 5:30 PM') && (isFri(yest) || notes.includes('Short lunch: −30 min (30 min required)')), `Alvarez day notes: 5:30 PM clock-out not rounded${isFri(yest) ? '' : ', lunch'} (${notes})`);
   }
   const anaEntry = (await api('GET', `/admin/reports/timesheet?start=${yest}&end=${yest}&employee_id=${A}`)).body.employees[0]?.entries[0];
-  check(anaEntry && new Date(anaEntry.paid_clock_out).getHours() === (isFri(yest) ? 14 : 17) && anaEntry.paid_clock_out !== anaEntry.clock_out, `entry paid_clock_out is closing time (${anaEntry && anaEntry.paid_clock_out})`);
+  check(anaEntry && anaEntry.paid_clock_out === anaEntry.clock_out && new Date(anaEntry.clock_out).getHours() === 17, `entry paid_clock_out = clock_out 5:30 PM, paid as punched (${anaEntry && anaEntry.paid_clock_out})`);
   await shot('e2e-05-timesheets');
   const tsChen = (await api('GET', `/admin/reports/timesheet?start=${cur.start}&end=${cur.end}`)).body.employees.find((e) => e.employee_id === C);
   const r2 = (n) => Math.round(n * 100) / 100;
@@ -277,7 +311,7 @@ async function main() {
   const curNew = (await api('GET', '/admin/periods?count=2')).body.periods.find((p) => p.current);
   const rep = (await api('GET', `/admin/reports/timesheet?start=${curNew.start}&end=${curNew.end}`)).body;
   const monday = (d) => new Date(`${d}T12:00`).getDay() === 1;
-  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs after 5:00 paid to 5:00 (Fri 2:30)' && monday(curNew.start) && rep.employees.every((e) => e.weeks.every((w) => monday(w.week_start))),
+  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs paid as punched' && monday(curNew.start) && rep.employees.every((e) => e.weeks.every((w) => monday(w.week_start))),
     `rules line follows settings, Monday weeks (${await page.textContent('.ts-rules')})`);
   const day = (await api('GET', `/admin/reports/timesheet?start=${yest}&end=${yest}&employee_id=${A}`)).body.employees[0]?.weeks.flatMap((w) => w.days).find((d) => d.date === yest);
   check(day && day.hours === paidYest(yest, false) && day.punched_hours === 8.5 && day.lunch_deducted_minutes === 0, `lunch off: Alvarez yesterday paid ${day && day.hours} (punched ${day && day.punched_hours})`);

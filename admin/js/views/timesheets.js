@@ -1,12 +1,14 @@
 // Timesheets: pay period → per employee per week regular/OT, daily breakdown, printable.
 // Overtime off (`ot_enabled: false`, docs/API.md): no OT columns/labels anywhere; Regular = worked hours.
 // Pay rules: day `hours` are paid hours; a collapsible "Pay rules" row per week explains first clock-in rounding (late = paid from the end of the late window),
-// closing-time snaps (missed punches in the warning color), lunch deductions and punched → paid hours. Open/closed for all rows is kept in localStorage.
+// clock-outs rounded back just before closing, missed punches (auto clock-out, paid up to it unless edited; warning color + Fix link),
+// lunch deductions and punched → paid hours. "Show punches" rows have Edit / Delete (reason required, screen only). Open/closed for all rows is kept in localStorage.
 import { get, exportUrl, errorText } from '../api.js';
 import { h, fill, pageHead, toast, select, badge, downloadLink, nameCell, clip, busy } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName, state } from '../state.js';
 import { fmtHours, fmtRange, fmtTime, fmtDate, fmtDateTime, parseDate, addDays, WEEKDAYS_SHORT, localDateOf } from '../time.js';
 import { rulesLine, dayAdjustments, weekAdjSummary, signedHours } from '../pay-rules.js';
+import { editEntry, deleteEntry } from '../entry-actions.js';
 import { summarySheet, printAs, clearPrintMode } from '../print-summary.js';
 
 const ADJ_KEY = 'pc.ts.payRulesOpen'; // '1' = show pay rule details in every week
@@ -101,7 +103,7 @@ export async function render(root) {
     if (my !== seq) return;
     last = { data, start, end, employee_id: empSel.value };
     syncAdjAll();
-    fill(out, ...report(data, { days: showDays.checked, punches: showPunches.checked }));
+    fill(out, ...report(data, { days: showDays.checked, punches: showPunches.checked, reload: load }));
   }
 
   periodSel.addEventListener('change', () => { customBox.hidden = periodSel.value !== 'custom'; if (periodSel.value !== 'custom') load(); });
@@ -162,13 +164,16 @@ function report(data, opt) {
 }
 
 // "Pay rules" row: collapsed = toggle + one summary line (missed punches and late days always visible); open = each adjustment per day.
-function adjRow(days, adjs, tail) {
+function adjRow(days, adjs, tail, empId) {
   if (!adjs.some((a) => a.length)) return null;
   const s = weekAdjSummary(days, adjs);
+  const missed = adjs.flat().filter((a) => a.kind === 'missed');
+  const fix = (href, label = 'Fix') => h('a.no-print.adj-fix', { href, title: 'Open this punch on Time entries to edit the clock-out or delete it' }, label);
   const row = h('tr.ts-adj-row', { class: s.missed ? 'has-missed' : undefined },
     h('td', h('button.ts-adj-toggle', { type: 'button', onclick: () => setAdjOpen(row, !row.classList.contains('open')) }, h('span.chev', { 'aria-hidden': 'true' }, '\u25b8'), 'Pay rules')),
-    h('td.ts-adj-sum', { colspan: days.length + tail }, s.text, s.missed ? [' \u00b7 ', h('span.adj-missed', s.missedText)] : null, s.late ? [' \u00b7 ', h('span.adj-late', s.lateText)] : null),
-    adjs.map((list) => h('td.ts-adj-day', list.map((x) => h(`div.ts-adj.adj-${x.kind}`, { title: x.title }, x.text)))),
+    h('td.ts-adj-sum', { colspan: days.length + tail }, s.text, s.missed ? [' \u00b7 ', h('span.adj-missed', s.missedText), ' ', fix(missed.length === 1 ? missed[0].href
+      : `#/entries?employee_id=${empId}&from=${days[0].date}&to=${days[days.length - 1].date}`, missed.length === 1 ? 'Fix punch' : 'Fix punches')] : null, s.late ? [' \u00b7 ', h('span.adj-late', s.lateText)] : null),
+    adjs.map((list) => h('td.ts-adj-day', list.map((x) => h(`div.ts-adj.adj-${x.kind}`, { title: x.title }, x.text, x.href ? [' ', fix(x.href)] : null)))),
     h('td.ts-adj-day.ts-adj-net', { colspan: tail, title: 'Paid minus punched hours this week' }, s.net ? `Week ${signedHours(s.net)}` : ''));
   setAdjOpen(row, adjOpen());
   return row;
@@ -200,7 +205,7 @@ function employeeDetail(e, data, opt) {
           h('td.num', fmtHours(w.regular)), opt.ot ? h('td.num', { class: w.overtime > 0 ? 'ot' : '' }, fmtHours(w.overtime)) : null,
           h('td.num', { class: holHours(w) ? 'hol' : 'zero' }, fmtHours(holHours(w))), h('td.num', { class: ptoHours(w) ? 'pto' : 'zero' }, fmtHours(ptoHours(w))),
           h('td.num', { class: vacHours(w) ? 'vac' : 'zero' }, fmtHours(vacHours(w))), h('td.num.strong', fmtHours((Number(w.total) || 0) + holHours(w) + ptoHours(w) + vacHours(w)))),
-        adjRow(days, adjs, tail),
+        adjRow(days, adjs, tail, e.employee_id),
         anyHol ? h('tr.ts-hol-row', h('td.muted.small', 'Holiday'), days.map((d) => cell(d.holiday_hours)), h('td', { colspan: tail })) : null,
         anyPto ? h('tr.ts-pto-row', h('td.muted.small', 'PTO'), days.map((d) => cell(d.pto_hours)), h('td', { colspan: tail })) : null,
         anyVac ? h('tr.ts-vac-row', h('td.muted.small', 'Vacation'), days.map((d) => cell(d.vacation_hours, vacTitle(d.vacation_hours))), h('td', { colspan: tail })) : null));
@@ -209,14 +214,17 @@ function employeeDetail(e, data, opt) {
   const paidIn = (p) => (p.paid_clock_in && Date.parse(p.paid_clock_in) !== Date.parse(p.clock_in)
     ? h('span.ts-paid', { class: inKind.get(p.id) === 'late' ? 'late' : undefined }, ` \u2192 paid ${fmtTime(p.paid_clock_in)}${inKind.get(p.id) === 'late' ? ' late' : ''}`) : null);
   const punches = opt.punches ? h('table.table.ts-punches',
-    h('thead', h('tr', h('th', 'Date'), h('th', 'In'), h('th', 'Out'), h('th.num', 'Hours'), h('th', 'Notes'))),
+    h('thead', h('tr', h('th', 'Date'), h('th', 'In'), h('th', 'Out'), h('th.num', 'Hours'), h('th', 'Notes'), opt.reload ? h('th.no-print', '') : null)),
     h('tbody', (e.entries || []).length ? e.entries.map((p) => h('tr',
       h('td', fmtDate(p.clock_in)), h('td', fmtTime(p.clock_in), paidIn(p)),
       h('td', p.clock_out ? (localDateOf(p.clock_out) !== localDateOf(p.clock_in) ? fmtDateTime(p.clock_out) : fmtTime(p.clock_out)) : 'Still in',
         p.paid_clock_out && p.clock_out && Date.parse(p.paid_clock_out) !== Date.parse(p.clock_out) ? h('span.ts-paid', ` \u2192 paid ${fmtTime(p.paid_clock_out)}`) : null),
       h('td.num', fmtHours(p.hours)),
-      h('td.small', [p.auto_closed ? 'Auto clock-out' : '', p.flagged ? `Flagged: ${p.flag_reason || 'needs review'}` : '', p.in_source === 'admin' || p.out_source === 'admin' ? 'Edited by admin' : ''].filter(Boolean).join('; '))))
-      : h('tr.empty', h('td', { colspan: 5 }, 'No punches.')))) : null;
+      h('td.small', [p.auto_closed ? 'Auto clock-out' : '', p.flagged ? `Flagged: ${p.flag_reason || 'needs review'}` : '', p.in_source === 'admin' || p.out_source === 'admin' ? 'Edited by admin' : ''].filter(Boolean).join('; ')),
+      opt.reload ? h('td.no-print.actions.ts-punch-actions',
+        h('button.btn.btn-small', { type: 'button', onclick: async () => { if (await editEntry({ entry: p })) opt.reload(); } }, 'Edit'),
+        h('button.btn.btn-small.btn-ghost.btn-danger-text', { type: 'button', onclick: async () => { if (await deleteEntry(p)) opt.reload(); } }, 'Delete')) : null))
+      : h('tr.empty', h('td', { colspan: opt.reload ? 6 : 5 }, 'No punches.')))) : null;
   // Print: sections flow one after another (no page per employee); the name header stays with the first week table (.ts-emp-lead).
   const head = h('div.ts-emp-head', h('h2', e.name), h('span.muted', e.employee_code ? `Code ${e.employee_code}` : ''));
   const lead = opt.days && weeks.length ? h('div.ts-emp-lead', head, weeks[0]) : head;

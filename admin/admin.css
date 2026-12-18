@@ -154,9 +154,9 @@ dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; min-width: 0; 
 .columns p { margin-top: var(--space-2); color: var(--muted); } .settings-form > .alert { margin: 0 0 var(--space-4); }
 /* Pay-rule groups (start of day; end of day and lunch). Start rule off: inputs dimmed + disabled, values kept. Preview: one line per clock-in band */
 .rule-group + .rule-group { margin-top: var(--space-6); } .rule-group > h3 { font-size: var(--fs-2); font-weight: 700; margin-bottom: var(--space-3); }
-.rule-group.off .field:not(.field-switch) { opacity: 0.55; } .start-preview-head { font-weight: 600; margin-top: var(--space-2); }
-.start-preview { margin-top: var(--space-2); padding: var(--space-3) var(--space-4); border-left: 3px solid var(--in); background: var(--panel); font-size: var(--fs-1); }
-.start-preview ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 4px var(--space-3); } .start-preview li { display: contents; }
+.rule-group.off .field:not(.field-switch) { opacity: 0.55; } :is(.start-preview-head, .end-preview-head) { font-weight: 600; margin-top: var(--space-2); }
+:is(.start-preview, .end-preview) { margin-top: var(--space-2); padding: var(--space-3) var(--space-4); border-left: 3px solid var(--in); background: var(--panel); font-size: var(--fs-1); }
+:is(.start-preview, .end-preview) ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr); gap: 4px var(--space-3); } :is(.start-preview, .end-preview) li { display: contents; }
 .sp-when { font-weight: 600; font-variant-numeric: tabular-nums; } .sp-arrow { color: var(--muted); } .sp-late > span:not(.sp-arrow) { color: var(--out); }
 .start-preview.off { border-left-color: var(--rule); color: var(--muted); opacity: 0.7; } .start-preview.bad { border-left-color: var(--alert); color: var(--alert); }
 .sticky-save { position: sticky; bottom: 0; z-index: 5; background: var(--ink); padding: var(--space-4) 0; display: flex; gap: var(--space-4); align-items: center; border-top: 1px solid var(--rule); }
@@ -192,7 +192,7 @@ dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; min-width: 0; 
 .modal-x:hover { color: var(--text); }
 .modal-body { padding: var(--space-2) var(--space-5) var(--space-1); }
 .modal-body > div > p { color: var(--muted); margin-bottom: var(--space-4); }
-.modal-actions { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--rule); }
+.modal-actions { display: flex; justify-content: flex-end; gap: var(--space-2); padding: var(--space-4) var(--space-5); border-top: 1px solid var(--rule); } .modal-actions .entry-delete { margin-right: auto; }
 .hours-preview { font-weight: 600; margin: -4px 0 var(--space-3); color: var(--in); min-height: 1.45em; font-variant-numeric: tabular-nums; }
 .hours-preview.bad { color: var(--alert); }
 .scan-input { width: 100%; margin-top: var(--space-2); border: 2px dashed var(--in); background: var(--in-glow); font-size: var(--fs-3); text-align: center; }
@@ -220,7 +220,7 @@ dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; min-width: 0; 
 .ts-adj-toggle { display: inline-flex; align-items: center; gap: 6px; margin: 0 0 0 -6px; padding: 1px 6px; border: 0; border-radius: var(--r-sm); background: none; color: var(--muted); font: 600 var(--fs-1)/1.3 var(--font-body); cursor: pointer; white-space: nowrap; }
 .ts-adj-toggle:hover { color: var(--text); background: var(--panel-2); } .ts-adj-toggle .chev { display: inline-block; } .ts-adj-row.open .chev { transform: rotate(90deg); }
 .ts-adj, .ts-adj-net { font-size: 12px; line-height: 1.3; color: var(--muted); white-space: normal; } .ts-adj-sum { color: var(--muted); font-size: var(--fs-1); line-height: 1.3; white-space: normal; } .ts-adj + .ts-adj { margin-top: 4px; }
-.ts-adj.adj-missed, .ts-adj-sum .adj-missed, .ts-adj-row.has-missed .ts-adj-toggle { color: var(--out); font-weight: 600; } .ts-adj.adj-pay { color: var(--text); } .table td.ts-adj-net { text-align: right; } .table td.ts-adj-day { padding-left: 6px; padding-right: 6px; }
+.ts-adj.adj-missed, .ts-adj-sum .adj-missed, .ts-adj-row.has-missed .ts-adj-toggle { color: var(--out); font-weight: 600; } .adj-fix { font-weight: 600; white-space: nowrap; } .ts-adj.adj-pay { color: var(--text); } .table td.ts-adj-net { text-align: right; } .table td.ts-adj-day { padding-left: 6px; padding-right: 6px; }
 .ts-paid { color: var(--muted); font-size: var(--fs-1); white-space: nowrap; } .ts-rules { margin: calc(-1 * var(--space-2)) 0 var(--space-4); color: var(--muted); font-size: var(--fs-1); max-width: 120ch; } .ts-adj.adj-late, .ts-paid.late, .ts-adj-sum .adj-late { color: var(--out); font-weight: 600; } /* late first clock-in */
 /* Holidays (P3.6): quiet, no state color; a name under the date and a thin top rule on the day */
 .ts-holidays { margin: 0 0 var(--space-4); font-size: var(--fs-1); max-width: 90ch; overflow-wrap: anywhere; }
@@ -253,7 +253,7 @@ dl.summary dt { color: var(--muted); } dl.summary dd { margin: 0; min-width: 0; 
 @container formsec (min-width: 1100px) {
   .settings-form .form-section-body { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); align-items: start; max-width: 1240px; }
   .settings-form .form-section-body > :is(.field-switch, .field:has(textarea, input[name=backup_dir]), .backup-status, .rule-group) { grid-column: 1 / -1; }
-  .settings-form .rule-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); align-items: start; } .rule-group > :is(h3, .field-switch, .start-preview-head, .start-preview) { grid-column: 1 / -1; }
+  .settings-form .rule-group { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: var(--space-6); align-items: start; } .rule-group > :is(h3, .field-switch, .start-preview-head, .start-preview, .end-preview-head, .end-preview) { grid-column: 1 / -1; }
   .export-xlsx .form-section-body { display: grid; grid-template-columns: minmax(0, 480px) minmax(0, 72ch); column-gap: var(--space-7); align-content: start; max-width: 1240px; }
   .export-xlsx .form-section-body > .columns { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
 }

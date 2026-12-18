@@ -3,7 +3,7 @@ import { get, patch, post, errorText, ApiError } from '../api.js';
 import { h, field, select, toast, busy, setError, pageHead, switchControl } from '../ui.js';
 import { state, setBrand, otEnabled } from '../state.js';
 import { WEEKDAYS, parseDate, fmtDateTime, weekStart } from '../time.js';
-import { graceExample, START_KEYS, startRuleError, startPreview } from '../pay-rules.js';
+import { graceExample, endPreview, START_KEYS, startRuleError, startPreview } from '../pay-rules.js';
 
 const ANNOUNCE_MAX = 200; // server limit (docs/API.md)
 const PREVIEW_LINES = 3; // the kiosk shows at most this many lines
@@ -21,12 +21,12 @@ const FIELDS = {
   early_start_grace_minutes: { label: 'Early start window (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'Clock-ins up to this many minutes after early start are paid as punched; later ones wait until opening time.' },
   open_time: { label: 'Office opens', type: 'time', hint: 'Clocking in at opening time is on time.' },
   late_window_minutes: { label: 'Late window (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'First clock-ins up to this many minutes after opening are late and paid from the end of the window (e.g. 8:40). 0 = no late band.' },
-  close_time: { label: 'Closing time (Mon–Thu and weekends)', type: 'time' },
-  close_time_friday: { label: 'Friday closing time', type: 'time' },
-  close_grace_minutes: { label: 'Round clock-outs within (minutes before closing)', type: 'number', min: 0, max: 120, step: 1 },
+  close_time: { label: 'Closing time (Mon–Thu and weekends)', type: 'time', hint: 'A last clock-out at or after closing time is paid as punched.' },
+  close_time_friday: { label: 'Friday closing time', type: 'time', hint: 'Same rule on Fridays, with this closing time.' },
+  close_grace_minutes: { label: 'Round early clock-outs within (minutes before closing)', type: 'number', min: 0, max: 120, step: 1 },
   lunch_minutes: { label: 'Lunch break (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'If the breaks between a day\u2019s punches add up to less, the difference is deducted. Not on Fridays. 0 = off.' },
-  lunch_after_hours: { label: 'Required on days over (hours)', type: 'number', min: 0, max: 24, step: 1, hint: 'Whole hours, 0 to 24. Counted after the closing-time rounding.' },
-  auto_clockout_time: { label: 'Auto clock-out time', type: 'time', hint: 'Anyone still clocked in at this time is clocked out and flagged for review.' },
+  lunch_after_hours: { label: 'Required on days over (hours)', type: 'number', min: 0, max: 24, step: 1, hint: 'Whole hours, 0 to 24. Counted after the clock-out rounding.' },
+  auto_clockout_time: { label: 'Auto clock-out time', type: 'time', hint: 'Anyone still clocked in at this time is clocked out and flagged as a missed punch. That day is paid up to this time until a manager edits the clock-out.' },
   kiosk_confirm_seconds: { label: 'Confirmation screen (seconds)', type: 'number', min: 1, max: 30, step: 1 },
   min_punch_interval_seconds: { label: 'Ignore repeat punches within (seconds)', type: 'number', min: 0, max: 3600, step: 1, hint: 'Prevents accidental double scans.' },
   kiosk_allowed_ips: { label: 'Kiosk allowed IP addresses', type: 'iplist', hint: 'One per line. Only these computers can use the punch screen. 127.0.0.1 and ::1 = the kiosk PC itself.' },
@@ -165,11 +165,16 @@ export async function render(root) {
   // Pay rules: live example under the grace field; lunch threshold hidden (and not sent) while lunch is 0.
   const graceHint = h('div.hint.grace-example');
   errs.close_grace_minutes.before(graceHint);
+  // End-of-day preview (same look as the start preview), right under the closing-time fields; includes the auto clock-out warning.
+  const endBox = h('div.end-preview', { 'aria-live': 'polite' });
+  wraps.close_grace_minutes.after(h('div.end-preview-head', 'What the day\u2019s last clock-out is paid to'), endBox);
   const applyRules = () => {
     graceHint.textContent = graceExample(inputs.close_time.value, inputs.close_grace_minutes.value);
+    const lines = endPreview({ close_time: inputs.close_time.value, close_time_friday: inputs.close_time_friday.value, close_grace_minutes: inputs.close_grace_minutes.value }, inputs.auto_clockout_time.value);
+    endBox.replaceChildren(h('ul', lines.map((l) => h(`li.sp-${l.kind}`, h('span.sp-when', l.when), h('span.sp-arrow', { 'aria-hidden': 'true' }, '\u2192'), h('span.sp-paid', l.paid)))));
     wraps.lunch_after_hours.hidden = inputs.lunch_minutes.value !== '' && Number(inputs.lunch_minutes.value) === 0;
   };
-  ['close_time', 'close_grace_minutes', 'lunch_minutes'].forEach((k) => inputs[k].addEventListener('input', applyRules));
+  ['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'auto_clockout_time'].forEach((k) => inputs[k].addEventListener('input', applyRules));
   applyRules();
 
   // Start of day: inputs dimmed + disabled while the switch is off (values kept), live plain-language preview.

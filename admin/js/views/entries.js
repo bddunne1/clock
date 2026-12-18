@@ -71,7 +71,7 @@ export async function render(root) {
     for (const c of quickRow.children) c.classList.toggle('on', c.dataset.from === from.value && c.dataset.to === to.value);
     fill(summary,
       h('span', h('strong', String(entries.length)), ` entr${entries.length === 1 ? 'y' : 'ies'}`),
-      h('span', h('strong', fmtHours(total)), ' hours', h('span.muted', { title: 'Timesheets apply the closing-time and lunch rules from Settings.' }, ' as punched')),
+      h('span', h('strong', fmtHours(total)), ' hours', h('span.muted', { title: 'Timesheets apply the pay rules from Settings (first clock-in, clock-outs just before closing, lunch).' }, ' as punched')),
       nFlag ? badge(`${nFlag} flagged`, 'flag') : null,
       nOpen ? badge(`${nOpen} still in`, 'in') : null);
     const showEmp = !empSel.value;

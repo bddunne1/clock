@@ -58,7 +58,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
       if (back === 0) { if (e <= 5) { S.entries.push(entry); } continue; } // today: 1–5 clocked in
       entry.clock_out = new Date(new Date(entry.clock_in).getTime() + len * 60000).toISOString();
       entry.out_source = 'badge';
-      if ((e === 4 && back === 3) || (e === 7 && back === 9) || (e === 1 && back === 7)) { // Garcia (back 7): in 4:57 PM, missed punch → paid 0.05 h
+      if ((e === 4 && back === 3) || (e === 7 && back === 9) || (e === 1 && back === 7)) { // Garcia (back 7): in 4:57 PM, missed punch → paid to 11:59 PM (7.03 h − 30 min lunch)
         if (e === 1) entry.clock_in = at(day, 16, 57);
         entry.clock_out = at(day, 23, 59); entry.out_source = 'auto'; entry.auto_closed = 1; entry.flagged = 1; entry.flag_reason = 'Auto clock-out: missed punch';
       }
@@ -99,7 +99,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
     return out;
   }
 
-  // Pay rules (docs/API.md), simplified: per clock-in local date, last same-day clock-out rounded to closing, then lunch.
+  // Pay rules (docs/API.md), simplified: per clock-in local date, last same-day clock-out in [close − grace, close) → close − grace, then lunch.
   const mins = (iso) => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes() + d.getSeconds() / 60; };
   const hm = (s) => { const [a, b] = s.split(':').map(Number); return a * 60 + b; };
   function payDay(date, ents) {
@@ -110,7 +110,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
     let rounded = null, lunch = 0;
     if (last && localDate(last.clock_out) === date) {
       const close = hm(fri ? st.close_time_friday : st.close_time), g = st.close_grace_minutes, out = mins(last.clock_out);
-      const to = out >= close ? Math.max(close, mins(pin(last))) : out >= close - g ? close - g : null;
+      const to = out < close && out >= close - g ? Math.max(close - g, mins(pin(last))) : null; // at/after closing (incl. 23:59 auto): as punched (2026-12-18)
       if (to !== null && to !== out) { const iso = at(date, Math.floor(to / 60), Math.round(to % 60)); rounded = { entry_id: last.id, from: last.clock_out, to: iso }; paidOut.set(last.id, iso); }
     }
     let paid = closed.reduce((s, x) => s + Math.max(0, new Date(paidOut.get(x.id)) - new Date(pin(x))) / 3600e3, 0);

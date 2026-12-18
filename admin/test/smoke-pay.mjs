@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { ORIGIN, OUT, check, shot, settle } from './smoke-lib.mjs';
 import { adjRowChecks } from './smoke-adj.mjs';
 
-const RULES = 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30) · 30 min lunch on days over 6 h, not Fri';
+const RULES = 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs 4:50–4:59 paid to 4:50 (Fri 2:20–2:29 → 2:20), after closing as punched · 30 min lunch on days over 6 h, not Fri';
 const lastPatch = (mock) => mock.S.calls.filter((c) => c.method === 'PATCH' && c.path === '/api/admin/settings').pop();
 
 export async function payRulesChecks(page, mock) {
@@ -15,9 +15,17 @@ export async function payRulesChecks(page, mock) {
   check(!(await page.$('[name=rounding_minutes]')) && !/round hours|rounded to/i.test(await page.textContent('#view')), 'settings: no rounding field');
   check(await page.isVisible('.form-section h2:has-text("Pay rules")') && JSON.stringify(vals) === '{"close_time":"17:00","close_time_friday":"14:30","close_grace_minutes":"10","lunch_minutes":"30","lunch_after_hours":"6"}',
     `settings: Pay rules group shows saved values (${JSON.stringify(vals)})`);
-  check((await page.textContent('.grace-example')).includes('a clock-out at 4:55 is paid to 4:50; after 5:00 is paid to 5:00. 0 = off.'), 'grace hint gives the 4:55 → 4:50 example');
+  check((await page.textContent('.grace-example')).includes('a clock-out at 4:55 is paid to 4:50; 5:00 or later is paid as punched. 0 = off.'), 'grace hint gives the 4:55 → 4:50 example, after closing as punched');
+  const endLines = async () => (await page.locator('.end-preview li').allTextContents()).map((t) => t.replace(/\s/g, ' '));
+  const wantEnd = ['Before 4:50→paid as punched', '4:50–4:59→paid to 4:50', '5:00 or later→paid as punched (5:20 → 5:20)', 'Fri 2:20–2:29→paid to 2:20', 'Fri 2:30 or later→paid as punched',
+    'Forgot to clock out (auto clock-out 11:59 PM)→paid up to 11:59 PM until a manager edits the clock-out'];
+  check(JSON.stringify(await endLines()) === JSON.stringify(wantEnd) && await page.locator('.end-preview li.sp-late').count() === 1, `settings: end-of-day preview incl. the auto clock-out warning (${await endLines()})`);
+  check((await page.textContent('#view')).includes('That day is paid up to this time until a manager edits the clock-out.'), 'auto clock-out hint says the day is paid up to that time');
   await page.fill('input[name=close_grace_minutes]', '5');
-  check((await page.textContent('.grace-example')).includes('4:57 is paid to 4:55'), 'grace hint follows the typed value');
+  check((await page.textContent('.grace-example')).includes('4:57 is paid to 4:55') && (await endLines())[1] === '4:55–4:59→paid to 4:55', 'grace hint + preview follow the typed value');
+  await page.fill('input[name=close_grace_minutes]', '0');
+  check(JSON.stringify((await endLines()).slice(0, 1)) === '["Any time→paid as punched"]' && (await page.textContent('.grace-example')).includes('Off: every clock-out is paid as punched.'), 'grace 0: every clock-out paid as punched');
+  await page.fill('input[name=close_grace_minutes]', '10');
   await page.locator('.form-section:has(h2:has-text("Pay rules"))').scrollIntoViewIfNeeded();
   await shot(page, '30-settings-pay-rules', { fullPage: false });
   // Inline errors: grace out of range (mock validates), Friday time (forced server message)
@@ -87,7 +95,8 @@ export async function payRulesChecks(page, mock) {
   const outDay = g.weeks.flatMap((w) => w.days).find((d) => d.clock_out_rounded);
   check(lunchDay && (await sec.locator('.ts-adj.adj-lunch').allTextContents()).some((t) => t.replace(/\s/g, ' ') === 'Short lunch: −10 min (30 min required)'), 'day with a short break shows "Short lunch: −10 min (30 min required)"');
   const outTexts = (await sec.locator('.ts-adj.adj-out').allTextContents()).map((t) => t.replace(/\s/g, ' '));
-  check(outDay && outTexts.length > 0 && outTexts.every((t) => /^Out \d{1,2}:\d\d [AP]M → paid (4:50|5:00|2:20|2:30) PM$/.test(t)), `rounded clock-outs noted with AM/PM (${outTexts.slice(0, 3)})`);
+  check(outDay && outTexts.length > 0 && outTexts.every((t) => /^Out \d{1,2}:\d\d [AP]M → paid (4:50|2:20) PM$/.test(t)), `rounded clock-outs (only 4:50–4:59 / Fri 2:20–2:29) noted with AM/PM (${outTexts.slice(0, 3)})`);
+  check(g.weeks.flatMap((w) => w.days).every((d) => !d.clock_out_rounded || new Date(d.clock_out_rounded.from).getHours() === 16), 'mock: no clock-out at/after closing is rounded');
   const titled = await sec.locator('.ts-week td.num[title^="Punched"]').first().getAttribute('title');
   check(!!titled && /^Punched \d+\.\d\d h, paid \d+\.\d\d h$/.test(titled), `day cell tooltip shows punched hours (${titled})`);
   const cells = (await sec.locator('.ts-week').first().locator('tbody tr').first().locator('td.num').allTextContents()).slice(0, 7);

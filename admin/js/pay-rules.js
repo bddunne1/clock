@@ -1,7 +1,7 @@
 // Pay rules (docs/API.md "Pay rules + Excel timesheet", "Start-of-day rule"): wording shared by timesheets and settings.
 // The server does the math; these helpers only describe the rules and the adjustments it reports.
 
-import { fmtTime, fmtHours, parseDate, WEEKDAYS_SHORT } from './time.js';
+import { fmtTime, fmtHours, parseDate, WEEKDAYS_SHORT, localDateOf } from './time.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 
@@ -17,14 +17,17 @@ export function clock(mins) {
   return `${Math.floor(m / 60) % 12 || 12}:${pad(m % 60)}`;
 }
 
-/** "Clock-outs 4:50–5:00 paid to 4:50, after 5:00 paid to 5:00 (Fri 2:20/2:30)" (grace 0: no early part). */
+const span = (a, b) => (a === b ? clock(a) : `${clock(a)}–${clock(b)}`);
+
+/** "Clock-outs 4:50–4:59 paid to 4:50 (Fri 2:20–2:29 → 2:20), after closing as punched" (grace 0: "Clock-outs paid as punched").
+ *  Since 2026-12-18 clock-outs at or after closing (auto clock-outs too) are paid as punched; only the grace band rounds. */
 export function closeRuleText(r) {
   const close = toMinutes(r.close_time), fri = toMinutes(r.close_time_friday);
   if (close === null) return '';
   const g = Number(r.close_grace_minutes) || 0;
-  const early = g ? `Clock-outs ${clock(close - g)}–${clock(close)} paid to ${clock(close - g)}, after` : 'Clock-outs after';
-  const friText = fri === null || fri === close ? '' : ` (Fri ${g ? `${clock(fri - g)}/` : ''}${clock(fri)})`;
-  return `${early} ${clock(close)} paid to ${clock(close)}${friText}`;
+  if (!g) return 'Clock-outs paid as punched';
+  const friText = fri === null || fri === close ? '' : ` (Fri ${span(fri - g, fri - 1)} \u2192 ${clock(fri - g)})`;
+  return `Clock-outs ${span(close - g, close - 1)} paid to ${clock(close - g)}${friText}, after closing as punched`;
 }
 
 /** "30 min lunch on days over 6 h, not Fri" ('' when the lunch rule is off). */
@@ -39,7 +42,6 @@ export function lunchRuleText(r) {
 // W = late window. m < E → E; E..E+G as punched; ..O → O; O+1..O+W → O + W (late); later as punched. (Late penalty removed 2026-12-18.)
 export const START_KEYS = ['start_rule_enabled', 'early_start_time', 'early_start_grace_minutes', 'open_time', 'late_window_minutes'];
 const MINUTE_KEYS = ['early_start_grace_minutes', 'late_window_minutes'];
-const span = (a, b) => (a === b ? clock(a) : `${clock(a)}–${clock(b)}`);
 const isMin = (v) => v !== '' && v !== null && Number.isInteger(Number(v)) && Number(v) >= 0 && Number(v) <= 120;
 
 /** Problem with start-rule values (same checks as the server), or null. Cross-check E + G < O is reported on the first
@@ -71,6 +73,25 @@ export function startPreview(r) {
   ].filter(Boolean) };
 }
 
+/** Settings preview of rule 1 for the day's last clock-out: [{ when, paid, kind }] (kind: asis|open|late; late = auto clock-out warning).
+ *  autoHHMM = auto_clockout_time ('' to omit that line). Empty when close_time is malformed. */
+export function endPreview(r, autoHHMM = '') {
+  const close = toMinutes(r.close_time), fri = toMinutes(r.close_time_friday), auto = toMinutes(autoHHMM);
+  if (close === null) return [];
+  const g = Number(r.close_grace_minutes) || 0;
+  const lines = g ? [
+    { when: `Before ${clock(close - g)}`, paid: 'paid as punched', kind: 'asis' },
+    { when: span(close - g, close - 1), paid: `paid to ${clock(close - g)}`, kind: 'open' },
+    { when: `${clock(close)} or later`, paid: `paid as punched (${clock(close + 20)} \u2192 ${clock(close + 20)})`, kind: 'asis' },
+  ] : [{ when: 'Any time', paid: 'paid as punched', kind: 'asis' }];
+  if (g && fri !== null && fri !== close) {
+    lines.push({ when: `Fri ${span(fri - g, fri - 1)}`, paid: `paid to ${clock(fri - g)}`, kind: 'open' },
+      { when: `Fri ${clock(fri)} or later`, paid: 'paid as punched', kind: 'asis' });
+  }
+  if (auto !== null) lines.push({ when: `Forgot to clock out (auto clock-out ${clock(auto)}\u00a0${auto < 720 ? 'AM' : 'PM'})`, paid: `paid up to ${clock(auto)}\u00a0${auto < 720 ? 'AM' : 'PM'} until a manager edits the clock-out`, kind: 'late' });
+  return lines;
+}
+
 /** One-line summary: "First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40" ('' when off). */
 export function startRuleText(r) {
   if (!r || r.start_rule_enabled !== true) return '';
@@ -90,7 +111,8 @@ export function rulesLine(rules) {
 
 const NB = '\u00a0'; // keeps '5:00 PM', '10 min', '→ paid' and '0.05 h' together when a narrow day cell wraps
 const tm = (iso) => fmtTime(iso).replace(/\s/g, NB);
-const missedEntry = (en) => !!en && !!en.auto_closed && (!en.out_source || en.out_source === 'auto');
+/** Auto clock-out the manager has not fixed yet (still flagged, clock-out not edited). */
+const autoOut = (en) => !!en && !!en.auto_closed && !!en.clock_out && (!en.out_source || en.out_source === 'auto');
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** Signed hours for a pay effect: −0.42 h / +0.05 h (U+2212 minus, like the lunch note). */
@@ -108,27 +130,37 @@ function startAdjustment(i, rules) {
   return { kind: 'in', text: `In ${tm(i.from)} \u2192${NB}paid ${tm(i.to)}`, title: `${why} Only the first clock-in of the day is moved; the punch itself is not changed.` };
 }
 
+/** Pay-rules line for an auto clock-out (missed punch). Paid up to the auto clock-out (or its grace rounding) since 2026-12-18. */
+function autoOutAdjustment(en, r, rules) {
+  const to = r ? r.to : en.clock_out, href = `#/entries?employee_id=${en.employee_id}&from=${localDateOf(en.clock_in)}&to=${localDateOf(en.clock_in)}`;
+  if (!en.flagged) { // marked reviewed: the manager accepted the auto clock-out
+    return { kind: 'out', paidTo: fmtTime(to), text: `Auto clock-out ${tm(en.clock_out)}${r ? ` \u2192${NB}paid ${tm(to)}` : ''} (reviewed)`,
+      title: `Forgot to clock out; a manager marked it reviewed, so the day is paid up to ${fmtTime(to)}. Edit or delete the entry on Time entries to change that.` };
+  }
+  return { kind: 'missed', paidTo: fmtTime(to), href,
+    text: `Missed punch: auto clock-out ${tm(en.clock_out)} \u2192${NB}paid to ${tm(to)} unless edited`,
+    title: `Forgot to clock out (in ${fmtTime(en.clock_in)}): the system clocked them out at ${fmtTime(en.clock_out)} and flagged the entry. `
+      + `This day is paid up to ${fmtTime(to)} until someone edits the clock-out. Edit it to the time they really left, or delete the entry.`
+      + `${closeRuleText(rules) ? ` Rule: ${closeRuleText(rules)}.` : ''}` };
+}
+
 /**
- * Adjustments the server reported for one timesheet day, one line each, with a plain-words tooltip:
- * kind 'missed' (auto clock-out snapped; entry looked up in `entries` by clock_out_rounded.entry_id), 'out' (other
- * last clock-out snapped), 'lunch' (short-break deduction) and 'pay' (punched ≠ paid). Empty when nothing changed.
+ * Adjustments for one timesheet day (date d.date; `entries` = the employee's entries), one line each, with a plain-words tooltip:
+ * 'in'/'late' (first clock-in rounded), 'missed' (unreviewed auto clock-out on this clock-in date, paid up to it; has `href`
+ * to Time entries and `paidTo`), 'out' (last clock-out rounded back in the grace band, or a reviewed auto clock-out),
+ * 'lunch' (short-break deduction) and 'pay' (punched ≠ paid). Empty when nothing changed.
  */
 export function dayAdjustments(d, rules = {}, entries = []) {
   const out = [];
   const i = d.clock_in_rounded;
   if (i && i.from && i.to) out.push(startAdjustment(i, rules));
-  const r = d.clock_out_rounded;
-  if (r && r.from && r.to) {
-    const en = (entries || []).find((x) => x.id === r.entry_id);
+  const r = d.clock_out_rounded && d.clock_out_rounded.from && d.clock_out_rounded.to ? d.clock_out_rounded : null;
+  const autos = (entries || []).filter((x) => autoOut(x) && localDateOf(x.clock_in) === d.date);
+  for (const en of autos) out.push(autoOutAdjustment(en, r && r.entry_id === en.id ? r : null, rules));
+  if (r && !autos.some((x) => x.id === r.entry_id)) {
     const rule = closeRuleText(rules);
-    if (missedEntry(en)) {
-      out.push({ kind: 'missed', text: `Missed punch: auto clock-out ${tm(r.from)} \u2192${NB}paid ${tm(r.to)}`,
-        title: `Forgot to clock out (in ${fmtTime(en.clock_in)}): the system clocked them out at ${fmtTime(r.from)} and flagged the entry. `
-          + `Late clock-outs are paid to closing time.${rule ? ` Rule: ${rule}.` : ''} Edit the clock-out to the time they really left.` });
-    } else {
-      out.push({ kind: 'out', text: `Out ${tm(r.from)} \u2192${NB}paid ${tm(r.to)}`,
-        title: `The day's last clock-out snaps to closing time${rule ? `: ${rule}` : ''}. The punch itself is not changed.` });
-    }
+    out.push({ kind: 'out', text: `Out ${tm(r.from)} \u2192${NB}paid ${tm(r.to)}`,
+      title: `The day's last clock-out, just before closing, is paid to the start of that window${rule ? ` (${rule})` : ''}. The punch itself is not changed.` });
   }
   const lunch = Number(d.lunch_deducted_minutes) || 0;
   if (lunch > 0) {
@@ -145,8 +177,8 @@ export function dayAdjustments(d, rules = {}, entries = []) {
 
 /**
  * Collapsed one-line summary of a week's adjustments (from dayAdjustments per day):
- * { count, missed, missedDays: ['Thu'], net (paid − punched, h), text: '3 adjustments · −0.42 h', missedText: '1 missed punch (Thu)' | '',
- *   late, lateText: '2 late (Mon, Fri)' | '' }.
+ * { count, missed, missedDays: ['Thu'], net (paid − punched, h), text: '3 adjustments · −0.42 h',
+ *   missedText: '1 missed punch (Thu): paid to 11:59 PM unless edited' | '', late, lateText: '2 late (Mon, Fri)' | '' }.
  */
 export function weekAdjSummary(days, adjs) {
   const lines = adjs.flat().filter((a) => a.kind !== 'pay');
@@ -155,16 +187,18 @@ export function weekAdjSummary(days, adjs) {
   const net = Math.round(days.reduce((s, d) => s + (d.punched_hours != null ? Number(d.hours) - Number(d.punched_hours) : 0), 0) * 100) / 100;
   const text = [plural(lines.length, 'adjustment'), net ? signedHours(net) : ''].filter(Boolean).join(' \u00b7 ');
   const lateDays = days.filter((_, i) => adjs[i].some((a) => a.kind === 'late')).map((d) => WEEKDAYS_SHORT[parseDate(d.date).getDay()]);
-  return { count: lines.length, missed, missedDays, net, text, missedText: missed ? `${missed} missed punch${missed === 1 ? '' : 'es'} (${missedDays.join(', ')})` : '',
+  const paidTo = [...new Set(lines.filter((a) => a.kind === 'missed').map((a) => a.paidTo))];
+  const missedText = missed ? `${missed} missed punch${missed === 1 ? '' : 'es'} (${missedDays.join(', ')}): paid to ${paidTo.length === 1 ? paidTo[0] : 'the auto clock-out'} unless edited` : '';
+  return { count: lines.length, missed, missedDays, net, text, missedText,
     late: lateDays.length, lateText: lateDays.length ? `${lateDays.length} late (${lateDays.join(', ')})` : '' };
 }
 
-/** Example for the settings hint, e.g. close 17:00 grace 10 → "a clock-out at 4:55 is paid to 4:50". */
+/** Example for the settings hint, e.g. close 17:00 grace 10 → "With 10: a clock-out at 4:55 is paid to 4:50; 5:00 or later is paid as punched. 0 = off." */
 export function graceExample(closeHHMM, grace) {
   const close = toMinutes(closeHHMM);
   if (close === null) return '';
   const g = Number(grace) || 0;
-  const after = `after ${clock(close)} is paid to ${clock(close)}`;
-  if (!g) return `Off: clock-outs before ${clock(close)} are paid as punched; ${after}.`;
+  const after = `${clock(close)} or later is paid as punched`;
+  if (!g) return 'Off: every clock-out is paid as punched.';
   return `With ${g}: a clock-out at ${clock(close - Math.ceil(g / 2))} is paid to ${clock(close - g)}; ${after}. 0 = off.`;
 }

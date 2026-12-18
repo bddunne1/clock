@@ -13,23 +13,30 @@ const gridSpans = (sec) => sec.locator('.ts-week').evaluateAll((ts) => ts.map((t
   return [...t.tBodies[0].rows].every((tr) => span(tr) === head);
 }).every(Boolean));
 
+const pad = (n) => String(n).padStart(2, '0');
+const localDate = (iso) => { const d = new Date(iso); return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`; };
+
 export async function adjRowChecks(page, mock, sec, g) {
-  const ents = new Map(g.entries.map((x) => [x.id, x]));
-  const wi = g.weeks.findIndex((w) => w.days.some((d) => d.clock_out_rounded && ents.get(d.clock_out_rounded.entry_id)?.auto_closed));
+  // Since 2026-12-18 an auto clock-out is paid up to 11:59 PM (not cut to closing), so it has no clock_out_rounded: found by entry.
+  const auto = g.entries.find((x) => x.auto_closed && x.flagged);
+  const wi = auto ? g.weeks.findIndex((w) => w.days.some((d) => d.date === localDate(auto.clock_in))) : -1;
   const w = g.weeks[wi];
-  const missedDay = w && w.days.find((d) => d.clock_out_rounded && ents.get(d.clock_out_rounded.entry_id)?.auto_closed);
-  check(missedDay && missedDay.hours === 0.05 && missedDay.punched_hours === 7.03, `mock: Garcia has a 4:57 PM in / 11:59 PM auto clock-out day (${missedDay && missedDay.date})`);
+  const missedDay = w && w.days.find((d) => d.date === localDate(auto.clock_in));
+  check(missedDay && !missedDay.clock_out_rounded && missedDay.punched_hours === 7.03 && missedDay.lunch_deducted_minutes === 30 && missedDay.hours === 6.53,
+    `mock: Garcia has a 4:57 PM in / 11:59 PM auto clock-out day paid to 11:59 PM (7.03 h − 30 min lunch = ${missedDay && missedDay.hours} h, ${missedDay && missedDay.date})`);
   const row = sec.locator('.ts-week').nth(wi).locator('tr.ts-adj-row');
   const btn = row.locator('button.ts-adj-toggle');
-  const n = w.days.filter((d) => d.clock_in_rounded).length + w.days.filter((d) => d.clock_out_rounded).length + w.days.filter((d) => d.lunch_deducted_minutes > 0).length; // start-of-day too
+  const n = w.days.filter((d) => d.clock_in_rounded).length + w.days.filter((d) => d.clock_out_rounded).length + w.days.filter((d) => d.lunch_deducted_minutes > 0).length + 1; // start-of-day + the missed punch
   const net = Math.round(w.days.reduce((s, d) => s + d.hours - d.punched_hours, 0) * 100) / 100;
-  const want = `${n} adjustments · −${Math.abs(net).toFixed(2)} h · 1 missed punch (Thu)`;
+  const want = `${n} adjustments · −${Math.abs(net).toFixed(2)} h · 1 missed punch (Thu): paid to 11:59 PM unless edited Fix punch`;
 
   // Collapsed by default: label + chevron button, one summary line, no detail lines shown
   check(await page.evaluate((k) => localStorage.getItem(k), KEY) === null && await sec.locator('tr.ts-adj-row.open').count() === 0
     && await btn.getAttribute('aria-expanded') === 'false' && norm(await btn.textContent()) === '▸Pay rules', 'pay rules rows collapsed by default (button, aria-expanded=false)');
   check(norm(await row.locator('.ts-adj-sum').textContent()) === want && await row.locator('.ts-adj-sum .adj-missed').isVisible()
     && !(await row.locator('.ts-adj').first().isVisible()), `collapsed summary incl. missed punch in warning style (${norm(await row.locator('.ts-adj-sum').textContent())})`);
+  check(await row.locator('.ts-adj-sum a.adj-fix').getAttribute('href') === `#/entries?employee_id=${g.employee_id}&from=${missedDay.date}&to=${missedDay.date}`,
+    'collapsed summary: "Fix punch" links to that day on Time entries');
   const rowH = (await row.boundingBox()).height;
   check(rowH < 40, `collapsed row is one compact line (${rowH}px)`);
   check(await gridSpans(sec), 'collapsed: every week row spans the header columns (OT off, tail 5)');
@@ -41,10 +48,12 @@ export async function adjRowChecks(page, mock, sec, g) {
   const lines = (await row.locator('.ts-adj').allTextContents()).map(norm);
   check(await btn.getAttribute('aria-expanded') === 'true' && await row.locator('.ts-adj.adj-missed').isVisible() && !(await row.locator('.ts-adj-sum').isVisible())
     && await sec.locator('tr.ts-adj-row.open').count() === 1, 'toggle expands only that week (aria-expanded=true)');
-  check(lines.includes('Missed punch: auto clock-out 11:59 PM → paid 5:00 PM') && lines.includes('Punched 7.03 h → paid 0.05 h'), `expanded: missed-punch + punched → paid lines (${lines.filter((t) => /Missed|7\.03/.test(t))})`);
-  check(lines.some((t) => t === 'Short lunch: −10 min (30 min required)') && lines.some((t) => /^Out \d{1,2}:\d\d PM → paid (4:50|5:00) PM$/.test(t)), 'expanded: AM/PM snap + short lunch lines');
+  check(lines.includes('Missed punch: auto clock-out 11:59 PM → paid to 11:59 PM unless edited Fix') && lines.includes('Punched 7.03 h → paid 6.53 h'), `expanded: missed-punch + punched → paid lines (${lines.filter((t) => /Missed|7\.03/.test(t))})`);
+  check(lines.some((t) => t === 'Short lunch: −10 min (30 min required)') && lines.some((t) => t === 'Short lunch: −30 min (30 min required)')
+    && lines.filter((t) => t.startsWith('Out ')).every((t) => /^Out \d{1,2}:\d\d PM → paid (4:50|2:20) PM$/.test(t)), 'expanded: short lunch lines (incl. the missed-punch day), AM/PM');
   const titles = await row.locator('.ts-adj').evaluateAll((els) => els.map((e) => e.title));
-  check(titles.every(Boolean) && titles.some((t) => t.startsWith('Forgot to clock out (in 4:57') && t.includes('flagged')), 'every detail line has a plain-words tooltip (missed punch explains the auto clock-out)');
+  check(titles.every(Boolean) && titles.some((t) => t.startsWith('Forgot to clock out (in 4:57') && t.includes('flagged') && t.includes('paid up to 11:59 PM until someone edits the clock-out')),
+    'every detail line has a plain-words tooltip (missed punch: paid up to the auto clock-out until edited)');
   check(await row.locator('.ts-adj.adj-missed').evaluate((e) => getComputedStyle(e).color) === await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--out').trim())
     .then((hex) => `rgb(${hex.slice(1).match(/../g).map((x) => parseInt(x, 16)).join(', ')})`), 'missed punch line uses the --out warning token');
   check(await gridSpans(sec), 'expanded: every week row spans the header columns');
@@ -87,4 +96,27 @@ export async function adjRowChecks(page, mock, sec, g) {
   await page.goto(`${ORIGIN}/admin/#/timesheets`); await settle(page);
   await page.selectOption('select[name=period]', { index: 1 }); await settle(page);
   await page.check('text=Show punches'); await settle(page);
+  await punchActionChecks(page, mock, sec, g, auto, missedDay);
+}
+
+/** Timesheet punch list: Edit / Delete per punch (screen only); the edit modal has "Delete entry…" too. Mock restored afterwards. */
+async function punchActionChecks(page, mock, sec, g, auto, missedDay) {
+  const autoRow = sec.locator('.ts-punches tbody tr', { hasText: 'Auto clock-out' });
+  check(await autoRow.count() === 1 && await autoRow.locator('button:has-text("Edit")').isVisible() && await autoRow.locator('button:has-text("Delete")').isVisible(),
+    'timesheet punch list: Edit + Delete on the auto clock-out punch');
+  await autoRow.locator('button:has-text("Edit")').click();
+  check(await page.isVisible('.modal .entry-delete:has-text("Delete entry")'), 'edit modal offers "Delete entry…"');
+  await page.click('.modal button:has-text("Cancel")');
+  const paidBefore = Number((await sec.locator('.ts-emp-total strong').textContent()).match(/[\d.]+/)[0]);
+  await autoRow.locator('button:has-text("Delete")').click();
+  await page.click('.modal button:has-text("Delete entry")');
+  check(await page.isVisible('.modal .alert-error, .modal .field-error, .modal [role=alert]:not([hidden])') || !mock.S.entries.find((x) => x.id === auto.id).deleted, 'delete without a reason is refused');
+  await page.fill('.modal textarea[name=reason]', 'Duplicate test punch');
+  await page.click('.modal button:has-text("Delete entry")'); await settle(page);
+  const paidAfter = Number((await sec.locator('.ts-emp-total strong').textContent()).match(/[\d.]+/)[0]);
+  check(mock.S.entries.find((x) => x.id === auto.id).deleted && await sec.locator('.ts-punches tbody tr', { hasText: 'Auto clock-out' }).count() === 0
+    && Math.abs(paidBefore - paidAfter - missedDay.hours) < 0.005, `timesheet Delete removes the punch and reloads (paid ${paidBefore} → ${paidAfter})`);
+  await page.locator('.ts-week').first().scrollIntoViewIfNeeded();
+  delete mock.S.entries.find((x) => x.id === auto.id).deleted; // restore for later parts
+  await page.reload(); await settle(page);
 }

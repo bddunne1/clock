@@ -58,6 +58,8 @@ export function editEntry({ entry = null, employees = [], employeeId = '', defau
     title: isNew ? 'Add time entry' : 'Edit time entry',
     body,
     actions: [
+      // Existing entry: delete from here too (dashboard "Fix times", timesheet punches); asks for its own reason on top.
+      isNew ? null : { label: 'Delete entry\u2026', class: 'btn-ghost btn-danger-text entry-delete', onClick: async (close) => { if (await deleteEntry(entry)) close(true); } },
       { label: 'Cancel', class: 'btn-ghost', onClick: (close) => close(null) },
       { label: isNew ? 'Add entry' : 'Save changes', class: 'btn-primary', submit: true, onClick: async (close, btn) => {
         setError(err, null);
@@ -92,7 +94,7 @@ export function editEntry({ entry = null, employees = [], employeeId = '', defau
           setError(err, errorText(ex));
         } finally { btn.disabled = false; }
       } },
-    ],
+    ].filter(Boolean),
   });
   return m.done;
 }
@@ -122,7 +124,9 @@ export async function deleteEntry(entry) {
 export async function resolveEntry(entry) {
   const reason = await askReason({
     title: 'Mark entry as reviewed',
-    message: 'The times stay as they are. To correct the times, use Edit instead.',
+    message: entry.auto_closed && entry.out_source === 'auto' && entry.clock_out
+      ? `The times stay as they are, so this day is paid up to the auto clock-out (${fmtDateTime(entry.clock_out)}). If they left earlier, use Edit instead.`
+      : 'The times stay as they are. To correct the times, use Edit instead.',
     details: entrySummary(entry),
     confirmLabel: 'Mark reviewed',
     required: false,
