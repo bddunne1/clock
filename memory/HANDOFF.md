@@ -16,7 +16,9 @@
 - 12-18: late band now rounds to 8:40 (user); setting late_penalty_minutes removed (OBSOLETE_KEYS). User doc updated. Setup 0.1.7 zip sent.
 - App closed overnight: log said "windows session-end" → likely Windows Update restart; app only autostarts at sign-in. Offered installer checkboxes (autologon, no auto-restart); unanswered.
 
+- 12-18: Print summary/detail printed the same (whole page) via preview Print…; fixed in desktop/app/print.cjs printAsPreviewed. Setup 0.1.8 zip sent. Not tried on real Windows.
+
 ## To resume
 1. Read `memory/STATUS.md`; `git fetch` and compare all `origin/claude/*` package.json versions.
-2. User installs Setup 0.1.7, enters hire dates + vacation days/year, records vacation already taken; check print preview and Print summary/detail. Then P4.
+2. User installs Setup 0.1.8, enters hire dates + vacation days/year, records vacation already taken; check print preview and Print summary/detail. Then P4.
 3. Open: demo kiosk hours_today (demo/demo-mock.js) ignores the start rule; GitHub default branch still stale.

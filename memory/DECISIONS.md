@@ -48,3 +48,4 @@
 2026-12-16 QA5 (orchestrator): kept — weekend vacation allowed, no warning; holiday eligibility still uses created_at, not hire_date (ask user if it matters); vacation-only days blank in xlsx day cells like PTO.
 2026-12-16 Holidays (user): keep holiday eligibility on created_at (date added to PunchClock), not hire_date.
 2026-12-18 Late band (user): 8:31–8:40 now rounds to 8:40 (was clock-in + 10 min); after 8:40 as punched. late_penalty_minutes setting removed. Also removes the old 8:40-vs-8:41 gap.
+2026-12-18 Printing (orchestrator): preview Print… re-prints the live page with the body class taken at preview time (printToPDF fires afterprint); printing the PDF itself rejected (Electron PDF printing unreliable).
