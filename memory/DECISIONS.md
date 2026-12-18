@@ -49,3 +49,4 @@
 2026-12-16 Holidays (user): keep holiday eligibility on created_at (date added to PunchClock), not hire_date.
 2026-12-18 Late band (user): 8:31–8:40 now rounds to 8:40 (was clock-in + 10 min); after 8:40 as punched. late_penalty_minutes setting removed. Also removes the old 8:40-vs-8:41 gap.
 2026-12-18 Printing (orchestrator): preview Print… re-prints the live page with the body class taken at preview time (printToPDF fires afterprint); printing the PDF itself rejected (Electron PDF printing unreliable).
+2026-12-18 End of day (user): last clock-out ≥ closing is paid as punched (was capped at 5:00/2:30); 4:50–4:59 (Fri 2:20–2:29) → 4:50 kept; auto clock-outs (23:59) paid like real punches (user chose over capping at 5:00), still flagged; Fridays same rule.

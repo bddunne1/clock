@@ -30,7 +30,7 @@
 
 ## Business rules
 - Work week starts on `week_start_day` (0=Sun…6=Sat). Pay period = 14 days starting at `pay_period_anchor` (must fall on week_start_day) ± multiples of 14.
-- Pay rules (report/export only; raw times never altered): last clock-out of the day within 10 min before closing → closing − 10 min, after closing → closing (5:00 PM; Fri 2:30 PM). Days over 6 h (not Fri) get at least 30 min unpaid lunch (missing break time deducted). See API.md "Pay rules".
+- Pay rules (report/export only; raw times never altered): last clock-out of the day within 10 min before closing → closing − 10 min (4:50 PM; Fri 2:20 PM); at/after closing → paid as punched (since 2026-12-18; auto clock-outs too). Days over 6 h (not Fri) get at least 30 min unpaid lunch (missing break time deducted). See API.md "Pay rules".
 - Start-of-day rule (every day, first clock-in only; on by default; all times adjustable in Settings): before 8:00 → 8:00; 8:00–8:10 → actual clock-in (early start; never rounded back); 8:11–8:30 → 8:30 (open); 8:31–8:40 → late, rounded to 8:40 (8:35 → 8:40); after 8:40 → actual clock-in. See API.md "Start-of-day rule".
 - Hours split across local midnight → attributed to each day; split across week boundary → each week.
 - Weekly OT (only when the "Calculate overtime" setting is on; default off): regular = min(total, threshold); OT = total − regular. When off, regular = total and OT appears nowhere. Period totals = sum of its 2 weeks.
