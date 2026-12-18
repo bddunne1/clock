@@ -142,7 +142,9 @@ async function main() {
   const tsDay = async () => (await api('GET', `/admin/reports/timesheet?start=${yest}&end=${yest}&employee_id=${A}`)).body.employees[0]?.weeks.flatMap((w) => w.days).find((d) => d.date === yest);
   await addEntry('18:00', '19:00', 'e2e: second entry');
   const before = await tsDay();
-  await page.locator('#view tbody tr').nth(1).locator('text=Delete').click();
+  const rowTimes = await page.$$eval('#view tbody tr', (rs) => rs.map((tr) => tr.cells[1].textContent.trim()));
+  check(rowTimes.join('|') === '6:00 PM|9:00 AM' && (await page.textContent('#view tbody tr.just-saved')).includes('6:00 PM'), `time entries newest first, added row highlighted (${rowTimes.join(', ')})`);
+  await page.locator('#view tbody tr', { hasText: '6:00 PM' }).locator('text=Delete').click();
   await page.fill('.modal textarea[name=reason]', 'e2e: duplicate entry');
   await page.click('.modal-actions .btn-danger'); await settle();
   const after = await tsDay();
@@ -196,6 +198,7 @@ async function main() {
   await go('dashboard');
   const whoIn = await page.textContent('#who-in');
   check(await page.locator('#who-in tbody tr').count() === 2 && ['Alvarez', 'Brown'].every((n) => whoIn.includes(n)) && !whoIn.includes('Chen'), "Who's in now shows the 2 kiosk punches (auto-closed entry gone)");
+  check(/Brown/.test(await page.textContent('#who-in tbody tr:first-child')), "Who's in now: latest clock-in (Brown, PIN) on top");
   await shot('e2e-02-dashboard');
   check(await page.locator('#needs-review tbody tr.flagged').count() === 1 && /Chen|Cara/.test(await page.textContent('#needs-review')), 'Needs review lists the flagged entry');
   await shot('e2e-04-needs-review');

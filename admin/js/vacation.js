@@ -2,7 +2,7 @@
 // Each employee has a yearly allowance that refills to the full amount on each hire-date anniversary (no carryover).
 // 'use' = vacation taken (paid on timesheets + Excel); 'adjust' = ± days in one vacation year (starting balance, days used before tracking), never paid.
 import { get, post, patch, del, errorText, ApiError } from './api.js';
-import { h, fill, table, modal, field, setError, toast, confirmBox, nameCell } from './ui.js';
+import { h, fill, table, modal, field, setError, toast, confirmBox, nameCell, newestFirst } from './ui.js';
 import { fmtDate, dateStr } from './time.js';
 import { otEnabled } from './state.js';
 
@@ -162,7 +162,7 @@ export function vacationSection(emp, { onSetHireDate } = {}) {
         h('button.btn.btn-small', { type: 'button', onclick: () => edit(x.kind, x) }, 'Edit'),
         h('button.btn.btn-small.btn-ghost.btn-danger-text', { type: 'button', onclick: () => remove(x) }, 'Delete'),
       ] },
-    ], data.entries || [], {
+    ], newestFirst(data.entries, 'date'), {
       empty: 'No vacation entries yet. Use Adjust days for days already taken this vacation year before PunchClock.',
       rowClass: (x) => `vac-row vac-${x.kind}`,
     }));

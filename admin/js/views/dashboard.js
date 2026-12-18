@@ -1,6 +1,6 @@
-// Dashboard: who's in now (live), flagged entries needing review, backup status.
+// Dashboard: who's in now (live), flagged entries needing review, backup status. Lists newest first.
 import { get, post, errorText } from '../api.js';
-import { h, fill, table, toast, busy, pageHead, nameCell } from '../ui.js';
+import { h, fill, table, toast, busy, pageHead, nameCell, newestFirst } from '../ui.js';
 import { fmtTime, fmtDate, fmtDateTime, fmtDuration, fmtHours, dateStr, addDays, localDateOf } from '../time.js';
 import { editEntry, resolveEntry } from '../entry-actions.js';
 
@@ -29,7 +29,7 @@ export async function render(root) {
     fill(clockWarn, skew > 120000
       ? h('div.alert.alert-warn', `This computer's clock is ${Math.round(skew / 60000)} minutes off from the time clock PC. Times here use this computer's clock and time zone.`)
       : null);
-    const list = (flagged.entries || []).sort((a, b) => b.clock_in.localeCompare(a.clock_in));
+    const list = newestFirst(flagged.entries, 'clock_in');
     renderIn(dash.clocked_in || []);
     renderFlagged(list, dash.flagged_count ?? list.length);
     renderBackup(dash.last_backup);
@@ -51,7 +51,7 @@ export async function render(root) {
         { label: 'Employee', class: 'name', cell: (r) => nameCell(r.name, { tag: 'a.emp-link', attrs: { href: `#/entries?employee_id=${r.employee_id}` } }) },
         { label: 'Clocked in', cell: (r) => (localDateOf(r.clock_in) === today ? fmtTime(r.clock_in) : fmtDateTime(r.clock_in)) },
         { label: 'On the clock', class: 'num', cell: (r) => h('span.elapsed', fmtDuration(r.clock_in)) },
-      ], [...list].sort((a, b) => a.clock_in.localeCompare(b.clock_in)), {
+      ], newestFirst(list, 'clock_in'), { // latest arrival at the top
         empty: 'Nobody is clocked in. People appear here as soon as they punch in at the kiosk.',
       }));
   }

@@ -1,7 +1,7 @@
 // PTO bank (P3.7): balance + entries on the employee edit modal. See docs/API.md "PTO bank".
 // 'use' = paid day off (timesheet + Excel timesheet); 'add' = signed balance change (grant, starting balance, expired), never paid.
 import { get, post, patch, del, errorText, ApiError } from './api.js';
-import { h, fill, table, modal, field, setError, toast, confirmBox, nameCell } from './ui.js';
+import { h, fill, table, modal, field, setError, toast, confirmBox, nameCell, newestFirst } from './ui.js';
 import { fmtDate, dateStr } from './time.js';
 import { otEnabled } from './state.js';
 
@@ -129,7 +129,7 @@ export function ptoSection(emp) {
         h('button.btn.btn-small', { type: 'button', onclick: () => edit(x.kind, x) }, 'Edit'),
         h('button.btn.btn-small.btn-ghost.btn-danger-text', { type: 'button', onclick: () => remove(x) }, 'Delete'),
       ] },
-    ], data.entries || [], {
+    ], newestFirst(data.entries, 'date'), {
       empty: 'No PTO entries yet. Use Add / remove hours for a starting balance or this year’s grant.',
       rowClass: (x) => `pto-row pto-${x.kind}`,
     }));

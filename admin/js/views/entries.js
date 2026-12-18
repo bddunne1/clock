@@ -1,6 +1,6 @@
-// Time entries: filter by employee + date range, add/edit/delete (reason required), resolve flags.
+// Time entries: filter by employee + date range, add/edit/delete (reason required), resolve flags. Newest first.
 import { get, errorText } from '../api.js';
-import { h, fill, table, badge, pageHead, toast, select, nameCell, clip } from '../ui.js';
+import { h, fill, table, badge, pageHead, toast, select, nameCell, clip, newestFirst } from '../ui.js';
 import { routeParams, setRouteParams, loadEmployees, loadSettings, fullName } from '../state.js';
 import { fmtTime, fmtDate, fmtHours, dateStr, addDays, weekStart, localDateOf, fmtDateTime } from '../time.js';
 import { editEntry, deleteEntry, resolveEntry } from '../entry-actions.js';
@@ -55,6 +55,7 @@ export async function render(root) {
     listBox);
 
   let seq = 0;
+  let savedId = null; // entry just added/edited: highlighted and scrolled into view after the reload
   async function load() {
     if (from.value && to.value && from.value > to.value) { toast('"From" date must be before "To" date.', 'error'); return; }
     const my = ++seq;
@@ -65,6 +66,7 @@ export async function render(root) {
       ({ entries } = await get('/admin/entries', query));
     } catch (ex) { toast(errorText(ex), 'error'); return; }
     if (my !== seq) return;
+    entries = newestFirst(entries, 'clock_in'); // newest at the top, whatever order the server sends
     const total = entries.reduce((s, e) => s + (Number(e.hours) || 0), 0);
     const nFlag = entries.filter((e) => e.flagged).length;
     const nOpen = entries.filter((e) => !e.clock_out).length;
@@ -75,7 +77,7 @@ export async function render(root) {
       nFlag ? badge(`${nFlag} flagged`, 'flag') : null,
       nOpen ? badge(`${nOpen} still in`, 'in') : null);
     const showEmp = !empSel.value;
-    const reload = (ok) => { if (ok) load(); };
+    const reload = (ok) => { if (ok) { savedId = ok.id ?? null; load(); } };
     fill(listBox, table([
       { label: 'Date', cell: (e) => fmtDate(e.clock_in) },
       showEmp ? { label: 'Employee', class: 'name', cell: (e) => nameCell(e.employee_name) } : null,
@@ -93,13 +95,15 @@ export async function render(root) {
       ] },
     ].filter(Boolean), entries, {
       empty: flagged.checked ? 'No flagged entries in this range. Nothing needs review.' : 'No time entries in this range. Pick a wider date range or another employee.',
-      rowClass: (e) => (e.flagged ? 'flagged' : !e.clock_out ? 'open' : ''),
+      rowClass: (e) => [e.flagged ? 'flagged' : !e.clock_out ? 'open' : '', e.id === savedId ? 'just-saved' : ''].filter(Boolean).join(' '),
     }));
+    if (savedId != null) listBox.querySelector('tr.just-saved')?.scrollIntoView({ block: 'center' });
+    savedId = null;
   }
 
   async function add() {
     const saved = await editEntry({ employees, employeeId: empSel.value, defaultDate: to.value && to.value < today ? to.value : today });
-    if (saved) load();
+    if (saved) { savedId = saved.id ?? null; load(); }
   }
 
   [empSel, flagged].forEach((el) => el.addEventListener('change', () => load()));

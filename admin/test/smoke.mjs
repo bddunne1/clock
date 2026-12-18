@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { playwright, OUT, ORIGIN, problems, check, newPage, shot, settle, NOW } from './smoke-lib.mjs';
 import { payRulesChecks } from './smoke-pay.mjs'; import { startRuleChecks } from './smoke-start.mjs'; import { printChecks } from './smoke-print.mjs';
-import { holidaysChecks } from './smoke-holidays.mjs';
+import { holidaysChecks } from './smoke-holidays.mjs'; import { orderChecks } from './smoke-order.mjs';
 import { scaleChecks } from './smoke-scale.mjs';
 import { ptoSmoke } from './smoke-pto.mjs'; import { vacationSmoke } from './smoke-vacation.mjs';
 
@@ -45,7 +45,7 @@ async function main() {
   check(await page.locator('#who-in tbody tr').count() === 5, 'dashboard lists 5 clocked-in');
   const nFlagged = mock.S.entries.filter((e) => e.flagged && !e.deleted).length;
   check(nFlagged > 0 && await page.locator('#needs-review tbody tr.flagged').count() === Math.min(nFlagged, 10), 'dashboard lists flagged entries (flagged=1 without dates)');
-  await shot(page, '03-dashboard');
+  await shot(page, '03-dashboard'); await orderChecks(page, mock); // newest-first lists
 
   // Employees + badge capture
   await page.goto(`${ORIGIN}/admin/#/employees`); await settle(page);

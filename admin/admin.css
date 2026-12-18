@@ -115,7 +115,7 @@ input:disabled:hover, textarea:disabled:hover { border-color: var(--rule); }
 .table tbody tr:hover { background: var(--panel); } .table tr.clickable { cursor: pointer; } .table tr.empty:hover { background: none; }
 .table tr.empty td { color: var(--muted); padding: var(--space-6) var(--space-3); }
 .table tr.inactive td, .table tr.past td, .table td.zero { color: var(--muted); }
-.table tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--out); }
+.table tr.flagged td:first-child { box-shadow: inset 3px 0 0 var(--out); } .table tr.just-saved td { background: var(--in-glow); }
 .table .num { text-align: right; } .table .actions { text-align: right; white-space: nowrap; width: 1%; } .table th:is(.pto-col, .vac-col) { white-space: normal; width: 1%; }
 @media (max-width: 1439px) { .table .opt-1440 { display: none; } } /* employees Message: room for the PTO + Vacation columns at 1366 */
 .table .actions .btn { margin-left: var(--space-1); }

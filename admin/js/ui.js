@@ -39,6 +39,13 @@ export function clear(el) { el.replaceChildren(); return el; }
 export function fill(el, ...children) { el.replaceChildren(); append(el, children); return el; }
 
 /** columns: [{ label, cell: row => node|string, class?, align? }], rows: [] */
+/** Copy of `rows`, newest first: `key` (ISO date or date-time) descending, then id (or entry_id) descending. Lists that grow over time use this. */
+export function newestFirst(rows, key) {
+  const t = (v) => { const n = Date.parse(v); return Number.isNaN(n) ? -Infinity : n; };
+  const id = (r) => Number(r.id ?? r.entry_id) || 0;
+  return [...(rows || [])].sort((a, b) => (t(b[key]) - t(a[key])) || (id(b) - id(a)));
+}
+
 export function table(columns, rows, { empty = 'Nothing to show.', rowClass, onRowClick, foot } = {}) {
   const thead = h('thead', h('tr', columns.map((c) => h('th', { class: c.class }, c.label))));
   const tbody = h('tbody');
