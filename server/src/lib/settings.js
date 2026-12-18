@@ -4,7 +4,7 @@ import { isValidAllowEntry } from './ip.js';
 
 export const READ_ONLY_KEYS = new Set(['last_backup']);
 /** Settings that no longer exist: removed from the DB at startup, never returned, PATCH → INVALID_SETTING. */
-export const OBSOLETE_KEYS = ['rounding_minutes'];
+export const OBSOLETE_KEYS = ['rounding_minutes', 'late_penalty_minutes'];
 
 export function defaultSettings(now = new Date()) {
   return {
@@ -24,7 +24,6 @@ export function defaultSettings(now = new Date()) {
     early_start_grace_minutes: 10,
     open_time: '08:30',
     late_window_minutes: 10,
-    late_penalty_minutes: 10,
     auto_clockout_time: '23:59',
     min_punch_interval_seconds: 60,
     kiosk_confirm_seconds: 4,
@@ -91,7 +90,6 @@ const VALIDATORS = {
   early_start_grace_minutes: int(0, 120),
   open_time: hm,
   late_window_minutes: int(0, 120),
-  late_penalty_minutes: int(0, 120),
   auto_clockout_time: hm,
   min_punch_interval_seconds: int(0, 3600),
   kiosk_confirm_seconds: int(1, 60),

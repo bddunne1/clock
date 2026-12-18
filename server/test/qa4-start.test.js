@@ -1,14 +1,15 @@
 // QA round 4 — start-of-day rule (API "Start-of-day rule", 2026-12-16), black-box through the real server:
 // every band boundary via timesheet + timesheet.xlsx + kiosk hours_today, first-entry-only semantics,
 // interplay with end-of-day rounding/lunch, caps, open entries, edits, settings validation/cross-check/audit.
+// 2026-12-18 (backend, rule change): late band now → O + W (8:31–8:40 → 8:40); late_penalty_minutes removed.
 import './helpers/tz.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startServer, setupAdmin, local, iso } from './helpers/server.js';
 import { readXlsx, rowValues } from './helpers/xlsx.js';
 
-const KEYS = ['start_rule_enabled', 'early_start_time', 'early_start_grace_minutes', 'open_time', 'late_window_minutes', 'late_penalty_minutes'];
-const DEFAULTS = [true, '08:00', 10, '08:30', 10, 10];
+const KEYS = ['start_rule_enabled', 'early_start_time', 'early_start_grace_minutes', 'open_time', 'late_window_minutes'];
+const DEFAULTS = [true, '08:00', 10, '08:30', 10];
 const HOUR = 3600e3;
 const r2 = (x) => Math.round(x * 100) / 100;
 
@@ -41,8 +42,8 @@ const BANDS = [
   ['08:00:00', null], ['08:00:30', null], ['08:07:00', null], ['08:10:00', null], ['08:10:59', null],
   ['08:11:00', '08:30:00', 'open'], ['08:20:00', '08:30:00', 'open'], ['08:29:59', '08:30:00', 'open'],
   ['08:30:00', null], ['08:30:59', '08:30:00', 'open'],
-  ['08:31:00', '08:41:00', 'late'], ['08:35:00', '08:45:00', 'late'], ['08:35:30', '08:45:00', 'late'],
-  ['08:40:00', '08:50:00', 'late'], ['08:40:59', '08:50:00', 'late'],
+  ['08:31:00', '08:40:00', 'late'], ['08:35:00', '08:40:00', 'late'], ['08:35:30', '08:40:00', 'late'],
+  ['08:40:00', null], ['08:40:30', '08:40:00', 'late'], ['08:40:59', '08:40:00', 'late'],
   ['08:41:00', null], ['09:00:00', null],
 ];
 
@@ -83,14 +84,15 @@ test('qa4 bands with defaults: kiosk hours_today, timesheet, xlsx agree (Mon 12/
     }
     assert.deepEqual(fails, []);
     const t = await s.ts('2026-12-07', '2026-12-07');
-    assert.deepEqual(KEYS.map((k) => t.rules[k]), DEFAULTS, 'timesheet rules carry the six keys');
+    assert.deepEqual(KEYS.map((k) => t.rules[k]), DEFAULTS, 'timesheet rules carry the five keys');
+    assert.equal('late_penalty_minutes' in t.rules, false);
   } finally { await s.srv.stop(); }
 });
 
-test('qa4 milliseconds: 8:10:59.999 paid as punched, 7:59:59.999 → 8:00, 8:40:59.999 → 8:50', async () => {
+test('qa4 milliseconds: 8:10:59.999 paid as punched, 7:59:59.999 → 8:00, 8:40:59.999 → 8:40', async () => {
   const s = await boot();
   try {
-    const cases = [['08:10:59.999', null], ['07:59:59.999', '08:00:00.000'], ['08:40:59.999', '08:50:00.000'], ['08:30:00.001', '08:30:00.000']];
+    const cases = [['08:10:59.999', null], ['07:59:59.999', '08:00:00.000'], ['08:40:59.999', '08:40:00.000'], ['08:30:00.001', '08:30:00.000']];
     for (const [i, [t, paid]] of cases.entries()) {
       const E = await s.emp('M', `Ms${i}`);
       const inIso = new Date(`2026-12-08T${t}`).toISOString(); // local (TZ set)
@@ -127,7 +129,7 @@ test('qa4 first clock-in only: lunch return at 8:35 untouched; overnight shift f
     await s.entry(C.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 12, 0]);
     ({ e, d } = await s.day(C.id, '2026-12-07'));
     assert.equal(d.clock_in_rounded?.kind, 'late');
-    assert.equal(d.hours, r2(2 + 3.25)); // 2 h spill from Sunday's shift + 8:45–12:00
+    assert.equal(d.hours, r2(2 + 200 / 60)); // 2 h spill from Sunday's shift + 8:40–12:00
     const sun = await s.day(C.id, '2026-12-06');
     assert.equal(sun.d.clock_in_rounded, null, '22:00 is after O + W → as punched');
   } finally { await s.srv.stop(); }
@@ -140,17 +142,17 @@ test('qa4 every weekday incl. Fri/Sat/Sun and DST days; Friday close interplay',
     for (const d of [6, 7, 8, 9, 10, 11, 12]) await s.entry(A.id, [2026, 12, d, 8, 35], [2026, 12, d, 12, 0]);
     const t = await s.ts('2026-12-06', '2026-12-12', A.id);
     assert.deepEqual(t.employees[0].weeks[0].days.map((d) => [d.date, d.hours, d.clock_in_rounded?.kind]),
-      [6, 7, 8, 9, 10, 11, 12].map((d) => [`2026-12-${String(d).padStart(2, '0')}`, 3.25, 'late']));
-    // Friday with close 14:30: 8:35 → 8:45, out 14:35 → 14:30 → 5.75 (no Friday lunch)
+      [6, 7, 8, 9, 10, 11, 12].map((d) => [`2026-12-${String(d).padStart(2, '0')}`, 3.33, 'late']));
+    // Friday with close 14:30: 8:35 → 8:40, out 14:35 → 14:30 → 5h50 (no Friday lunch)
     const F = await s.emp('F', 'Friday');
     await s.entry(F.id, [2026, 12, 11, 8, 35], [2026, 12, 11, 14, 35]);
     const { d } = await s.day(F.id, '2026-12-11');
-    assert.deepEqual([d.hours, d.lunch_deducted_minutes, d.clock_in_rounded.kind, d.clock_out_rounded?.to], [5.75, 0, 'late', iso(2026, 12, 11, 14, 30)]);
+    assert.deepEqual([d.hours, d.lunch_deducted_minutes, d.clock_in_rounded.kind, d.clock_out_rounded?.to], [5.83, 0, 'late', iso(2026, 12, 11, 14, 30)]);
     // DST start (Sun 2026-03-08) and end (Sun 2026-11-01)
     const D = await s.emp('D', 'Dst');
     await s.entry(D.id, [2026, 3, 8, 8, 35], [2026, 3, 8, 12, 0]);
     await s.entry(D.id, [2026, 11, 1, 7, 30], [2026, 11, 1, 12, 0]);
-    assert.deepEqual([(await s.day(D.id, '2026-03-08')).d.hours, (await s.day(D.id, '2026-03-08')).e.entries[0].paid_clock_in], [3.25, iso(2026, 3, 8, 8, 45)]);
+    assert.deepEqual([(await s.day(D.id, '2026-03-08')).d.hours, (await s.day(D.id, '2026-03-08')).e.entries[0].paid_clock_in], [3.33, iso(2026, 3, 8, 8, 40)]);
     assert.deepEqual([(await s.day(D.id, '2026-11-01')).d.hours, (await s.day(D.id, '2026-11-01')).e.entries[0].paid_clock_in], [4, iso(2026, 11, 1, 8, 0)]);
   } finally { await s.srv.stop(); }
 });
@@ -158,17 +160,17 @@ test('qa4 every weekday incl. Fri/Sat/Sun and DST days; Friday close interplay',
 test('qa4 interplay with end-of-day rounding and lunch (threshold on paid time, gaps on punched time)', async () => {
   const s = await boot();
   try {
-    // 8:35–16:55 → 8:45–16:50 = 8h05 > 6 h, no break → −30 → 7h35
+    // 8:35–16:55 → 8:40–16:50 = 8h10 > 6 h, no break → −30 → 7h40
     const A = await s.emp('A', 'Full');
     await s.entry(A.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 16, 55]);
     let { d } = await s.day(A.id, '2026-12-07');
-    assert.deepEqual([d.hours, d.punched_hours, d.lunch_deducted_minutes, d.clock_out_rounded?.to], [r2(7 + 35 / 60), r2(8 + 20 / 60), 30, iso(2026, 12, 7, 16, 50)]);
-    // 8:35–12:00, 12:20–17:05: gap 20 punched → deduct 10. Paid 8:45–12:00 + 12:20–17:00 = 7h55 − 10 = 7h45
+    assert.deepEqual([d.hours, d.punched_hours, d.lunch_deducted_minutes, d.clock_out_rounded?.to], [r2(7 + 40 / 60), r2(8 + 20 / 60), 30, iso(2026, 12, 7, 16, 50)]);
+    // 8:35–12:00, 12:20–17:05: gap 20 punched → deduct 10. Paid 8:40–12:00 + 12:20–17:00 = 8h00 − 10 = 7h50
     const B = await s.emp('B', 'Split');
     await s.entry(B.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 12, 0]);
     await s.entry(B.id, [2026, 12, 7, 12, 20], [2026, 12, 7, 17, 5]);
     ({ d } = await s.day(B.id, '2026-12-07'));
-    assert.deepEqual([d.hours, d.lunch_deducted_minutes], [7.75, 10]);
+    assert.deepEqual([d.hours, d.lunch_deducted_minutes], [7.83, 10]);
     // 7:00–14:00 punched 7 h; paid 8:00–14:00 = 6 h, not MORE than 6 → no lunch
     const C = await s.emp('C', 'Thresh');
     await s.entry(C.id, [2026, 12, 7, 7, 0], [2026, 12, 7, 14, 0]);
@@ -186,10 +188,10 @@ test('qa4 paid clock-in capped at clock-out (kind kept); rule 1 never before the
   const s = await boot();
   try {
     const A = await s.emp('A', 'Cap');
-    await s.entry(A.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 8, 40]);
+    await s.entry(A.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 8, 38]); // late → 8:40, capped at 8:38
     await s.entry(A.id, [2026, 12, 7, 9, 0], [2026, 12, 7, 12, 0]);
     let { e, d } = await s.day(A.id, '2026-12-07');
-    assert.deepEqual(d.clock_in_rounded, { entry_id: e.entries[0].id, from: iso(2026, 12, 7, 8, 35), to: iso(2026, 12, 7, 8, 40), kind: 'late' });
+    assert.deepEqual(d.clock_in_rounded, { entry_id: e.entries[0].id, from: iso(2026, 12, 7, 8, 35), to: iso(2026, 12, 7, 8, 38), kind: 'late' });
     assert.equal(d.hours, 3);
     const B = await s.emp('B', 'CapEarly');
     await s.entry(B.id, [2026, 12, 7, 6, 0], [2026, 12, 7, 7, 45]);
@@ -200,12 +202,12 @@ test('qa4 paid clock-in capped at clock-out (kind kept); rule 1 never before the
     await s.entry(C.id, [2026, 12, 7, 8, 15], [2026, 12, 7, 8, 25]);
     ({ d } = await s.day(C.id, '2026-12-07'));
     assert.deepEqual([d.hours, d.clock_in_rounded?.kind, d.clock_in_rounded?.to], [0, 'open', iso(2026, 12, 7, 8, 25)]);
-    // Rule 1 vs paid clock-in: close 08:50 grace 10; 8:35–8:47 → paid in 8:45, out in [8:40,8:50) → 8:40 but not before 8:45
-    assert.equal((await s.set({ close_time: '08:50' })).status, 200);
+    // Rule 1 vs paid clock-in: close 08:45 grace 10; 8:35–8:42 → paid in 8:40, out in [8:35,8:45) → 8:35 but not before 8:40
+    assert.equal((await s.set({ close_time: '08:45' })).status, 200);
     const D = await s.emp('D', 'Close');
-    await s.entry(D.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 8, 47]);
+    await s.entry(D.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 8, 42]);
     ({ e, d } = await s.day(D.id, '2026-12-07'));
-    assert.deepEqual([e.entries[0].paid_clock_in, e.entries[0].paid_clock_out, d.hours], [iso(2026, 12, 7, 8, 45), iso(2026, 12, 7, 8, 45), 0]);
+    assert.deepEqual([e.entries[0].paid_clock_in, e.entries[0].paid_clock_out, d.hours], [iso(2026, 12, 7, 8, 40), iso(2026, 12, 7, 8, 40), 0]);
   } finally { await s.srv.stop(); }
 });
 
@@ -219,15 +221,15 @@ test('qa4 open first entry: paid_clock_in shown, counts 0; kiosk IN hours_today 
     s.srv.setTime(local(2026, 12, 7, 10, 0));
     const { e, d } = await s.day(A.id, '2026-12-07');
     assert.deepEqual([e.entries[0].paid_clock_in, e.entries[0].paid_clock_out, d.hours, e.open_entries, d.clock_in_rounded?.kind],
-      [iso(2026, 12, 7, 8, 45), null, 0, 1, 'late']);
+      [iso(2026, 12, 7, 8, 40), null, 0, 1, 'late']);
     s.srv.setTime(local(2026, 12, 7, 12, 0));
     const o = await s.srv.client().post('/api/kiosk/punch', { method: 'badge', value: 'QAOPEN' });
-    assert.deepEqual([o.data.action, o.data.hours_today], ['OUT', 3.25]);
-    // back from lunch 12:30 (IN): hours_today still 3.25; out 16:55 → 16:50; worked 3.25 + 4.33 > 6? no (7.58 > 6 yes) gap 30 → no deduction
+    assert.deepEqual([o.data.action, o.data.hours_today], ['OUT', r2(200 / 60)]); // 8:40–12:00
+    // back from lunch 12:30 (IN): hours_today still 3h20; out 16:55 → 16:50; worked 3h20 + 4h20 > 6 h, gap 30 → no deduction
     s.srv.setTime(local(2026, 12, 7, 12, 30));
-    assert.equal((await s.srv.client().post('/api/kiosk/punch', { method: 'badge', value: 'QAOPEN' })).data.hours_today, 3.25);
+    assert.equal((await s.srv.client().post('/api/kiosk/punch', { method: 'badge', value: 'QAOPEN' })).data.hours_today, r2(200 / 60));
     s.srv.setTime(local(2026, 12, 7, 16, 55));
-    assert.equal((await s.srv.client().post('/api/kiosk/punch', { method: 'badge', value: 'QAOPEN' })).data.hours_today, r2(3.25 + 4 + 20 / 60));
+    assert.equal((await s.srv.client().post('/api/kiosk/punch', { method: 'badge', value: 'QAOPEN' })).data.hours_today, r2(200 / 60 + 4 + 20 / 60));
   } finally { await s.srv.stop(); }
 });
 
@@ -238,11 +240,11 @@ test('qa4 edits: a different entry becoming first is re-evaluated (patch, delete
     const a = (await s.entry(A.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 10, 0])).data.entry;
     const b = (await s.entry(A.id, [2026, 12, 7, 10, 30], [2026, 12, 7, 12, 0])).data.entry;
     const look = async () => { const { e, d } = await s.day(A.id, '2026-12-07'); return [d.clock_in_rounded?.entry_id ?? null, d.clock_in_rounded?.kind ?? null, d.hours]; };
-    assert.deepEqual(await look(), [a.id, 'late', r2(75 / 60 + 1.5)]);
+    assert.deepEqual(await look(), [a.id, 'late', r2(80 / 60 + 1.5)]); // a 8:40–10:00
     assert.equal((await s.c.patch(`/api/admin/entries/${b.id}`, { clock_in: iso(2026, 12, 7, 7, 50), clock_out: iso(2026, 12, 7, 8, 20), reason: 'qa' })).status, 200);
     assert.deepEqual(await look(), [b.id, 'early', r2(20 / 60 + 85 / 60)]); // b 8:00–8:20, a as punched 8:35–10:00
     assert.equal((await s.c.del(`/api/admin/entries/${b.id}`, { reason: 'qa' })).status, 204);
-    assert.deepEqual(await look(), [a.id, 'late', r2(75 / 60)]);
+    assert.deepEqual(await look(), [a.id, 'late', r2(80 / 60)]);
     assert.equal((await s.c.patch(`/api/admin/entries/${a.id}`, { clock_in: iso(2026, 12, 7, 8, 5), reason: 'qa' })).status, 200);
     assert.deepEqual(await look(), [null, null, r2(115 / 60)]);
     const c = (await s.entry(A.id, [2026, 12, 7, 6, 30], [2026, 12, 7, 7, 0])).data.entry; // new earliest → capped 0
@@ -253,7 +255,7 @@ test('qa4 edits: a different entry becoming first is re-evaluated (patch, delete
   } finally { await s.srv.stop(); }
 });
 
-test('qa4 settings: defaults with no stored rows; validation of all six keys; nothing saved on error', async () => {
+test('qa4 settings: defaults with no stored rows; validation of all five keys (+ removed late_penalty_minutes); nothing saved on error', async () => {
   const s = await boot();
   try {
     let st = (await s.c.get('/api/admin/settings')).data.settings;
@@ -264,7 +266,7 @@ test('qa4 settings: defaults with no stored rows; validation of all six keys; no
     assert.deepEqual(KEYS.map((k) => st[k]), DEFAULTS, 'defaults fill in when rows are missing');
     const A = await s.emp('A', 'Rows');
     await s.entry(A.id, [2026, 12, 7, 8, 35], [2026, 12, 7, 12, 0]);
-    assert.equal((await s.day(A.id, '2026-12-07')).d.hours, 3.25);
+    assert.equal((await s.day(A.id, '2026-12-07')).d.hours, 3.33);
     // PATCH one key with no stored rows: cross-check uses defaults for the rest
     assert.equal(err(await s.set({ early_start_time: '08:20' })), '400 INVALID_SETTING:early_start_time');
     assert.equal(err(await s.set({ late_window_minutes: 15 })), '200 :');
@@ -275,7 +277,7 @@ test('qa4 settings: defaults with no stored rows; validation of all six keys; no
       open_time: ['8:30', '24:00', '08:61', 830, null, '', 'noon'],
       early_start_grace_minutes: [-1, 121, 1.5, '1.5', null, true, 'x', 1e9, ''],
       late_window_minutes: [-1, 121, 2.5, '-1', null, false],
-      late_penalty_minutes: [-1, 121, 0.5, '121', null, []],
+      late_penalty_minutes: [0, 10, 120, '10', -1, null], // removed 2026-12-18: any value → 400
     };
     const fails = [];
     for (const [k, vals] of Object.entries(bad)) {
@@ -292,13 +294,13 @@ test('qa4 settings: defaults with no stored rows; validation of all six keys; no
     assert.equal((await s.c.get('/api/admin/settings')).data.settings.early_start_grace_minutes, 29);
     assert.equal(err(await s.set({ early_start_grace_minutes: 10 })), '200 :');
     // Valid edges
-    for (const body of [{ late_window_minutes: 0 }, { late_window_minutes: 120 }, { late_penalty_minutes: 0 }, { late_penalty_minutes: 120 },
+    for (const body of [{ late_window_minutes: 0 }, { late_window_minutes: 120 },
       { early_start_grace_minutes: 0 }, { early_start_grace_minutes: 29 }, { open_time: '23:59', early_start_time: '00:00', early_start_grace_minutes: 120 },
       { start_rule_enabled: false }, { start_rule_enabled: true }]) {
       assert.equal(err(await s.set(body)), '200 :', JSON.stringify(body));
     }
     st = (await s.c.get('/api/admin/settings')).data.settings;
-    assert.deepEqual(KEYS.map((k) => st[k]), [true, '00:00', 120, '23:59', 120, 120]);
+    assert.deepEqual(KEYS.map((k) => st[k]), [true, '00:00', 120, '23:59', 120]);
   } finally { await s.srv.stop(); }
 });
 
@@ -322,7 +324,7 @@ test('qa4 cross-check E + G < O: boundaries, error field order, merged values, r
       [{ open_time: '08:00', early_start_time: '07:59' }, 'early_start_time'],
       [{ early_start_time: '23:50', early_start_grace_minutes: 20, open_time: '23:59' }, 'early_start_time'], // past midnight
       [{ start_rule_enabled: false, open_time: '07:00' }, 'open_time'],
-      [{ late_window_minutes: 120, late_penalty_minutes: 120, open_time: '08:30' }, null],
+      [{ late_window_minutes: 120, open_time: '08:30' }, null],
       [{ early_start_time: '08:00', early_start_grace_minutes: 10, open_time: '08:30', start_rule_enabled: true }, null],
     ];
     const fails = [];
@@ -333,13 +335,13 @@ test('qa4 cross-check E + G < O: boundaries, error field order, merged values, r
     }
     assert.deepEqual(fails, []);
     const st = (await s.c.get('/api/admin/settings')).data.settings;
-    assert.deepEqual(KEYS.map((k) => st[k]), [true, '08:00', 10, '08:30', 120, 120]);
+    assert.deepEqual(KEYS.map((k) => st[k]), [true, '08:00', 10, '08:30', 120]);
     // An invalid type in the same body wins over the cross-check (the field names the bad key)
     assert.equal(err(await s.set({ early_start_time: '08:25', open_time: 'x' })), '400 INVALID_SETTING:open_time');
   } finally { await s.srv.stop(); }
 });
 
-test('qa4 switch off, W = 0, P = 0, custom values; audit rows; reports recompute at request time', async () => {
+test('qa4 switch off, W = 0, removed P rejected, custom values; audit rows; reports recompute at request time', async () => {
   const s = await boot();
   try {
     const A = await s.emp('A', 'Cfg');
@@ -353,7 +355,7 @@ test('qa4 switch off, W = 0, P = 0, custom values; audit rows; reports recompute
         return e.paid_clock_in === e.clock_in ? '=' : `${p.getHours()}:${String(p.getMinutes()).padStart(2, '0')}:${String(p.getSeconds()).padStart(2, '0')}`;
       });
     };
-    assert.deepEqual(await paidIns(), ['8:00:00', '=', '8:30:00', '8:41:00', '8:45:00', '8:50:00', '=', '=', '=']);
+    assert.deepEqual(await paidIns(), ['8:00:00', '=', '8:30:00', '8:40:00', '8:40:00', '8:40:00', '=', '=', '=']);
     assert.equal((await s.set({ start_rule_enabled: false })).status, 200);
     assert.deepEqual(await paidIns(), Array(times.length).fill('='));
     let t = await s.ts('2026-12-01', '2026-12-09', A.id);
@@ -361,19 +363,19 @@ test('qa4 switch off, W = 0, P = 0, custom values; audit rows; reports recompute
     assert.equal(t.rules.start_rule_enabled, false);
     assert.equal((await s.set({ start_rule_enabled: true, late_window_minutes: 0 })).status, 200);
     assert.deepEqual(await paidIns(), ['8:00:00', '=', '8:30:00', '=', '=', '=', '=', '=', '=']);
-    assert.equal((await s.set({ late_window_minutes: 10, late_penalty_minutes: 0 })).status, 200);
-    assert.deepEqual(await paidIns(), ['8:00:00', '=', '8:30:00', '=', '=', '=', '=', '=', '=']);
-    // E 07:30, G 0, O 09:00, W 15, P 5
-    assert.equal((await s.set({ early_start_time: '07:30', early_start_grace_minutes: 0, open_time: '09:00', late_window_minutes: 15, late_penalty_minutes: 5 })).status, 200);
-    assert.deepEqual(await paidIns(), ['7:30:00', '9:00:00', '9:00:00', '9:00:00', '9:00:00', '9:00:00', '=', '9:20:00', '=']);
+    assert.equal(err(await s.set({ late_window_minutes: 10, late_penalty_minutes: 0 })), '400 INVALID_SETTING:late_penalty_minutes');
+    assert.deepEqual(await paidIns(), ['8:00:00', '=', '8:30:00', '=', '=', '=', '=', '=', '=']); // nothing saved: W still 0
+    // E 07:30, G 0, O 09:00, W 15 (9:15 = O + W exactly → as punched)
+    assert.equal((await s.set({ early_start_time: '07:30', early_start_grace_minutes: 0, open_time: '09:00', late_window_minutes: 15 })).status, 200);
+    assert.deepEqual(await paidIns(), ['7:30:00', '9:00:00', '9:00:00', '9:00:00', '9:00:00', '9:00:00', '=', '=', '=']);
     t = await s.ts('2026-12-01', '2026-12-01', A.id);
-    assert.deepEqual(KEYS.map((k) => t.rules[k]), [true, '07:30', 0, '09:00', 15, 5]);
+    assert.deepEqual(KEYS.map((k) => t.rules[k]), [true, '07:30', 0, '09:00', 15]);
     // Audit: one settings.update row per changed PATCH, before/after only the changed keys
     const items = (await s.c.get('/api/admin/audit?entity=settings&limit=10')).data.items;
     assert.equal(items[0].action, 'settings.update');
-    assert.deepEqual(items[0].before, { early_start_time: '08:00', early_start_grace_minutes: 10, open_time: '08:30', late_window_minutes: 10, late_penalty_minutes: 0 });
-    assert.deepEqual(items[0].after, { early_start_time: '07:30', early_start_grace_minutes: 0, open_time: '09:00', late_window_minutes: 15, late_penalty_minutes: 5 });
-    assert.deepEqual([items[3].before, items[3].after], [{ start_rule_enabled: true }, { start_rule_enabled: false }]);
+    assert.deepEqual(items[0].before, { early_start_time: '08:00', early_start_grace_minutes: 10, open_time: '08:30', late_window_minutes: 0 });
+    assert.deepEqual(items[0].after, { early_start_time: '07:30', early_start_grace_minutes: 0, open_time: '09:00', late_window_minutes: 15 });
+    assert.deepEqual([items[2].before, items[2].after], [{ start_rule_enabled: true }, { start_rule_enabled: false }]); // rejected PATCH: no row
     const n = (await s.c.get('/api/admin/audit?entity=settings&limit=500')).data.total;
     assert.equal((await s.set({ open_time: '09:00' })).status, 200); // unchanged → no audit
     assert.equal((await s.c.get('/api/admin/audit?entity=settings&limit=500')).data.total, n);

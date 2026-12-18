@@ -9,7 +9,7 @@ export function initSettings(db, now) {
 }
 
 // Keys starting with '_' are internal job state (not settings): hidden from loadSettings/the API.
-// Only known settings are returned (a stale row such as the removed rounding_minutes is ignored).
+// Only known settings are returned (stale rows such as the removed rounding_minutes or late_penalty_minutes are ignored).
 export function loadSettings(db) {
   const out = defaultSettings();
   for (const { key, value } of db.prepare("SELECT key, value FROM settings WHERE key NOT LIKE '\\_%' ESCAPE '\\'").all()) {

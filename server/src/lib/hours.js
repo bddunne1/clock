@@ -13,12 +13,10 @@ export function entryHours(entry) {
 /** The pay-rule settings subset (API "Pay rules" + "Start-of-day rule"). */
 export function payRules(s) {
   const { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours } = s;
-  const { start_rule_enabled, early_start_time, early_start_grace_minutes, open_time, late_window_minutes,
-    late_penalty_minutes } = s;
+  const { start_rule_enabled, early_start_time, early_start_grace_minutes, open_time, late_window_minutes } = s;
   return {
     close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours,
     start_rule_enabled, early_start_time, early_start_grace_minutes, open_time, late_window_minutes,
-    late_penalty_minutes,
   };
 }
 
@@ -46,8 +44,8 @@ const addTo = (map, k, v) => map.set(k, (map.get(k) || 0) + v);
 /**
  * Rule 0 for the day's first entry: { to: Date, kind } when the paid clock-in differs from the punch,
  * else null. Compares the clock-in truncated to the minute (m): m < E → E (early); E ≤ m ≤ E + G →
- * unchanged; ≤ O → O (open); ≤ O + W → m + P (late; no late band when W or P is 0); later unchanged. Never later than the entry's
- * clock-out. Off unless rules.start_rule_enabled === true.
+ * unchanged; ≤ O → O (open); ≤ O + W → O + W (late, rounded to the end of the window; no late band when
+ * W is 0); later unchanged. Never later than the entry's clock-out. Off unless rules.start_rule_enabled === true.
  */
 function startOfDayTarget(date, entry, rules) {
   if (rules.start_rule_enabled !== true) return null;
@@ -62,7 +60,7 @@ function startOfDayTarget(date, entry, rules) {
   if (m < early) [to, kind] = [early, 'early'];
   else if (m <= graceEnd) return null; // grace band: paid as punched
   else if (m <= open) [to, kind] = [open, 'open'];
-  else if (m <= lateEnd && rules.late_penalty_minutes > 0) [to, kind] = [new Date(m.getTime() + rules.late_penalty_minutes * MINUTE_MS), 'late'];
+  else if (m <= lateEnd && rules.late_window_minutes > 0) [to, kind] = [lateEnd, 'late'];
   else return null;
   if (entry.clock_out && to > new Date(entry.clock_out)) to = new Date(entry.clock_out); // counts 0
   return to.getTime() === inAt.getTime() ? null : { to, kind };

@@ -21,7 +21,7 @@ test('defaults are the documented rules', () => {
   assert.deepEqual(RULES, {
     close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6,
     start_rule_enabled: true, early_start_time: '08:00', early_start_grace_minutes: 10, open_time: '08:30',
-    late_window_minutes: 10, late_penalty_minutes: 10,
+    late_window_minutes: 10,
   });
 });
 

@@ -40,7 +40,7 @@ test('timesheet: pay rules (default), weekly OT on paid hours, midnight split at
   assert.deepEqual(r.data.rules, {
     close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6,
     start_rule_enabled: true, early_start_time: '08:00', early_start_grace_minutes: 10, open_time: '08:30',
-    late_window_minutes: 10, late_penalty_minutes: 10,
+    late_window_minutes: 10,
   });
   assert.equal(r.data.ot_threshold, 40);
   const a = r.data.employees.find((e) => e.employee_id === ann.id);
