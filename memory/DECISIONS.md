@@ -51,3 +51,4 @@
 2026-12-18 Printing (orchestrator): preview Print… re-prints the live page with the body class taken at preview time (printToPDF fires afterprint); printing the PDF itself rejected (Electron PDF printing unreliable).
 2026-12-18 End of day (user): last clock-out ≥ closing is paid as punched (was capped at 5:00/2:30); 4:50–4:59 (Fri 2:20–2:29) → 4:50 kept; auto clock-outs (23:59) paid like real punches (user chose over capping at 5:00), still flagged; Fridays same rule.
 2026-12-18 Lists (user): growing admin lists newest first (Time entries, dashboard Who's in/Needs review, PTO/vacation); timesheet grid, day punches, prints, xlsx, holidays stay in time order; employees alphabetical.
+2026-12-21 Friday lunch (user): Fridays get the lunch rule when worked > lunch_after_hours_friday (default 7 h, whole 0–24); normal Fridays (≤ 6.5 h) untouched; was no lunch rule on Fridays. Retroactive like all settings.
