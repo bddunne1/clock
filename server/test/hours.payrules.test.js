@@ -1,13 +1,14 @@
 // Pay rules (API "Pay rules + Excel timesheet", 2026-12-02): end-of-day rounding of the day's last
 // clock-out (only [close − grace, close) → close − grace; at or after closing paid as punched since
-// 2026-12-18), then lunch deduction on non-Friday days over lunch_after_hours. Pure, TZ=America/Chicago.
+// 2026-12-18), then lunch deduction on days over lunch_after_hours (Fridays: over lunch_after_hours_friday,
+// since 2026-12-21; before that Fridays had no lunch rule). Pure, TZ=America/Chicago.
 import './helpers/tz.js';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { applyPayRules, summarize, hoursOnDate, payRules } from '../src/lib/hours.js';
 import { defaultSettings } from '../src/lib/settings.js';
 
-const RULES = payRules(defaultSettings()); // 17:00 / Fri 14:30, grace 10, lunch 30 after 6 h
+const RULES = payRules(defaultSettings()); // 17:00 / Fri 14:30, grace 10, lunch 30 after 6 h (Fri 7 h)
 const L = (y, mo, d, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s).toISOString();
 let nextId = 1;
 const E = (a, b) => ({ id: nextId++, clock_in: a, clock_out: b });
@@ -21,7 +22,7 @@ const day = (entries, date = '2026-11-30', rules = RULES) => {
 test('defaults are the documented rules', () => {
   assert.deepEqual(RULES, {
     close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6,
-    start_rule_enabled: true, early_start_time: '08:00', early_start_grace_minutes: 10, open_time: '08:30',
+    lunch_after_hours_friday: 7, start_rule_enabled: true, early_start_time: '08:00', early_start_grace_minutes: 10, open_time: '08:30',
     late_window_minutes: 10,
   });
 });
@@ -54,15 +55,15 @@ test('example: 8:00–12:00 half day → no deduction', () => {
   assert.deepEqual([d.hours, d.lunch_deducted_minutes, d.clock_out_rounded], [4, 0, null]);
 });
 
-test('example: Friday 8:00–14:26 → out 14:20, no lunch rule', () => {
+test('example: Friday 8:00–14:26 → out 14:20, under the 7 h Friday lunch threshold', () => {
   const e = E(L(2026, 12, 4, 8, 0), L(2026, 12, 4, 14, 26));
   const d = day([e], '2026-12-04');
   assert.deepEqual(d.clock_out_rounded, { entry_id: e.id, from: e.clock_out, to: L(2026, 12, 4, 14, 20) });
   assert.deepEqual([d.hours, d.lunch_deducted_minutes], [6.33, 0]);
-  // A long Friday: out after 14:30 → paid as punched (2026-12-18), still no lunch rule; 6:00 in → 8:00
-  // (start-of-day rule, 2026-12-16)
-  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04').hours, 10);
-  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04', { ...RULES, start_rule_enabled: false }).hours, 12);
+  // A long Friday: out after 14:30 → paid as punched (2026-12-18); 6:00 in → 8:00 (start-of-day rule,
+  // 2026-12-16); over 7 h → 30 min lunch (2026-12-21; was no lunch rule on Fridays: 10 and 12)
+  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04').hours, 9.5);
+  assert.equal(day([E(L(2026, 12, 4, 6, 0), L(2026, 12, 4, 18, 0))], '2026-12-04', { ...RULES, start_rule_enabled: false }).hours, 11.5);
 });
 
 test('example: an entry 17:30–18:00 as the day\'s last is paid as punched (2026-12-18; was 0 h)', () => {

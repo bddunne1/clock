@@ -14,8 +14,8 @@ test('defaultSettings: anchor is most recent Sunday', () => {
   assert.equal(defaultSettings(new Date(2026, 10, 29, 0, 5)).pay_period_anchor, '2026-11-29');
   assert.deepEqual(s.kiosk_allowed_ips, ['127.0.0.1', '::1']);
   assert.equal(s.ot_weekly_threshold_hours, 40);
-  assert.deepEqual([s.close_time, s.close_time_friday, s.close_grace_minutes, s.lunch_minutes, s.lunch_after_hours],
-    ['17:00', '14:30', 10, 30, 6]);
+  assert.deepEqual([s.close_time, s.close_time_friday, s.close_grace_minutes, s.lunch_minutes, s.lunch_after_hours, s.lunch_after_hours_friday],
+    ['17:00', '14:30', 10, 30, 6, 7]);
   assert.equal('rounding_minutes' in s, false);
 });
 
@@ -27,6 +27,8 @@ test('validatePatch: valid values normalized', () => {
   const p = validatePatch({ close_time: '16:30', close_time_friday: '12:00', close_grace_minutes: 0, lunch_minutes: 0, lunch_after_hours: 0 }, cur);
   assert.deepEqual(p.values, { close_time: '16:30', close_time_friday: '12:00', close_grace_minutes: 0, lunch_minutes: 0, lunch_after_hours: 0 });
   assert.deepEqual(validatePatch({ close_grace_minutes: 120, lunch_minutes: 120, lunch_after_hours: 24 }, cur).ok, true);
+  assert.deepEqual(validatePatch({ lunch_after_hours_friday: ' 24 ' }, cur).values, { lunch_after_hours_friday: 24 });
+  assert.deepEqual(validatePatch({ lunch_after_hours_friday: 0 }, cur).values, { lunch_after_hours_friday: 0 });
 });
 
 test('validatePatch: rejects bad values with field', () => {
@@ -43,6 +45,9 @@ test('validatePatch: rejects bad values with field', () => {
     [{ lunch_minutes: '30m' }, 'lunch_minutes'],
     [{ lunch_after_hours: 25 }, 'lunch_after_hours'],
     [{ lunch_after_hours: 5.5 }, 'lunch_after_hours'],
+    [{ lunch_after_hours_friday: 25 }, 'lunch_after_hours_friday'],
+    [{ lunch_after_hours_friday: 6.5 }, 'lunch_after_hours_friday'],
+    [{ lunch_after_hours_friday: -1 }, 'lunch_after_hours_friday'],
     [{ week_start_day: 7 }, 'week_start_day'],
     [{ auto_clockout_time: '25:00' }, 'auto_clockout_time'],
     [{ company_name: ' ' }, 'company_name'],

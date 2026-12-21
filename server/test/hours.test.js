@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { round2, entryHours, splitByLocalDay, msByDay, splitOvertime, summarize, hoursOnDate } from '../src/lib/hours.js';
 
-const RULES = { close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6 };
+const RULES = { close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6, lunch_after_hours_friday: 7 };
 
 const L = (y, mo, d, h = 0, mi = 0, s = 0) => new Date(y, mo - 1, d, h, mi, s).toISOString();
 const E = (a, b) => ({ clock_in: a, clock_out: b });

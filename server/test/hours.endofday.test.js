@@ -15,7 +15,7 @@ const day = (entries, date = '2026-11-30', rules = RULES) => {
   const s = summarize({ entries, start: date, end: date, rules });
   return { ...s.weeks[0].days[0], paidOut: s.paidOut };
 };
-// Monday 12:00 → out (≤ 6 h for out ≤ 18:00: no lunch); Friday 9:00 → out (no lunch rule on Fridays)
+// Monday 12:00 → out (≤ 6 h for out ≤ 18:00: no lunch); Friday 9:00 → out (≤ 7 h for out ≤ 16:00: no Friday lunch)
 const mon = (h, m, s = 0) => E(L(2026, 11, 30, 12), L(2026, 11, 30, h, m, s));
 const fri = (h, m, s = 0) => E(L(2026, 12, 4, 9), L(2026, 12, 4, h, m, s));
 

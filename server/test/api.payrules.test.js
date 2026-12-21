@@ -30,8 +30,8 @@ after(() => srv.stop());
 
 test('settings: defaults returned, rounding_minutes gone; a stale stored row is ignored and removed at startup', async () => {
   const s = (await c.get('/api/admin/settings')).data.settings;
-  assert.deepEqual([s.close_time, s.close_time_friday, s.close_grace_minutes, s.lunch_minutes, s.lunch_after_hours],
-    ['17:00', '14:30', 10, 30, 6]);
+  assert.deepEqual([s.close_time, s.close_time_friday, s.close_grace_minutes, s.lunch_minutes, s.lunch_after_hours, s.lunch_after_hours_friday],
+    ['17:00', '14:30', 10, 30, 6, 7]);
   assert.equal('rounding_minutes' in s, false);
   const db = srv.ctx.db;
   db.prepare("INSERT OR REPLACE INTO settings (key, value) VALUES ('rounding_minutes', '15')").run();
@@ -47,7 +47,8 @@ test('settings: pay-rule keys validated + audited', async () => {
   assert.deepEqual([r.status, r.data.settings.close_time, r.data.settings.close_grace_minutes], [200, '16:30', 5]);
   const it = (await c.get('/api/admin/audit?entity=settings')).data.items[0];
   assert.deepEqual([it.before, it.after], [{ close_time: '17:00', close_grace_minutes: 10 }, { close_time: '16:30', close_grace_minutes: 5 }]);
-  for (const [k, v] of [['close_time', '4:30'], ['close_time_friday', '14:30 '], ['close_grace_minutes', 121], ['lunch_minutes', 1.5], ['lunch_after_hours', 25]]) {
+  for (const [k, v] of [['close_time', '4:30'], ['close_time_friday', '14:30 '], ['close_grace_minutes', 121], ['lunch_minutes', 1.5], ['lunch_after_hours', 25],
+    ['lunch_after_hours_friday', 25], ['lunch_after_hours_friday', 6.5], ['lunch_after_hours_friday', '7h'], ['lunch_after_hours_friday', null]]) {
     r = await c.patch('/api/admin/settings', { [k]: v });
     assert.deepEqual([r.status, r.data.error, r.data.field], [400, 'INVALID_SETTING', k], `${k}=${v}`);
   }
@@ -84,7 +85,7 @@ test('timesheet: worked examples + per-day fields', async () => {
   assert.equal(open.length, 0);
   assert.ok(a.entries.every((e) => typeof e.paid_clock_out === 'string'));
   const z = (await c.get(`/api/admin/reports/timesheet?start=2026-11-22&end=2026-11-28&employee_id=${zed.id}`)).data.employees[0];
-  assert.equal(z.total, 6.33); // Friday 14:26 → 14:20, no lunch rule
+  assert.equal(z.total, 6.33); // Friday 14:26 → 14:20, ≤ 7 h: no lunch
 });
 
 test('timesheet.xlsx: package parts, styles, layout, rows, totals (OT off)', async () => {

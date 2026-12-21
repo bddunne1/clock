@@ -12,10 +12,10 @@ export function entryHours(entry) {
 
 /** The pay-rule settings subset (API "Pay rules" + "Start-of-day rule"). */
 export function payRules(s) {
-  const { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours } = s;
+  const { close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours, lunch_after_hours_friday } = s;
   const { start_rule_enabled, early_start_time, early_start_grace_minutes, open_time, late_window_minutes } = s;
   return {
-    close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours,
+    close_time, close_time_friday, close_grace_minutes, lunch_minutes, lunch_after_hours, lunch_after_hours_friday,
     start_rule_enabled, early_start_time, early_start_grace_minutes, open_time, late_window_minutes,
   };
 }
@@ -82,6 +82,11 @@ function endOfDayTarget(date, entry, inAt, rules) {
   return to.getTime() === out.getTime() ? null : to;
 }
 
+/** Rule 2 threshold in hours: lunch_after_hours_friday on Fridays (clock-in date), else lunch_after_hours. */
+function lunchThreshold(date, rules) {
+  return dayOfWeek(date) === 5 ? rules.lunch_after_hours_friday : rules.lunch_after_hours;
+}
+
 /**
  * Apply the pay rules (API "Pay rules", "Start-of-day rule") per employee per local clock-in day.
  * `rules: null` = raw hours.
@@ -90,8 +95,9 @@ function endOfDayTarget(date, entry, inAt, rules) {
  * 1. End of day: the day's last clock-out (if the day has no open entry and it ends on that date) in
  *    [close − grace, close) → close − grace, never before that entry's paid clock-in; at or after close
  *    (incl. auto clock-outs) and earlier → paid as punched.
- * 2. Lunch (not Fridays): worked > lunch_after_hours → deduct (lunch_minutes − gaps between the day's
- *    consecutive entries), rounded to whole minutes, from the clock-in date (any remainder of a shift
+ * 2. Lunch (every day; user 2026-12-21, Fridays had none before): worked > threshold (lunch_after_hours_friday
+ *    when the clock-in date is a Friday, else lunch_after_hours) → deduct (lunch_minutes − gaps between the
+ *    day's consecutive entries), rounded to whole minutes, from the clock-in date (any remainder of a shift
  *    that crosses midnight comes off the following date).
  * Lunch gaps always use punched times.
  * Returns { paid, punched, lunch: Map(date → ms), rounded: Map(date → {entry_id, from, to}),
@@ -139,7 +145,7 @@ export function applyPayRules(entries, rules) {
       worked += Math.max(0, end.get(e) - inAt);
       paidOut.set(e, end.get(e).toISOString());
     }
-    if (rules && rules.lunch_minutes > 0 && dayOfWeek(date) !== 5 && worked > rules.lunch_after_hours * HOUR_MS) {
+    if (rules && rules.lunch_minutes > 0 && worked > lunchThreshold(date, rules) * HOUR_MS) {
       let gaps = 0;
       for (let i = 1; i < list.length; i++) {
         if (list[i - 1].clock_out) gaps += Math.max(0, Date.parse(list[i].clock_in) - Date.parse(list[i - 1].clock_out));

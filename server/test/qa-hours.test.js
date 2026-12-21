@@ -10,7 +10,7 @@ import { startServer, setupAdmin, local, iso } from './helpers/server.js';
 const E = (a, b) => ({ clock_in: a.toISOString(), clock_out: b ? b.toISOString() : null });
 const hm = (d) => `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
 
-const RULES = { close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6 };
+const RULES = { close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6, lunch_after_hours_friday: 7 };
 const paidOn = (entries, d) => hoursOnDate(entries, d, RULES);
 
 describe('pay rules: boundaries (Mon Nov 30 2026; Fri Dec 4)', () => {
@@ -44,9 +44,10 @@ describe('pay rules: boundaries (Mon Nov 30 2026; Fri Dec 4)', () => {
     assert.equal(day([10, 15]), 7.42); // 25 min break → 5 min deducted
     assert.equal(day([0, 0]), 7); // no break → 30 min
   });
-  test('Friday: closes 14:30, no lunch rule', () => {
-    assert.equal(paidOn([E(local(2026, 12, 4, 7, 0), local(2026, 12, 4, 16, 0))], '2026-12-04'), 9); // after 14:30: as punched
-    assert.equal(paidOn([E(local(2026, 12, 4, 7, 0), local(2026, 12, 4, 14, 22))], '2026-12-04'), 7.33); // → 14:20
+  test('Friday: closes 14:30, lunch only over 7 h (2026-12-21; was no lunch rule: 9 and 7.33)', () => {
+    assert.equal(paidOn([E(local(2026, 12, 4, 7, 0), local(2026, 12, 4, 16, 0))], '2026-12-04'), 8.5); // after 14:30: as punched, 9 h − 30
+    assert.equal(paidOn([E(local(2026, 12, 4, 7, 0), local(2026, 12, 4, 14, 22))], '2026-12-04'), 6.83); // → 14:20 = 7h20 − 30
+    assert.equal(paidOn([E(local(2026, 12, 4, 7, 30), local(2026, 12, 4, 14, 22))], '2026-12-04'), 6.83); // → 14:20 = 6h50: no lunch
   });
   test('entry.hours stays punched (rules are report-only)', () => {
     assert.equal(entryHours(E(local(2026, 11, 30, 8, 0), local(2026, 11, 30, 17, 12))), 9.2);

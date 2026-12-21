@@ -150,7 +150,7 @@ test('interplay with end-of-day rounding and lunch', () => {
 });
 
 test('same rule on Fridays and on DST days; hoursOnDate (kiosk) uses it', () => {
-  const fri = E(L(2026, 12, 4, 7, 30), L(2026, 12, 4, 14, 26)); // → 8:00–14:20, no lunch on Friday
+  const fri = E(L(2026, 12, 4, 7, 30), L(2026, 12, 4, 14, 26)); // → 8:00–14:20 = 6h20, ≤ 7 h: no Friday lunch
   assert.equal(day([fri], '2026-12-04').hours, 6.33);
   const dst = E(L(2026, 3, 8, 7, 45), L(2026, 3, 8, 12, 0)); // spring-forward Sunday
   assert.equal(day([dst], '2026-03-08').clock_in_rounded.to, L(2026, 3, 8, 8, 0));

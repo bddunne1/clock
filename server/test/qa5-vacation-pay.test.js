@@ -133,7 +133,7 @@ test('qa5 pay rules never change vacation hours (default rules: start-of-day, cl
     await s.vac(P.id, 'use', '2026-01-19', 0.5);
     await s.entry(P.id, [2026, 1, 20, 7, 0], [2026, 1, 20, 16, 55]); // Tue: 8:00 → 16:50 = 8.83 − 0.5 lunch = 8.33
     await s.vac(P.id, 'use', '2026-01-21', 1); // Wed vacation only
-    await s.entry(P.id, [2026, 1, 23, 8, 0], [2026, 1, 23, 14, 25]); // Fri: → 14:20 = 6.33 (no lunch on Fri)
+    await s.entry(P.id, [2026, 1, 23, 8, 0], [2026, 1, 23, 14, 25]); // Fri: → 14:20 = 6.33 (≤ 7 h: no Friday lunch)
     await s.vac(P.id, 'use', '2026-01-23', 0.5);
     const e = (await s.ts(`start=2026-01-18&end=2026-01-24&employee_id=${P.id}`)).employees[0];
     const d = Object.fromEntries(e.weeks[0].days.map((x) => [x.date, x]));

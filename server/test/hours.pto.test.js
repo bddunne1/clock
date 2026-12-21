@@ -56,7 +56,7 @@ test('PTO on a DST-change day pays its entered hours; no PTO → pto 0 and paid_
 
 test('pay rules change worked hours only: PTO hours are never rounded or lunch-deducted', () => {
   // Mon 8:00–16:55 → 16:50 (grace) − 30 min lunch = 8h20m paid; Fri 8:00–14:35 paid as punched
-  // (2026-12-18), no lunch rule = 6h35m.
+  // (2026-12-18), under the 7 h Friday lunch threshold = 6h35m.
   const entries = [E(L(2026, 11, 23, 8), L(2026, 11, 23, 16, 55)), E(L(2026, 11, 27, 8), L(2026, 11, 27, 14, 35))];
   const pto = [{ date: '2026-11-23', hours: 0.5 }, { date: '2026-11-27', hours: 1.25 }, { date: '2026-11-24', hours: 7.9 }];
   const s = summarize({ ...opts, entries, rules: RULES, pto });

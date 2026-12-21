@@ -143,7 +143,7 @@ test('qa4 every weekday incl. Fri/Sat/Sun and DST days; Friday close interplay',
     const t = await s.ts('2026-12-06', '2026-12-12', A.id);
     assert.deepEqual(t.employees[0].weeks[0].days.map((d) => [d.date, d.hours, d.clock_in_rounded?.kind]),
       [6, 7, 8, 9, 10, 11, 12].map((d) => [`2026-12-${String(d).padStart(2, '0')}`, 3.33, 'late']));
-    // Friday with close 14:30: 8:35 → 8:40, out 14:35 paid as punched (2026-12-18) → 5h55 (no Friday lunch)
+    // Friday with close 14:30: 8:35 → 8:40, out 14:35 paid as punched (2026-12-18) → 5h55 (≤ 7 h: no Friday lunch)
     const F = await s.emp('F', 'Friday');
     await s.entry(F.id, [2026, 12, 11, 8, 35], [2026, 12, 11, 14, 35]);
     const { d } = await s.day(F.id, '2026-12-11');

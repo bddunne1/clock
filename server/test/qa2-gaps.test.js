@@ -29,6 +29,7 @@ describe('settings validation (every key)', () => {
     close_grace_minutes: [-1, 121, 2.5, '10m', null, true, ''],
     lunch_minutes: [-1, 121, 0.5, 'x', null, ''],
     lunch_after_hours: [-1, 25, 6.5, '6h', null, ''],
+    lunch_after_hours_friday: [-1, 25, 7.5, '7h', null, '', true, '1e1'],
     auto_clockout_time: ['24:00', '7:00', '07:60', '0700', 700, null, '07:00:00', ' 07:00'],
     min_punch_interval_seconds: [-1, 3601, 1.5, null, 'x'],
     kiosk_confirm_seconds: [0, 61, null, 2.5],
