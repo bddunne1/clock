@@ -50,9 +50,15 @@ try {
   };
   await api('POST', '/api/setup', { username: 'qa', password: 'password123' });
 
-  // A worked day 3 days ago (real clock; entries cannot be in the future). Any weekday: same rule every day.
-  const t0 = new Date();
-  const day = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() - 3);
+  // A worked Mon–Thu at least 3 days ago (real clock; entries cannot be in the future). Not Fri: closing 2:30 PM there,
+  // so Ann's 4:55 PM out would be paid as punched (no 4:50 note, 7.75 h) and the Friday lunch threshold differs.
+  // Not Sat/Sun: keeps DST change days (Sundays) out. QA_TODAY=YYYY-MM-DD (test-only, must not be after the real
+  // today) fakes "today" so every weekday can be checked: for d in 14 15 16 17 18 19 20; do QA_TODAY=2026-12-$d …; done
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(process.env.QA_TODAY || '');
+  const t0 = m ? new Date(+m[1], +m[2] - 1, +m[3], 12) : new Date();
+  let day = new Date(t0.getFullYear(), t0.getMonth(), t0.getDate() - 3);
+  while (![1, 2, 3, 4].includes(day.getDay())) day = new Date(day.getFullYear(), day.getMonth(), day.getDate() - 1);
+  console.log(`     today ${ymd(t0)}${m ? ' (QA_TODAY)' : ''} → worked day ${ymd(day)} (${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][day.getDay()]})`);
   const D = ymd(day);
   const at = (h, m, s = 0) => new Date(day.getFullYear(), day.getMonth(), day.getDate(), h, m, s).toISOString();
   const mk = async (first, last) => (await api('POST', '/api/admin/employees', { first_name: first, last_name: last })).data.employee;

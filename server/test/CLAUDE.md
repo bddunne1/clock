@@ -25,6 +25,9 @@ Tests added / pass-fail counts / bugs found (severity, location, repro) ranked.
   pages; checks no split week, no orphan name, pages < employees, no forced breaks, no signature; summary 1 landscape page.
   Results 12-16: 4 pages (pay rules collapsed), 8 (open), 12 (open + punches) for 15 employees.
 - 2026-12-16 round 5: no bugs found in vacation or compact print; real 0.1.5 code (worktree 74d542c) DB upgraded fine.
+- 2026-12-21 weekday safety: qa4-start e2e seeds the latest Mon–Thu ≥3 days back (Fri = 2:30 close + 7 h lunch rule broke
+  it every Monday); `QA_TODAY=YYYY-MM-DD` (≤ real today) fakes today — all 7 weekdays pass. Other e2e/qa* tests checked:
+  qa3-pto (8–12, no rule touched), qa5-* (Sun–Sat weeks, Fri handled), qa-xss (raw entry.hours) are weekday-safe.
 - Gotchas: settings rows are JSON (`JSON.stringify(v)`) when building old DBs by hand; helper admin sessions expire after
   12 h of fake time (log in again after big setTime jumps); `p.goto` to the same hash does not re-render — `p.reload()`;
   addInitScript print stubs reset on reload. Active employees are always listed on timesheets.
