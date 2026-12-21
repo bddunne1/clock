@@ -54,10 +54,12 @@ The details:
   11:59 PM like any other clock-out after closing, and it stays flagged. Fix these before payroll
   (see "Forgot to clock out" below).
 
-## Rule 2: Lunch deduction (not on Fridays)
+## Rule 2: Lunch deduction
 
-After Rules 0 and 1, if the day's worked time is **more than 6 hours**, the person must have had at least
-**30 minutes** of break.
+After Rules 0 and 1, if the day's worked time is **more than 6 hours** (Fridays: **more than 7 hours**),
+the person must have had at least **30 minutes** of break. A normal Friday (8:00–2:30 is 6.5 h) is never
+touched; a long Friday, such as staying late or a paid party, is (since 2026-12-21; before, Fridays had no
+lunch rule).
 
 - The break is the total time between that day's entries (clocked out, then back in).
 - If the break is shorter than 30 minutes, the missing minutes are deducted from the day's pay.
@@ -87,8 +89,13 @@ After Rules 0 and 1, if the day's worked time is **more than 6 hours**, the pers
 
 **Friday.** In 8:00 AM, out 2:34 PM.
 - Rule 1: 2:34 PM stays **2:34 PM** (a Friday clock-out at 2:25 PM would become 2:20 PM).
-- Rule 2 doesn't apply on Fridays.
+- Rule 2: 6 h 34 m is not more than the Friday threshold of 7 hours, so nothing is deducted.
 - **Paid: 6.57 h.**
+
+**Friday, long day (e.g. a paid party).** In 8:30 AM, out 5:00 PM, no lunch punch.
+- Rule 1: 5:00 PM is after the 2:30 PM Friday closing, so it stays **5:00 PM**.
+- Rule 2: 8 h 30 m is more than 7 hours with no break, so **30 minutes** are deducted.
+- **Paid: 8.00 h.**
 
 **Tuesday, early start.** In 7:50 AM, out 4:56 PM, no lunch punch.
 - Rule 0: 7:50 AM becomes **8:00 AM**.
@@ -135,7 +142,8 @@ clocks them out automatically and flags the entry as a missed punch.
 | Friday closing time | 14:30 | |
 | Grace minutes | 10 | 0 turns off the early (4:50) snap |
 | Lunch minutes | 30 | 0 turns off the lunch rule |
-| Lunch applies after (hours) | 6 | |
+| Lunch applies after (hours) | 6 | Every day except Friday |
+| Friday: lunch applies after (hours) | 7 | 24 = never on Fridays |
 | Round the first clock-in of the day | On | Off = first clock-ins are paid as punched |
 | Early start (paid from) | 08:00 | A first clock-in before this is paid from this time |
 | Early start window (minutes) | 10 | Clock-ins up to this long after early start are paid as punched; must end before opening |
