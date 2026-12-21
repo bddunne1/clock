@@ -1,6 +1,6 @@
 # STATUS (read first; keep ≤40 lines)
 
-Updated: 2026-12-18 · Session 5 (branch claude/great-knuth-797255): 0.1.4 start rule; 0.1.5 print preview + summary/detail; 0.1.6 vacation bank + compact detail print; 0.1.7 late band → 8:40; 0.1.8 Print… prints the previewed layout; 0.1.9 clock-outs after closing paid as punched
+Updated: 2026-12-21 · Session 5 (branch claude/great-knuth-797255): 0.1.4 start rule; 0.1.5 print preview + summary/detail; 0.1.6 vacation bank + compact detail print; 0.1.7 late band → 8:40; 0.1.8 Print… prints the previewed layout; 0.1.9 clock-outs after closing paid as punched; 0.1.10 newest-first lists + Friday lunch > 7 h
 
 ## Phase
 - [x] P0 Interview + spec + memory/agent scaffolding
@@ -21,7 +21,7 @@ Updated: 2026-12-18 · Session 5 (branch claude/great-knuth-797255): 0.1.4 start
 - [ ] P4 User on Windows PC: install, RFID Notepad test, kiosk autostart, WinSW Ctrl+C shutdown, backup to USB/OneDrive, restore drill
 
 ## Now
-Latest Setup: 0.1.3 (12-15, user had 0.1.2). Setup 0.1.9 built 12-18 (pay past closing; includes 0.1.4–0.1.8) sent as zip with RELEASE-NOTES-0.1.9.txt. Overnight close = Windows session-end (likely Update restart); offered installer autologon/no-auto-restart options, no answer. Always check every branch's package.json version before bumping. User publishes the GitHub release (blocked for this session). Next: user installs over 0.1.0, enters starting PTO balances; user should change GitHub default branch off zealous-ptolemy. Then P4.
+Latest Setup: 0.1.3 (12-15, user had 0.1.2). Setup 0.1.10 built 12-21 (newest-first lists, Friday lunch over 7 h; includes 0.1.4–0.1.9) sent as zip with RELEASE-NOTES-0.1.10.txt. Offered OneDrive drop-folder auto-update (unanswered). Overnight close = Windows session-end (likely Update restart); offered installer autologon/no-auto-restart options, no answer. Always check every branch's package.json version before bumping. User publishes the GitHub release (blocked for this session). Next: user installs over 0.1.0, enters starting PTO balances; user should change GitHub default branch off zealous-ptolemy. Then P4.
 Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe && npm run build:desktop && npm run installer`; unsigned → SmartScreen/Smart App Control). First try: user ran exe inside zip → nothing. Payroll: totals typed into Paychex from the Excel timesheet (Exports page). Backups → Kiosk user's OneDrive folder (decided).
 
 ## Backlog
@@ -30,7 +30,7 @@ Walk the user through P4 with PunchClock-Setup.exe (build: `npm run build:exe &&
 - Badge: new reader sends 8 digits + Enter (12-07); current settings handle it. Retune interKeyMs only if scans land in PIN box.
 
 ## Tests
-`npm test` (416) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. `test:exe` · `test:desktop` (xvfb).
+`npm test` (435) · `npm run test:ui` (mock UI) · `npm run test:real` (real-server e2e + `npm run e2e` QA suites, ~6 min) · `npm run test:all` = all. `test:exe` · `test:desktop` (xvfb).
 
 ## Open questions for user
 - May override QA round 2 product calls in DECISIONS.md (PIN fallback for fast typists, 200-char announcement, last-write-wins, whole-hour OT threshold).
