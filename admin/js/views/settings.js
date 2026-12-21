@@ -24,8 +24,9 @@ const FIELDS = {
   close_time: { label: 'Closing time (Mon–Thu and weekends)', type: 'time', hint: 'A last clock-out at or after closing time is paid as punched.' },
   close_time_friday: { label: 'Friday closing time', type: 'time', hint: 'Same rule on Fridays, with this closing time.' },
   close_grace_minutes: { label: 'Round early clock-outs within (minutes before closing)', type: 'number', min: 0, max: 120, step: 1 },
-  lunch_minutes: { label: 'Lunch break (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'If the breaks between a day\u2019s punches add up to less, the difference is deducted. Not on Fridays. 0 = off.' },
-  lunch_after_hours: { label: 'Required on days over (hours)', type: 'number', min: 0, max: 24, step: 1, hint: 'Whole hours, 0 to 24. Counted after the clock-out rounding.' },
+  lunch_minutes: { label: 'Lunch break (minutes)', type: 'number', min: 0, max: 120, step: 1, hint: 'If the breaks between a day\u2019s punches add up to less, the difference is deducted. 0 = off.' },
+  lunch_after_hours: { label: 'Required on days over (hours, Mon–Thu and weekends)', type: 'number', min: 0, max: 24, step: 1, hint: 'Whole hours, 0 to 24. Counted after the clock-out rounding.' },
+  lunch_after_hours_friday: { label: 'Fridays: required on days over (hours)', type: 'number', min: 0, max: 24, step: 1, hint: 'Whole hours, 0 to 24. A normal Friday (8:00\u20132:30) is 6.5 h, so 7 only catches long Fridays, like staying late or a party. 24 = never on Fridays.' },
   auto_clockout_time: { label: 'Auto clock-out time', type: 'time', hint: 'Anyone still clocked in at this time is clocked out and flagged as a missed punch. That day is paid up to this time until a manager edits the clock-out.' },
   kiosk_confirm_seconds: { label: 'Confirmation screen (seconds)', type: 'number', min: 1, max: 30, step: 1 },
   min_punch_interval_seconds: { label: 'Ignore repeat punches within (seconds)', type: 'number', min: 0, max: 3600, step: 1, hint: 'Prevents accidental double scans.' },
@@ -40,7 +41,7 @@ const SECTIONS = [
   ['Pay periods and overtime', 'How hours are grouped and counted for payroll.', ['week_start_day', 'pay_period_anchor', 'ot_enabled', 'ot_weekly_threshold_hours']],
   ['Pay rules', 'How punches become paid hours on timesheets and the Excel export. Stored punch times are never changed.', [
     { id: 'start', title: 'Start of day (first clock-in)', keys: START_KEYS },
-    { id: 'end', title: 'End of day and lunch', keys: ['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'lunch_after_hours'] }]],
+    { id: 'end', title: 'End of day and lunch', keys: ['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'lunch_after_hours', 'lunch_after_hours_friday'] }]],
   ['Time clock', 'How the punch screen behaves.', ['auto_clockout_time', 'kiosk_confirm_seconds', 'min_punch_interval_seconds', 'kiosk_allowed_ips']],
   ['Backup', 'A copy of the database is saved every day.', ['backup_dir', 'backup_time', 'backup_keep']],
 ];
@@ -162,7 +163,8 @@ export async function render(root) {
   inputs.ot_enabled.addEventListener('change', applyOt);
   applyOt();
 
-  // Pay rules: live example under the grace field; lunch threshold hidden (and not sent) while lunch is 0.
+  // Pay rules: live example under the grace field; lunch thresholds hidden (and not sent) while lunch is 0; the Friday one
+  // also on an older server without lunch_after_hours_friday.
   const graceHint = h('div.hint.grace-example');
   errs.close_grace_minutes.before(graceHint);
   // End-of-day preview (same look as the start preview), right under the closing-time fields; includes the auto clock-out warning.
@@ -172,7 +174,9 @@ export async function render(root) {
     graceHint.textContent = graceExample(inputs.close_time.value, inputs.close_grace_minutes.value);
     const lines = endPreview({ close_time: inputs.close_time.value, close_time_friday: inputs.close_time_friday.value, close_grace_minutes: inputs.close_grace_minutes.value }, inputs.auto_clockout_time.value);
     endBox.replaceChildren(h('ul', lines.map((l) => h(`li.sp-${l.kind}`, h('span.sp-when', l.when), h('span.sp-arrow', { 'aria-hidden': 'true' }, '\u2192'), h('span.sp-paid', l.paid)))));
-    wraps.lunch_after_hours.hidden = inputs.lunch_minutes.value !== '' && Number(inputs.lunch_minutes.value) === 0;
+    const lunchOff = inputs.lunch_minutes.value !== '' && Number(inputs.lunch_minutes.value) === 0;
+    wraps.lunch_after_hours.hidden = lunchOff;
+    wraps.lunch_after_hours_friday.hidden = lunchOff || !('lunch_after_hours_friday' in settings);
   };
   ['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'auto_clockout_time'].forEach((k) => inputs[k].addEventListener('input', applyRules));
   applyRules();
@@ -210,7 +214,7 @@ export async function render(root) {
     if (!checkAnchor()) { inputs.pay_period_anchor.focus(); return; }
     const changes = {};
     for (const [k, def] of Object.entries(FIELDS)) {
-      if (wraps[k].closest('[hidden]')) continue; // OT threshold while overtime is off, lunch threshold while lunch is off, start rule on old servers
+      if (wraps[k].closest('[hidden]')) continue; // OT threshold while overtime is off, lunch thresholds while lunch is off, start rule / Friday lunch on old servers
       const v = readInput(def, inputs[k]);
       if (JSON.stringify(v) !== JSON.stringify(saved(k))) changes[k] = v;
     }

@@ -30,12 +30,16 @@ export function closeRuleText(r) {
   return `Clock-outs ${span(close - g, close - 1)} paid to ${clock(close - g)}${friText}, after closing as punched`;
 }
 
-/** "30 min lunch on days over 6 h, not Fri" ('' when the lunch rule is off). */
+/** "30 min lunch on days over 6 h (Fri over 7 h)" ('' when the lunch rule is off). Fridays use lunch_after_hours_friday
+ *  (2026-12-21); 24, or an older server without the key, = no Friday lunch rule → ", not Fri". */
 export function lunchRuleText(r) {
   const n = Number(r.lunch_minutes) || 0;
   if (!n) return '';
   const after = Number(r.lunch_after_hours) || 0;
-  return `${n} min lunch ${after ? `on days over ${after} h` : 'every day'}, not Fri`;
+  const base = `${n} min lunch ${after ? `on days over ${after} h` : 'every day'}`;
+  if (r.lunch_after_hours_friday === undefined || r.lunch_after_hours_friday === null || Number(r.lunch_after_hours_friday) >= 24) return `${base}, not Fri`;
+  const fri = Number(r.lunch_after_hours_friday) || 0;
+  return fri === after ? base : `${base} (Fri ${fri ? `over ${fri} h` : 'every day'})`;
 }
 
 // ---- Start of day (rule 0): first clock-in of the day. E = early start, G = early start window, O = office opens,

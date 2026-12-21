@@ -18,7 +18,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
     settings: {
       company_name: 'Acme Dental Group', announcement: 'Staff meeting Friday 8:30 AM in the break room.', week_start_day: 0,
       pay_period_anchor: '2026-11-15', ot_enabled: otEnabled, ot_weekly_threshold_hours: 40, auto_clockout_time: '23:59',
-      close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6, ...START_DEFAULTS,
+      close_time: '17:00', close_time_friday: '14:30', close_grace_minutes: 10, lunch_minutes: 30, lunch_after_hours: 6, lunch_after_hours_friday: 7, ...START_DEFAULTS,
       min_punch_interval_seconds: 60, kiosk_confirm_seconds: 4, kiosk_allowed_ips: ['127.0.0.1', '::1'],
       backup_dir: 'D:\\PunchClockBackups', backup_time: '02:00', backup_keep: 30,
       last_backup: { at: clock(-9 * 3600e3).toISOString(), ok: false, path: null, error: 'Folder D:\\PunchClockBackups not found (USB drive unplugged?)' },
@@ -114,7 +114,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
       if (to !== null && to !== out) { const iso = at(date, Math.floor(to / 60), Math.round(to % 60)); rounded = { entry_id: last.id, from: last.clock_out, to: iso }; paidOut.set(last.id, iso); }
     }
     let paid = closed.reduce((s, x) => s + Math.max(0, new Date(paidOut.get(x.id)) - new Date(pin(x))) / 3600e3, 0);
-    if (!fri && st.lunch_minutes && paid > st.lunch_after_hours) {
+    if (st.lunch_minutes && paid > (fri ? st.lunch_after_hours_friday ?? Infinity : st.lunch_after_hours)) { // Fridays: own threshold (2026-12-21)
       const gaps = closed.slice(1).reduce((s, x, i) => s + (new Date(x.clock_in) - new Date(paidOut.get(closed[i].id))) / 60000, 0);
       lunch = Math.max(0, Math.round(st.lunch_minutes - gaps)); paid -= lunch / 60;
     }
@@ -152,7 +152,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
         entries: ents.map((x) => ({ ...outEntry(x), paid_clock_in: paidIns.get(x.id) || x.clock_in, paid_clock_out: x.clock_out ? paidOuts.get(x.id) || x.clock_out : null })), open_entries: ents.filter((x) => !x.clock_out).length, flagged_entries: ents.filter((x) => x.flagged).length });
     }
     list.sort((a, b) => a.name.localeCompare(b.name));
-    const rules = Object.fromEntries(['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'lunch_after_hours', ...START_KEYS].map((k) => [k, S.settings[k]]));
+    const rules = Object.fromEntries(['close_time', 'close_time_friday', 'close_grace_minutes', 'lunch_minutes', 'lunch_after_hours', 'lunch_after_hours_friday', ...START_KEYS].map((k) => [k, S.settings[k]]));
     return { start, end, rules, ot_enabled: ot, ot_threshold: ot ? th : null, holidays: hols.map(({ date, name, hours }) => ({ date, name, hours })), employees: list };
   }
 
@@ -266,7 +266,7 @@ export function createMock({ needsSetup = false, loggedIn = true, now = Date.now
       if (fe && fe.field in body) return err(400, 'INVALID_SETTING', fe.message, { field: fe.field });
       if ('rounding_minutes' in body) return err(400, 'INVALID_SETTING', 'Unknown setting: rounding_minutes.', { field: 'rounding_minutes' });
       for (const k of ['close_time', 'close_time_friday']) if (k in body && !/^([01]\d|2[0-3]):[0-5]\d$/.test(body[k])) return err(400, 'INVALID_SETTING', 'Closing time must be HH:MM.', { field: k });
-      for (const [k, max] of [['close_grace_minutes', 120], ['lunch_minutes', 120], ['lunch_after_hours', 24]]) {
+      for (const [k, max] of [['close_grace_minutes', 120], ['lunch_minutes', 120], ['lunch_after_hours', 24], ['lunch_after_hours_friday', 24]]) {
         if (k in body && !(Number.isInteger(body[k]) && body[k] >= 0 && body[k] <= max)) return err(400, 'INVALID_SETTING', `Must be a whole number from 0 to ${max}.`, { field: k });
       }
       const startErr = validateStart(body, S.settings); if (startErr) return startErr; // start-of-day rule keys + E + G < O

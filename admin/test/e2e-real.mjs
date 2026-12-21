@@ -19,11 +19,10 @@ const ymd = (d) => d.toLocaleDateString('sv-SE');
 const hm = (d) => d.toTimeString().slice(0, 5);
 const fmt12 = (d) => `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')} ${d.getHours() < 12 ? 'AM' : 'PM'}`;
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-// docs/API.md "Pay rules": Alvarez's edited entry yesterday 09:00–17:30 → paid to closing (17:00, Fri 14:30), then
-// 30 min lunch on days over 6 h (not Fri). Defaults: close 17:00 / Fri 14:30, grace 10, lunch 30 after 6 h.
-const isFri = (d) => new Date(`${d}T12:00`).getDay() === 5;
-// Alvarez yesterday 9:00–5:30 PM: since 2026-12-18 a clock-out after closing is paid as punched (8.5 h), minus 30 min lunch (not Fri).
-const paidYest = (d, lunch = true) => (isFri(d) || !lunch ? 8.5 : 8);
+// docs/API.md "Pay rules": defaults close 17:00 / Fri 14:30, grace 10, lunch 30 after 6 h (Fri after 7 h, since 2026-12-21).
+// Alvarez yesterday 9:00–5:30 PM: since 2026-12-18 a clock-out after closing is paid as punched (8.5 h), minus 30 min lunch
+// (8.5 h is over both thresholds, so Fridays too).
+const paidYest = (d, lunch = true) => (lunch ? 8 : 8.5);
 
 async function main() {
   await mkdir(OUT, { recursive: true });
@@ -259,10 +258,10 @@ async function main() {
   const benTs = page.locator('.ts-summary tbody tr', { hasText: 'Brown' });
   check(!(await benTs.count()) || !(await benTs.locator('td.num').allTextContents()).includes('7.50'), 'employee deactivated on the holiday is not paid for it');
   check((await view()).includes('still in'), 'timesheet notes open entries (still in)');
-  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs 4:50–4:59 paid to 4:50 (Fri 2:20–2:29 → 2:20), after closing as punched · 30 min lunch on days over 6 h, not Fri', `rules line from data.rules (${await page.textContent('.ts-rules')})`);
+  check(await page.textContent('.ts-rules') === 'First clock-in before 8:00 paid from 8:00, 8:11–8:30 from 8:30, 8:31–8:40 from 8:40 · Clock-outs 4:50–4:59 paid to 4:50 (Fri 2:20–2:29 → 2:20), after closing as punched · 30 min lunch on days over 6 h (Fri over 7 h)', `rules line from data.rules (${await page.textContent('.ts-rules')})`);
   if (inCur) {
     const notes = (await page.locator(`#emp-${A} .ts-adj`).allTextContents()).join(' | ').replace(/\s/g, ' '); // collapsed rows still hold the detail text
-    check(!notes.includes('Out 5:30 PM') && (isFri(yest) || notes.includes('Short lunch: −30 min (30 min required)')), `Alvarez day notes: 5:30 PM clock-out not rounded${isFri(yest) ? '' : ', lunch'} (${notes})`);
+    check(!notes.includes('Out 5:30 PM') && notes.includes('Short lunch: −30 min (30 min required)'), `Alvarez day notes: 5:30 PM clock-out not rounded, lunch (${notes})`);
   }
   const anaEntry = (await api('GET', `/admin/reports/timesheet?start=${yest}&end=${yest}&employee_id=${A}`)).body.employees[0]?.entries[0];
   check(anaEntry && anaEntry.paid_clock_out === anaEntry.clock_out && new Date(anaEntry.clock_out).getHours() === 17, `entry paid_clock_out = clock_out 5:30 PM, paid as punched (${anaEntry && anaEntry.paid_clock_out})`);
@@ -298,6 +297,11 @@ async function main() {
   await go('settings');
   check(!(await page.$('[name=rounding_minutes]')) && await page.inputValue('input[name=close_time]') === '17:00' && await page.inputValue('input[name=close_grace_minutes]') === '10', 'settings: no rounding field; pay rules show server defaults');
   check(!(await page.isChecked('input[name=ot_enabled]')) && !(await page.isVisible('input[name=ot_weekly_threshold_hours]')), 'settings: overtime switch off by default, threshold hidden');
+  check(await page.inputValue('input[name=lunch_after_hours_friday]') === '7', 'settings: Friday lunch threshold shows the server default 7');
+  await page.fill('input[name=lunch_after_hours_friday]', '25');
+  await page.click('text=Save settings'); await settle();
+  check(await page.isVisible('#err-lunch_after_hours_friday:not([hidden])'), `real INVALID_SETTING for lunch_after_hours_friday shown inline (${await page.textContent('#err-lunch_after_hours_friday')})`);
+  await page.fill('input[name=lunch_after_hours_friday]', '7');
   await page.fill('input[name=close_grace_minutes]', '200');
   await page.click('text=Save settings'); await settle();
   check(await page.isVisible('#err-close_grace_minutes:not([hidden])'), `real INVALID_SETTING for close_grace_minutes shown inline (${await page.textContent('#err-close_grace_minutes')})`);
@@ -305,10 +309,10 @@ async function main() {
   await page.fill('input[name=lunch_minutes]', '0');
   await page.selectOption('select[name=week_start_day]', '1');
   await page.click('label.switch');
-  check(await page.isVisible('input[name=ot_weekly_threshold_hours]') && !(await page.isVisible('input[name=lunch_after_hours]')), 'overtime on shows the threshold; lunch 0 hides its threshold');
+  check(await page.isVisible('input[name=ot_weekly_threshold_hours]') && !(await page.isVisible('input[name=lunch_after_hours]')) && !(await page.isVisible('input[name=lunch_after_hours_friday]')), 'overtime on shows the threshold; lunch 0 hides both lunch thresholds');
   await page.click('text=Save settings'); await settle();
   const st = (await api('GET', '/admin/settings')).body.settings;
-  check(st.close_grace_minutes === 0 && st.lunch_minutes === 0 && st.lunch_after_hours === 6 && st.week_start_day === 1 && st.ot_enabled === true && !('rounding_minutes' in st), 'settings saved (grace 0, lunch off, week start Monday, overtime on)');
+  check(st.close_grace_minutes === 0 && st.lunch_minutes === 0 && st.lunch_after_hours === 6 && st.lunch_after_hours_friday === 7 && st.week_start_day === 1 && st.ot_enabled === true && !('rounding_minutes' in st), 'settings saved (grace 0, lunch off, week start Monday, overtime on)');
   await go('timesheets');
   const ts = await view();
   const curNew = (await api('GET', '/admin/periods?count=2')).body.periods.find((p) => p.current);
