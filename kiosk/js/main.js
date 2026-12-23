@@ -93,16 +93,12 @@ async function doPunch(method, value) {
 function showConfirm(d) {
   const isIn = d.action === 'IN';
   const t = d.time ? new Date(d.time) : now();
-  let detail = '';
-  if (!isIn && typeof d.hours_today === 'number') {
-    detail = `${d.hours_today.toFixed(2)} hours today`;
-  }
+  // No hours line (12-23, user): employees don't see hours worked; d.hours_today is ignored.
   (isIn ? sounds.chimeIn : sounds.chimeOut)();
   screens.showResult(isIn ? 'in' : 'out', {
     title: isIn ? 'Clocked in' : 'Clocked out',
     name: d.employee && d.employee.first_name,
     time: t,
-    detail,
     message: d.message,
     announcement: d.announcement,
     seconds: state.confirmSeconds,

@@ -122,6 +122,8 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
       assert.equal(await resultTitle(page), 'Clocked in');
       assert.equal(await page.locator('#result-name').textContent(), 'Maria');
       assert.equal(await page.locator('#result-message').isVisible(), true);
+      assert.equal(await page.locator('#result-detail').isVisible(), false, 'no detail line on clock-in');
+      assert.doesNotMatch(await page.locator('#result').innerText(), /hours/i, 'no hours on clock-in');
       assert.equal(await dots(page), 0, 'PIN cleared after submit');
       await shot(page, `${tag}-clocked-in`);
       await dismiss(page);
@@ -134,7 +136,9 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
       await page.waitForSelector('#result.result-out');
       assert.deepEqual(mock.punches, [{ method: 'badge', value: '0012345678' }]);
       assert.equal(await resultTitle(page), 'Clocked out');
-      assert.match(await page.locator('#result-detail').textContent(), /8\.25 hours today/);
+      // 12-23: hours worked are not shown to employees (API still sends hours_today: 8.25)
+      assert.equal(await page.locator('#result-detail').isVisible(), false, 'no detail line on clock-out');
+      assert.doesNotMatch(await page.locator('#result').innerText(), /hours|8\.25/i, 'no hours on clock-out');
       assert.equal(await page.locator('#result-message').isVisible(), false);
       await shot(page, `${tag}-clocked-out`);
       await dismiss(page);
@@ -284,7 +288,7 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
         assert.ok(await p.evaluate(() => document.documentElement.scrollWidth) <= w, 'no horizontal overflow');
         await shot(p, `${tag}-idle-announcement-200`);
 
-        // tallest confirmation: clock-out (hours line) + manager note + max announcement
+        // tallest confirmation: clock-out + manager note + max announcement (no hours line since 12-23)
         mock.punch = { status: 200, body: { ...OUT_.body, announcement: ANN200,
           message: 'Great work this week, Maria! Please stop by the front office before Friday to sign your updated safety form.' } };
         for (const k of ['1', '2', '3', '4', 'ok']) await p.locator(`[data-key="${k}"]`).tap();
@@ -292,9 +296,10 @@ const err = (status, error, extra = {}) => ({ status, body: { error, message: 's
         await p.waitForTimeout(400); // stamp animation
         const r = await lines('#result-announcement');
         assert.ok(r.lines <= 3 && r.clipped <= 1, `confirmation announcement ${JSON.stringify(r)}`);
-        const [time, detail, msg, ann] = await Promise.all(
-          ['#result-time', '#result-detail', '#result-message', '#result-announcement'].map(box));
-        assert.ok(time.y + time.height <= detail.y + 1 && detail.y + detail.height <= msg.y, 'time, detail, message stacked');
+        assert.equal(await p.locator('#result-detail').isVisible(), false, 'no hours/detail line');
+        const [time, msg, ann] = await Promise.all(
+          ['#result-time', '#result-message', '#result-announcement'].map(box));
+        assert.ok(time.y + time.height <= msg.y, 'time, message stacked');
         assert.ok(msg.y + msg.height <= ann.y, 'message above announcement');
         assert.ok(ann.y + ann.height <= h, `announcement inside viewport (bottom ${ann.y + ann.height})`);
         assert.ok(await p.locator('#result').evaluate((el) => el.scrollHeight <= el.clientHeight), 'result frame not overflowing');

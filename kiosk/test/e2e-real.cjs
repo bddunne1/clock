@@ -156,6 +156,14 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
 
   const punches = [];
   page.on('request', (r) => { if (r.url().endsWith('/api/kiosk/punch')) punches.push(JSON.parse(r.postData())); });
+  let lastPunchBody = null; // the server still sends hours_today; the kiosk must not show it (12-23)
+  page.on('response', async (r) => {
+    if (r.url().endsWith('/api/kiosk/punch') && r.status() === 200) lastPunchBody = await r.json().catch(() => null);
+  });
+  const noHours = async (what) => {
+    assert.equal(await page.locator('#result-detail').isVisible(), false, `no detail line on ${what}`);
+    assert.doesNotMatch(await page.locator('#result').innerText(), /hours/i, `no hours on ${what}`);
+  };
 
   const shot = (name) => page.screenshot({ path: path.join(OUT, name + '.png') });
   const title = () => page.locator('#result-title').textContent();
@@ -206,6 +214,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
     assert.equal(await page.locator('#result-name').textContent(), 'Maria');
     assert.equal(await page.locator('#result-message').isVisible(), true);
     assert.match(await page.locator('#result-message').textContent(), /Safety training is Thursday/);
+    await noHours('clock-in');
     assert.equal(await page.locator('#result-announcement').isVisible(), true);
     assert.match(await page.locator('#result-announcement').textContent(), /Holiday party Friday/);
     mariaInAt = Date.now();
@@ -257,13 +266,17 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
     await dismiss();
   });
 
-  await check('min interval 0 -> same badge -> Clocked out with hours', async () => {
+  await check('min interval 0 -> same badge -> Clocked out, no hours shown', async () => {
     const r = await api('PATCH', '/api/admin/settings', { min_punch_interval_seconds: 0 });
     assert.equal(r.settings.min_punch_interval_seconds, 0);
+    lastPunchBody = null;
     await scan(MARIA.badge_id, true);
     await waitResult('out');
     assert.equal(await title(), 'Clocked out');
-    assert.match(await detail(), /^\d+\.\d{2} hours today$/);
+    for (let i = 0; i < 50 && !lastPunchBody; i++) await page.waitForTimeout(20); // response handler is async
+    assert.equal(lastPunchBody && lastPunchBody.action, 'OUT');
+    assert.equal(typeof lastPunchBody.hours_today, 'number', 'API still returns hours_today');
+    await noHours('clock-out');
     await shot('real-clocked-out');
     await dismiss();
   });
@@ -278,6 +291,7 @@ for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130)
     await page.keyboard.press('Enter');
     await waitResult('out');
     assert.deepEqual(punches, [{ method: 'pin', value: '1234' }, { method: 'pin', value: '1234' }]);
+    await noHours('PIN clock-out');
     await dismiss();
   });
 
