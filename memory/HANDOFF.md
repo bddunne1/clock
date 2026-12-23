@@ -22,7 +22,9 @@
 
 - 12-21: admin lists newest first; Friday lunch rule when worked > lunch_after_hours_friday (7 h; user, after a Christmas party Friday paid without lunch). qa4 e2e fixed for Mondays. Setup 0.1.10 zip sent. Open offers: installer autologon/no-restart; OneDrive auto-update.
 
+- 12-23: kiosk clock-out no longer shows "x.xx hours today" (API still returns it). Setup 0.1.11 zip sent.
+
 ## To resume
 1. Read `memory/STATUS.md`; `git fetch` and compare all `origin/claude/*` package.json versions.
-2. User installs Setup 0.1.10, enters hire dates + vacation days/year, records vacation already taken; check print preview and Print summary/detail. Then P4.
+2. User installs Setup 0.1.11, enters hire dates + vacation days/year, records vacation already taken; check print preview and Print summary/detail. Then P4.
 3. Open: demo kiosk hours_today (demo/demo-mock.js) ignores the start rule; GitHub default branch still stale.
