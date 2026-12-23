@@ -5,7 +5,7 @@ JSON in/out. Errors: `{ "error": "CODE", "message": "human text" }` with matchin
 ## Kiosk (no login; IP-restricted to `kiosk_allowed_ips`, else 403 `FORBIDDEN_IP`)
 - `GET /api/kiosk/status` → `{ company_name, announcement, server_time, confirm_seconds }`
 - `POST /api/kiosk/punch` `{ method: "badge"|"pin", value: string }`
-  - 200 → `{ action: "IN"|"OUT", time, entry_id, employee: { id, first_name, last_name }, message|null, announcement|null, hours_today }`
+  - 200 → `{ action: "IN"|"OUT", time, entry_id, employee: { id, first_name, last_name }, message|null, announcement|null, hours_today }` (since 2026-12-23 the kiosk screen does not show `hours_today`; user: employees don't need to see it. The field stays in the response.)
   - 404 `UNKNOWN_BADGE` | 401 `WRONG_PIN` | 403 `INACTIVE` | 409 `TOO_SOON` (`retry_after`) | 429 `LOCKED_OUT` (`retry_after` seconds) | 400 `BAD_REQUEST`
 
 ## Setup (localhost only, only while no admins exist)
